@@ -16,6 +16,7 @@ import type { EditorStore } from "./state/editorStore";
 import type { Tabs } from "./state/tabs";
 import { saveAllScripts } from "./scripting/buffers";
 import { scriptTemplate, toClassName } from "./scripting/templates";
+import { rewriteRefs } from "./files/refs";
 import type { ProjectActions } from "./App";
 import { createDefaultScene } from "./defaultScene";
 
@@ -71,7 +72,14 @@ export async function openProject(
   let projectJson: ProjectJson = { name, mainScene: info.project?.mainScene ?? "scenes/main.scene.json", ...info.project };
   if (!projectJson.input) projectJson.input = { ...DEFAULT_INPUT_MAP };
   let scenePath = info.project?.mainScene ?? "scenes/main.scene.json";
-  let files = await getJSON<string[]>("/__project/files");
+  let files: string[] = [];
+  let dirs: string[] = [];
+  const reloadTree = async () => {
+    const t = await getJSON<{ files: string[]; dirs: string[] }>("/__project/tree");
+    files = t.files;
+    dirs = t.dirs;
+  };
+  await reloadTree();
 
   const refresh = () => onChange(actions());
 
@@ -84,6 +92,24 @@ export async function openProject(
       store.setRoot(deserializeScene(scene, { scenes }));
     }
     scenePath = path;
+  };
+
+  /** Every prefab a scene uses, loaded fresh from disk. */
+  const prefabsFor = async (scene: SceneJSON) => {
+    const out: Record<string, SceneJSON> = {};
+    const { collectInstancePaths } = await import("@engine/runtime");
+    const visit = async (s: SceneJSON) => {
+      for (const p of collectInstancePaths(s)) {
+        if (out[p]) continue;
+        const j = await fetchSceneJSON(p);
+        if (j) {
+          out[p] = j;
+          await visit(j);
+        }
+      }
+    };
+    await visit(scene);
+    return out;
   };
 
   /** A prefab plus every prefab inside it, ready for store.addInstance. */
@@ -100,7 +126,7 @@ export async function openProject(
     const r = await fetch(fileUrl(scenePath), { method: "PUT", body });
     if (!r.ok) throw new Error(`Save failed: ${await r.text()}`);
     store.markSaved();
-    files = await getJSON<string[]>("/__project/files");
+    await reloadTree();
     refresh();
   };
 
@@ -113,7 +139,7 @@ export async function openProject(
     const r = await fetch(fileUrl(path), { method: "PUT", body: text });
     if (!r.ok) throw new Error(`Couldn't save ${path}: ${await r.text()}`);
     if (!files.includes(path)) {
-      files = await getJSON<string[]>("/__project/files");
+      await reloadTree();
       refresh();
     }
   };
@@ -142,7 +168,7 @@ export async function openProject(
       const json = store.branchToScene(node);
       const r = await fetch(fileUrl(path), { method: "PUT", body: JSON.stringify(json, null, 2) });
       if (!r.ok) throw new Error(`Couldn't save ${path}: ${await r.text()}`);
-      files = await getJSON<string[]>("/__project/files");
+      await reloadTree();
       store.replaceWithInstance(node, path, await prefabBundle(path));
       refresh();
     },
@@ -169,22 +195,54 @@ export async function openProject(
       }
       return undefined;
     },
-    async uploadFiles(list: File[]): Promise<string[]> {
+    async uploadFiles(list: File[], folder = "assets"): Promise<string[]> {
       const saved: string[] = [];
       for (const f of list) {
-        const r = await fetch(`/__project/upload?dir=assets&name=${encodeURIComponent(f.name)}`, {
+        const r = await fetch(`/__project/upload?dir=${encodeURIComponent(folder || "assets")}&name=${encodeURIComponent(f.name)}`, {
           method: "POST",
           body: f,
         });
         if (!r.ok) throw new Error(`Couldn't add ${f.name}: ${await r.text()}`);
         saved.push(((await r.json()) as { path: string }).path);
       }
-      files = await getJSON<string[]>("/__project/files");
+      await reloadTree();
       refresh();
       return saved;
     },
     readText,
     writeText,
+    dirs,
+    async mkdir(path: string) {
+      const r = await fetch("/__project/mkdir", { method: "POST", body: JSON.stringify({ path }) });
+      if (!r.ok) throw new Error(await r.text());
+      await reloadTree();
+      refresh();
+    },
+    async move(from: string, to: string) {
+      if (from === to) return;
+      // Scripts with unsaved edits would lose them if their tab moved underneath.
+      const openDirty = [...tabs.getState().dirty].filter((p) => p === from || p.startsWith(from + "/"));
+      if (openDirty.length) throw new Error(`Save ${openDirty.join(", ")} first.`);
+      const r = await fetch("/__project/move", { method: "POST", body: JSON.stringify({ from, to }) });
+      if (!r.ok) throw new Error(await r.text());
+      const moved = (p: string) => (p === from ? to : p.startsWith(from + "/") ? to + p.slice(from.length) : p);
+      // The open scene's own paths (textures, scripts, prefabs) change too: rewrite it in memory.
+      const { dirty } = store.getState();
+      const json = rewriteRefs(JSON.stringify(serializeScene(store.getState().root)), from, to);
+      const { scene, scenes } = { scene: JSON.parse(json), scenes: await prefabsFor(JSON.parse(json)) };
+      scenePath = moved(scenePath);
+      store.setRoot(deserializeScene(scene, { scenes }));
+      if (dirty) store.touched();
+      if (projectJson.mainScene) projectJson = { ...projectJson, mainScene: moved(projectJson.mainScene) };
+      for (const t of tabs.getState().tabs) {
+        if (moved(t) !== t) {
+          tabs.close(t);
+          tabs.open(moved(t));
+        }
+      }
+      await reloadTree();
+      refresh();
+    },
     input: projectJson.input!,
     type: projectJson.type === "2d" ? "2d" : "3d",
     display: projectJson.display as ProjectActions["display"],

@@ -3,6 +3,7 @@ import path from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin } from "vite";
 import { templateFiles, type ProjectType } from "./src/projects/templates";
+import { rewriteRefs } from "./src/files/refs";
 
 const SKIP = new Set(["node_modules", "dist", "export"]);
 
@@ -16,6 +17,19 @@ function listFiles(root: string, rel = ""): string[] {
   }
   return out;
 }
+
+function listDirs(root: string, rel = ""): string[] {
+  const out: string[] = [];
+  for (const entry of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
+    if (!entry.isDirectory() || entry.name.startsWith(".") || SKIP.has(entry.name)) continue;
+    const child = rel ? `${rel}/${entry.name}` : entry.name;
+    out.push(child, ...listDirs(root, child));
+  }
+  return out;
+}
+
+/** Files whose text may mention other project files by path. */
+const REF_FILE = /(\.scene\.json|\.sprite\.json|\.pixel|^project\.json)$/;
 
 /** Resolve a project-relative path, or null if it would escape the project folder. */
 function safeResolve(root: string, rel: string | null): string | null {
@@ -109,6 +123,39 @@ export function createProjectHandler(projectRoot: string, opts: { repoRoot?: str
         const pj = path.join(root, "project.json");
         const project = fs.existsSync(pj) ? JSON.parse(fs.readFileSync(pj, "utf8")) : null;
         return send(200, JSON.stringify({ root: root.split(path.sep).join("/"), project }), "application/json");
+      }
+      if (url.pathname === "/__project/tree") {
+        return send(200, JSON.stringify({ files: listFiles(root), dirs: listDirs(root) }), "application/json");
+      }
+      if (url.pathname === "/__project/mkdir" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)).toString("utf8") || "{}");
+        const full = safeResolve(root, body.path);
+        if (!full) return send(403, "Path is outside the project");
+        if (fs.existsSync(full)) return send(409, "That folder already exists");
+        fs.mkdirSync(full, { recursive: true });
+        return send(200, "ok");
+      }
+      if (url.pathname === "/__project/move" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)).toString("utf8") || "{}");
+        const from = safeResolve(root, body.from);
+        const to = safeResolve(root, body.to);
+        if (!from || !to) return send(403, "Path is outside the project");
+        if (!fs.existsSync(from)) return send(404, "Not found");
+        if (fs.existsSync(to)) return send(409, "Something with that name is already there");
+        if (to === from || to.startsWith(from + path.sep)) return send(400, "A folder can't go inside itself");
+        fs.mkdirSync(path.dirname(to), { recursive: true });
+        fs.renameSync(from, to);
+        // Keep scenes, sprites and project.json pointing at the new place.
+        const relFrom = path.relative(root, from).split(path.sep).join("/");
+        const relTo = path.relative(root, to).split(path.sep).join("/");
+        for (const f of listFiles(root)) {
+          if (!REF_FILE.test(f)) continue;
+          const full = path.join(root, f);
+          const before = fs.readFileSync(full, "utf8");
+          const after = rewriteRefs(before, relFrom, relTo);
+          if (after !== before) fs.writeFileSync(full, after);
+        }
+        return send(200, JSON.stringify({ path: relTo }), "application/json");
       }
       if (url.pathname === "/__project/files") {
         return send(200, JSON.stringify(listFiles(root)), "application/json");

@@ -26,7 +26,12 @@ export type ProjectActions = {
   /** A project file was dragged into the scene: prefabs become instances, models become ModelInstance3D. */
   dropFile(path: string, parent?: Node): Promise<Node | undefined>;
   /** Copy files dragged in from Finder into assets/; returns their project paths. */
-  uploadFiles(files: File[]): Promise<string[]>;
+  uploadFiles(files: File[], folder?: string): Promise<string[]>;
+  /** Folders in the project (including empty ones). */
+  dirs: string[];
+  mkdir(path: string): Promise<void>;
+  /** Move or rename a file or folder; scenes that use it are updated. */
+  move(from: string, to: string): Promise<void>;
   readText(path: string): Promise<string>;
   writeText(path: string, text: string): Promise<void>;
   /** Make scripts/<Name>.ts from a template, attach it to the node and open it. */
