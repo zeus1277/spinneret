@@ -86,3 +86,4 @@ button.play:hover:not(:disabled) { background: #3a8448; }
 .axis-z span { color: #6aa8f0; }
 .prop .mesh select { width: auto; flex: 1; min-width: 0; }
 .prop .mesh .num { flex: 1; }
+.error-banner { position: fixed; top: 0; left: 0; right: 0; z-index: 10; background: #a02828; padding: 6px 10px; }

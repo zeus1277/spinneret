@@ -1,0 +1,30 @@
+import { runPlayer } from "@engine/runtime";
+import { fileUrl, scriptLoader } from "./project";
+
+const errorsBox = document.getElementById("errors")!;
+const showError = (msg: string) => {
+  const d = document.createElement("div");
+  d.textContent = msg;
+  errorsBox.appendChild(d);
+};
+
+async function main() {
+  const scene = new URLSearchParams(location.search).get("scene") ?? "scenes/main.scene.json";
+  document.title = `Playing ${scene}`;
+  const info = await (await fetch("/__project/info")).json();
+  const player = await runPlayer({
+    canvas: document.getElementById("game") as HTMLCanvasElement,
+    sceneUrl: fileUrl(scene),
+    loadScript: scriptLoader(info.root),
+  });
+  // Show script errors on screen so they're not hidden in the console.
+  let shown = 0;
+  setInterval(() => {
+    for (; shown < player.tree.errors.length; shown++) {
+      const { path, error } = player.tree.errors[shown];
+      showError(`${path}: ${error instanceof Error ? error.message : String(error)} (script stopped)`);
+    }
+  }, 500);
+}
+
+main().catch((e) => showError(String(e)));

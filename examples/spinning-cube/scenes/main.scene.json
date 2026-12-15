@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "root": {
+    "type": "Node3D",
+    "name": "Main",
+    "props": { "position": [0, 0, 0], "rotation": [0, 0, 0], "scale": [1, 1, 1] },
+    "children": [
+      {
+        "type": "Camera3D",
+        "name": "Camera3D",
+        "props": { "position": [0, 2, 5], "rotation": [-21.8, 0, 0], "scale": [1, 1, 1], "fov": 75, "current": true },
+        "children": []
+      },
+      {
+        "type": "DirectionalLight3D",
+        "name": "Sun",
+        "props": { "position": [0, 0, 0], "rotation": [-45, 30, 0], "scale": [1, 1, 1], "color": "#ffffff", "intensity": 1.5 },
+        "children": []
+      },
+      {
+        "type": "MeshInstance3D",
+        "name": "Floor",
+        "props": { "position": [0, -0.5, 0], "rotation": [0, 0, 0], "scale": [1, 1, 1], "mesh": { "kind": "plane", "size": 10 }, "color": "#556b4e" },
+        "children": []
+      },
+      {
+        "type": "MeshInstance3D",
+        "name": "Cube",
+        "script": "scripts/Spin.ts",
+        "props": { "position": [0, 0.5, 0], "rotation": [0, 0, 0], "scale": [1, 1, 1], "mesh": { "kind": "box", "size": 1 }, "color": "#e07a3f" },
+        "children": []
+      }
+    ]
+  }
+}
