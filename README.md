@@ -37,6 +37,29 @@ export default class Player extends CharacterBody2D {
 
 Area2D: `coin.bodyEntered.connect((body) => ...)`. Remove a node with `this.queueFree()`.
 
+## FileSystem
+
+Folders open and close. **📁＋** makes a folder (inside the selected one), **✎** or F2 renames, and you can drag files and folders onto other folders to move them. Scenes, sprite sheets and `project.json` are updated automatically so nothing breaks. Drag files from Finder onto a folder to copy them in.
+
+## Pixel editor
+
+**🎨＋** in FileSystem makes a new sprite (e.g. 16×16) and opens it in a tab; double-click any `.png` to edit it.
+
+- Tools: pencil **B**, eraser **E** (or right-click with any tool), line **L**, rectangle **R** (Shift = filled), fill **G**, eyedropper **I**. Scroll to zoom; **Cmd/Ctrl+Z** undoes.
+- Palette (click to pick, **＋** adds the current color, right-click removes), layers (show/hide, reorder, double-click to rename), frames (add, duplicate, delete, onion skin, **, .** to step).
+- **Animations**: name a range of frames (idle 1–1, run 2–3 at 10 fps…) and preview it.
+- **Save** (Cmd/Ctrl+S) writes `name.pixel` (your layers and frames), `name.png` (all frames in a row) and `name.sprite.json` (the animations). The scene updates right away.
+
+## AnimatedSprite2D
+
+Drag a `.sprite.json` into the 2D view, or set **Sprite Frames** in the Inspector. Pick the **Animation**, tick **Autoplay**, or from a script:
+
+```ts
+const sprite = this.getNode<AnimatedSprite2D>("Sprite")!;
+sprite.play("run");                         // switching to the one already playing doesn't restart it
+sprite.animationFinished.connect((name) => ...);  // for animations that don't loop
+```
+
 ## Prefabs (reusable scenes)
 
 Select a node and press **📦** in the Scene panel to save it (and everything under it) as its own scene file. The node becomes a 🔗 copy of that file. Drag any `.scene.json` from FileSystem onto the Scene panel to drop in another copy. Edit the original (double-click 🔗) and every copy picks up the change next time the scene opens.

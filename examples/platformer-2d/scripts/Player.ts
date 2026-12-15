@@ -1,4 +1,4 @@
-import { CharacterBody2D, Input, Sprite2D, AudioPlayer } from "@engine/runtime";
+import { CharacterBody2D, Input, AnimatedSprite2D, AudioPlayer } from "@engine/runtime";
 
 /** The little hopper you control. */
 export default class Player extends CharacterBody2D {
@@ -6,23 +6,22 @@ export default class Player extends CharacterBody2D {
   jumpVelocity = -265; // negative = up
   gravity = 720;
 
-  private sprite: Sprite2D | null = null;
+  private sprite: AnimatedSprite2D | null = null;
   private jumpSound: AudioPlayer | null = null;
   private start: [number, number] = [0, 0];
-  private animTime = 0;
   /** Forgiveness timers: jump a moment after leaving a ledge, or a moment before landing. */
   private coyote = 0;
   private jumpBuffer = 0;
 
   _ready() {
-    this.sprite = this.getNode<Sprite2D>("Sprite");
+    this.sprite = this.getNode<AnimatedSprite2D>("Sprite");
     this.jumpSound = this.getNode<AudioPlayer>("JumpSound");
     this.start = this.position.toArray();
   }
 
-  _process(delta: number) {
+  _process() {
     if (Input.isActionJustPressed("jump")) this.jumpBuffer = 0.12;
-    this.animate(delta);
+    this.animate();
   }
 
   _physicsProcess(delta: number) {
@@ -45,16 +44,15 @@ export default class Player extends CharacterBody2D {
     if (this.position.y > 260) this.respawn();
   }
 
-  private animate(delta: number) {
+  /** Pick the animation made in the pixel editor (assets/hero.pixel). */
+  private animate() {
     const s = this.sprite;
     if (!s) return;
     if (this.velocity.x < 0) s.flipH = true;
     if (this.velocity.x > 0) s.flipH = false;
-    if (!this.isOnFloor()) s.frame = 3;
-    else if (Math.abs(this.velocity.x) > 1) {
-      this.animTime += delta;
-      s.frame = 1 + (Math.floor(this.animTime * 10) % 2);
-    } else s.frame = 0;
+    if (!this.isOnFloor()) s.play("jump");
+    else if (Math.abs(this.velocity.x) > 1) s.play("run");
+    else s.play("idle");
   }
 
   private respawn() {

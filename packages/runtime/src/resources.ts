@@ -33,3 +33,21 @@ export function setModelLoader(fn: ModelLoader | null): void {
 export function loadModel(path: string): Promise<THREE.Object3D> {
   return modelLoader(resolveResourceUrl(path));
 }
+
+type JSONLoader = (url: string) => Promise<unknown>;
+const defaultJSONLoader: JSONLoader = async (url) => {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url}: ${r.status}`);
+  return r.json();
+};
+let jsonLoader: JSONLoader = defaultJSONLoader;
+
+/** Swap how project JSON files are loaded (tests). Pass null to restore the default. */
+export function setJSONLoader(fn: JSONLoader | null): void {
+  jsonLoader = fn ?? defaultJSONLoader;
+}
+
+/** Load a project JSON file (e.g. a .sprite.json) by its project path. */
+export function loadJSON<T>(path: string): Promise<T> {
+  return jsonLoader(resolveResourceUrl(path)) as Promise<T>;
+}

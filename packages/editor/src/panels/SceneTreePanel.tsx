@@ -25,6 +25,7 @@ export const ICONS: Record<string, string> = {
   AudioPlayer3D: "🔉",
   Node2D: "⊹",
   Sprite2D: "🖼",
+  AnimatedSprite2D: "🎞",
   Camera2D: "🎦",
   StaticBody2D: "🧱",
   RigidBody2D: "🪨",

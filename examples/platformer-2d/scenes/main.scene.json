@@ -706,7 +706,7 @@
             },
             "children": [
               {
-                "type": "Sprite2D",
+                "type": "AnimatedSprite2D",
                 "name": "Sprite",
                 "props": {
                   "position": [
@@ -721,14 +721,14 @@
                   "zIndex": 0,
                   "ySort": false,
                   "visible": true,
-                  "texture": "assets/coin.png",
                   "centered": true,
                   "flipH": false,
                   "flipV": false,
-                  "hframes": 4,
-                  "vframes": 1,
-                  "frame": 0,
-                  "modulate": "#ffffff"
+                  "modulate": "#ffffff",
+                  "spriteFrames": "assets/coin.sprite.json",
+                  "animation": "spin",
+                  "autoplay": true,
+                  "speedScale": 1
                 },
                 "children": []
               },
@@ -780,7 +780,7 @@
             },
             "children": [
               {
-                "type": "Sprite2D",
+                "type": "AnimatedSprite2D",
                 "name": "Sprite",
                 "props": {
                   "position": [
@@ -795,14 +795,14 @@
                   "zIndex": 0,
                   "ySort": false,
                   "visible": true,
-                  "texture": "assets/coin.png",
                   "centered": true,
                   "flipH": false,
                   "flipV": false,
-                  "hframes": 4,
-                  "vframes": 1,
-                  "frame": 0,
-                  "modulate": "#ffffff"
+                  "modulate": "#ffffff",
+                  "spriteFrames": "assets/coin.sprite.json",
+                  "animation": "spin",
+                  "autoplay": true,
+                  "speedScale": 1
                 },
                 "children": []
               },
@@ -854,7 +854,7 @@
             },
             "children": [
               {
-                "type": "Sprite2D",
+                "type": "AnimatedSprite2D",
                 "name": "Sprite",
                 "props": {
                   "position": [
@@ -869,14 +869,14 @@
                   "zIndex": 0,
                   "ySort": false,
                   "visible": true,
-                  "texture": "assets/coin.png",
                   "centered": true,
                   "flipH": false,
                   "flipV": false,
-                  "hframes": 4,
-                  "vframes": 1,
-                  "frame": 0,
-                  "modulate": "#ffffff"
+                  "modulate": "#ffffff",
+                  "spriteFrames": "assets/coin.sprite.json",
+                  "animation": "spin",
+                  "autoplay": true,
+                  "speedScale": 1
                 },
                 "children": []
               },
@@ -928,7 +928,7 @@
             },
             "children": [
               {
-                "type": "Sprite2D",
+                "type": "AnimatedSprite2D",
                 "name": "Sprite",
                 "props": {
                   "position": [
@@ -943,14 +943,14 @@
                   "zIndex": 0,
                   "ySort": false,
                   "visible": true,
-                  "texture": "assets/coin.png",
                   "centered": true,
                   "flipH": false,
                   "flipV": false,
-                  "hframes": 4,
-                  "vframes": 1,
-                  "frame": 0,
-                  "modulate": "#ffffff"
+                  "modulate": "#ffffff",
+                  "spriteFrames": "assets/coin.sprite.json",
+                  "animation": "spin",
+                  "autoplay": true,
+                  "speedScale": 1
                 },
                 "children": []
               },
@@ -1002,7 +1002,7 @@
             },
             "children": [
               {
-                "type": "Sprite2D",
+                "type": "AnimatedSprite2D",
                 "name": "Sprite",
                 "props": {
                   "position": [
@@ -1017,14 +1017,14 @@
                   "zIndex": 0,
                   "ySort": false,
                   "visible": true,
-                  "texture": "assets/coin.png",
                   "centered": true,
                   "flipH": false,
                   "flipV": false,
-                  "hframes": 4,
-                  "vframes": 1,
-                  "frame": 0,
-                  "modulate": "#ffffff"
+                  "modulate": "#ffffff",
+                  "spriteFrames": "assets/coin.sprite.json",
+                  "animation": "spin",
+                  "autoplay": true,
+                  "speedScale": 1
                 },
                 "children": []
               },
@@ -1076,7 +1076,7 @@
             },
             "children": [
               {
-                "type": "Sprite2D",
+                "type": "AnimatedSprite2D",
                 "name": "Sprite",
                 "props": {
                   "position": [
@@ -1091,14 +1091,14 @@
                   "zIndex": 0,
                   "ySort": false,
                   "visible": true,
-                  "texture": "assets/coin.png",
                   "centered": true,
                   "flipH": false,
                   "flipV": false,
-                  "hframes": 4,
-                  "vframes": 1,
-                  "frame": 0,
-                  "modulate": "#ffffff"
+                  "modulate": "#ffffff",
+                  "spriteFrames": "assets/coin.sprite.json",
+                  "animation": "spin",
+                  "autoplay": true,
+                  "speedScale": 1
                 },
                 "children": []
               },
@@ -1152,7 +1152,7 @@
         },
         "children": [
           {
-            "type": "Sprite2D",
+            "type": "AnimatedSprite2D",
             "name": "Sprite",
             "props": {
               "position": [
@@ -1167,14 +1167,14 @@
               "zIndex": 1,
               "ySort": false,
               "visible": true,
-              "texture": "assets/hero.png",
               "centered": true,
               "flipH": false,
               "flipV": false,
-              "hframes": 4,
-              "vframes": 1,
-              "frame": 0,
-              "modulate": "#ffffff"
+              "modulate": "#ffffff",
+              "spriteFrames": "assets/hero.sprite.json",
+              "animation": "idle",
+              "autoplay": true,
+              "speedScale": 1
             },
             "children": []
           },

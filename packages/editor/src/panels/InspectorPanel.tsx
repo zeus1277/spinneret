@@ -30,8 +30,20 @@ function NumberInput({ value, onChange, label }: { value: number; onChange(v: nu
 
 type EditorProps = { def: PropDef; value: unknown; onChange(v: unknown): void; files: string[] };
 
-function PropEditor({ def, value, onChange, files }: EditorProps) {
+function PropEditor({ def, value, onChange, files, node }: EditorProps & { node: Node }) {
   switch (def.kind) {
+    case "animation": {
+      const names = (node as unknown as { animationNames?: () => string[] }).animationNames?.() ?? [];
+      const v = String(value ?? "");
+      return (
+        <select value={v} onChange={(e) => onChange(e.target.value)}>
+          {!names.includes(v) && <option value={v}>{v || "(none)"}</option>}
+          {names.map((n) => (
+            <option key={n}>{n}</option>
+          ))}
+        </select>
+      );
+    }
     case "file": {
       const exts = def.options ?? [];
       const choices = files.filter((f) => exts.length === 0 || exts.some((x) => f.toLowerCase().endsWith(x)));
@@ -192,6 +204,7 @@ export function InspectorPanel({ store, files, project }: { store: EditorStore; 
           <div className="prop" key={def.name}>
             <span>{labelOf(def.name)}</span>
             <PropEditor
+              node={node}
               def={def}
               files={files}
               value={store.getProp(node, def.name)}

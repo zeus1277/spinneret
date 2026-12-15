@@ -29,7 +29,14 @@ export class Sprite2D extends Node2D {
   modulate = "#ffffff";
   /** The loaded image (null until loaded). */
   textureObject: THREE.Texture | null = null;
-  loaded: Promise<void> = Promise.resolve();
+  private _loaded: Promise<void> = Promise.resolve();
+  /** Resolves when the image has loaded (or failed). */
+  get loaded(): Promise<void> {
+    return this._loaded;
+  }
+  set loaded(p: Promise<void>) {
+    this._loaded = p;
+  }
 
   private _texture = "";
   private _hframes = 1;

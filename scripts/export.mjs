@@ -25,7 +25,8 @@ function listScripts(dir, rel = "scripts") {
 const escapeHtml = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 function copyDir(from, to) {
-  if (fs.existsSync(from)) fs.cpSync(from, to, { recursive: true, filter: (p) => !path.basename(p).startsWith(".") });
+  // Editor-only sources (.pixel) and hidden files stay out of the game.
+  if (fs.existsSync(from)) fs.cpSync(from, to, { recursive: true, filter: (p) => !path.basename(p).startsWith(".") && !p.endsWith(".pixel") });
 }
 
 export async function exportProject(projectDir, outDir) {

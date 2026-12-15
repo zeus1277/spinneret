@@ -1,0 +1,17 @@
+{
+  "texture": "assets/coin.png",
+  "hframes": 4,
+  "vframes": 1,
+  "animations": {
+    "spin": {
+      "frames": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "fps": 8,
+      "loop": true
+    }
+  }
+}

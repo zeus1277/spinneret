@@ -1,0 +1,29 @@
+{
+  "texture": "assets/hero.png",
+  "hframes": 4,
+  "vframes": 1,
+  "animations": {
+    "idle": {
+      "frames": [
+        0
+      ],
+      "fps": 4,
+      "loop": true
+    },
+    "run": {
+      "frames": [
+        1,
+        2
+      ],
+      "fps": 10,
+      "loop": true
+    },
+    "jump": {
+      "frames": [
+        3
+      ],
+      "fps": 4,
+      "loop": true
+    }
+  }
+}

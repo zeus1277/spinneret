@@ -5,7 +5,7 @@ export { Camera3D } from "./nodes/Camera3D";
 export { DirectionalLight3D } from "./nodes/DirectionalLight3D";
 export { OmniLight3D } from "./nodes/OmniLight3D";
 export { ModelInstance3D } from "./nodes/ModelInstance3D";
-export { setResourceUrlResolver, resolveResourceUrl, setModelLoader, loadModel } from "./resources";
+export { setResourceUrlResolver, resolveResourceUrl, setModelLoader, loadModel, setJSONLoader, loadJSON } from "./resources";
 export { registerNodeType, getNodeType, createNode, listNodeTypes, type NodeClass } from "./registry";
 export { serializeScene, deserializeScene, getPropValue, setPropValue, type SceneJSON, type NodeJSON, type DeserializeOptions } from "./scene";
 export { collectInstancePaths, loadSceneBundle, type FetchSceneJSON } from "./instancing";
@@ -32,3 +32,4 @@ export { SpriteBatcher, collectSprites, planBatches, MAX_TEXTURES, MAX_SPRITES, 
 export { PhysicsBody2D, StaticBody2D, RigidBody2D, CharacterBody2D, Area2D, type Body2DHandle } from "./nodes2d/PhysicsBody2D";
 export { CollisionShape2D, type Shape2D, type Shape2DKind } from "./nodes2d/CollisionShape2D";
 export { PhysicsWorld2D, sceneHas2DPhysics, PIXELS_PER_METER } from "./physics2d/PhysicsWorld2D";
+export { AnimatedSprite2D, type SpriteFramesData } from "./nodes2d/AnimatedSprite2D";

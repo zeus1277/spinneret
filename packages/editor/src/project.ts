@@ -12,6 +12,7 @@ import {
   DEFAULT_INPUT_MAP,
   AudioPlayer,
   Sprite2D,
+  AnimatedSprite2D,
 } from "@engine/runtime";
 import type { EditorStore } from "./state/editorStore";
 import type { Tabs } from "./state/tabs";
@@ -178,6 +179,13 @@ export async function openProject(
     async dropFile(path: string, parent?: Node): Promise<Node | undefined> {
       const base = path.split("/").pop()!.replace(/\.[^.]+$/, "");
       if (path.endsWith(".scene.json")) return this.instanceScene(path, parent);
+      if (path.endsWith(".sprite.json")) {
+        const anim = new AnimatedSprite2D();
+        anim.name = base.replace(/\.sprite$/, "");
+        anim.spriteFrames = path;
+        anim.autoplay = true;
+        return store.insertNode(anim, parent);
+      }
       if (isImageFile(path)) {
         const sprite = new Sprite2D();
         sprite.name = base;
@@ -225,6 +233,13 @@ export async function openProject(
     },
     async afterImageSaved(pngPath: string) {
       await reloadTexture(pngPath);
+      // Animated sprites re-read their frames/animations too.
+      const sheet = pngPath.replace(/\.png$/, ".sprite.json");
+      const visit = async (n: Node) => {
+        if (n instanceof AnimatedSprite2D && n.spriteFrames === sheet) await n.reload();
+        for (const c of n.children) await visit(c);
+      };
+      await visit(store.getState().root);
       store.touched();
     },
     async newSprite(folder: string, name: string, width: number, height: number) {
