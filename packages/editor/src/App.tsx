@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import type { Node } from "@engine/runtime";
 import type { EditorStore } from "./state/editorStore";
 import { useEditorState } from "./useStore";
 import { SceneTreePanel } from "./panels/SceneTreePanel";
@@ -13,6 +14,10 @@ export type ProjectActions = {
   save(): Promise<void>;
   play(): Promise<void>;
   openFile(path: string): Promise<void>;
+  instanceScene(path: string, parent?: Node): Promise<void>;
+  saveBranchAsScene(node: Node): Promise<void>;
+  /** A project file was dragged into the scene: prefabs become instances, models become ModelInstance3D. */
+  dropFile(path: string, parent?: Node): Promise<void>;
 };
 
 export function App({ store, project }: { store: EditorStore; project?: ProjectActions }) {
@@ -68,7 +73,7 @@ export function App({ store, project }: { store: EditorStore; project?: ProjectA
         </button>
       </header>
       <aside className="left">
-        <SceneTreePanel store={store} />
+        <SceneTreePanel store={store} project={project} />
         <FileSystemPanel files={project?.files ?? []} onOpen={(p) => project?.openFile(p)} />
       </aside>
       <main className="center">

@@ -1,52 +1,101 @@
 import { useState } from "react";
 import { listNodeTypes, type Node } from "@engine/runtime";
 import type { EditorStore } from "../state/editorStore";
+import type { ProjectActions } from "../App";
 import { useEditorState } from "../useStore";
+import { getDraggedPath, isDraggingPath } from "../dnd";
 
-const ICONS: Record<string, string> = {
+export const ICONS: Record<string, string> = {
   Node: "○",
   Node3D: "✥",
   MeshInstance3D: "■",
+  ModelInstance3D: "🧊",
   Camera3D: "🎥",
   DirectionalLight3D: "☀",
   OmniLight3D: "💡",
 };
 
-function Row({ node, depth, store }: { node: Node; depth: number; store: EditorStore }) {
+type RowProps = { node: Node; depth: number; store: EditorStore; project?: ProjectActions };
+
+function Row({ node, depth, store, project }: RowProps) {
   const { selected } = store.getState();
+  const [dropping, setDropping] = useState(false);
+  const classes = ["tree-row"];
+  if (selected === node) classes.push("selected");
+  if (node.owner) classes.push("owned");
+  if (dropping) classes.push("drop-target");
   return (
     <>
       <div
-        className={"tree-row" + (selected === node ? " selected" : "")}
+        className={classes.join(" ")}
         style={{ paddingLeft: 8 + depth * 14 }}
         onClick={() => store.select(node)}
+        onDragOver={(e) => {
+          if (!isDraggingPath(e) || node.owner) return;
+          e.preventDefault();
+          e.stopPropagation();
+          setDropping(true);
+        }}
+        onDragLeave={() => setDropping(false)}
+        onDrop={(e) => {
+          setDropping(false);
+          const path = getDraggedPath(e);
+          if (!path || node.owner) return;
+          e.preventDefault();
+          e.stopPropagation();
+          project?.dropFile(path, node);
+        }}
       >
         <span className="icon">{ICONS[node.typeName] ?? "○"}</span>
         {node.name}
-        {node.script && <span className="script-badge" title={node.script}>📜</span>}
+        {node.instance && (
+          <span
+            className="badge"
+            title={`Copy of ${node.instance} — double-click to open the original`}
+            onDoubleClick={(e) => {
+              e.stopPropagation();
+              project?.openFile(node.instance!);
+            }}
+          >
+            🔗
+          </span>
+        )}
+        {node.script && (
+          <span className="badge" title={node.script}>
+            📜
+          </span>
+        )}
       </div>
       {node.children.map((c) => (
-        <Row key={c.getPath()} node={c} depth={depth + 1} store={store} />
+        <Row key={c.getPath()} node={c} depth={depth + 1} store={store} project={project} />
       ))}
     </>
   );
 }
 
-export function SceneTreePanel({ store }: { store: EditorStore }) {
+export function SceneTreePanel({ store, project }: { store: EditorStore; project?: ProjectActions }) {
   const { root, selected } = useEditorState(store);
   const [adding, setAdding] = useState(false);
+  const canEditSelected = !!selected && selected !== root && !selected.owner;
 
   return (
     <section className="panel scene-tree">
       <div className="panel-title">
         Scene
         <div className="spacer" />
-        <button title="Add child node" onClick={() => setAdding((a) => !a)}>
+        <button title="Add child node" onClick={() => setAdding((a) => !a)} disabled={!!selected?.owner}>
           ＋
         </button>
         <button
-          title="Delete node (Del)"
-          disabled={!selected || selected === root}
+          title="Save branch as scene (make it a reusable prefab)"
+          disabled={!canEditSelected || !project}
+          onClick={() => selected && project?.saveBranchAsScene(selected).catch((e) => alert(String(e)))}
+        >
+          📦
+        </button>
+        <button
+          title="Delete node (Del / Backspace)"
+          disabled={!canEditSelected}
           onClick={() => selected && store.deleteNode(selected)}
         >
           🗑
@@ -70,8 +119,15 @@ export function SceneTreePanel({ store }: { store: EditorStore }) {
           ))}
         </div>
       )}
-      <div className="panel-body">
-        <Row node={root} depth={0} store={store} />
+      <div
+        className="panel-body"
+        onDragOver={(e) => isDraggingPath(e) && e.preventDefault()}
+        onDrop={(e) => {
+          const path = getDraggedPath(e);
+          if (path) project?.dropFile(path, root);
+        }}
+      >
+        <Row node={root} depth={0} store={store} project={project} />
       </div>
     </section>
   );

@@ -1,4 +1,34 @@
-import { createNode, getPropValue, setPropValue, type Node, type Node3D } from "@engine/runtime";
+import {
+  createNode,
+  deserializeScene,
+  getPropValue,
+  serializeScene,
+  setPropValue,
+  type Node,
+  type Node3D,
+  type SceneJSON,
+} from "@engine/runtime";
+
+/** Build a fresh instance node of a prefab. */
+export function makeInstance(path: string, scenes: Record<string, SceneJSON>, name?: string): Node {
+  const prefab = scenes[path];
+  const fallback = path.split("/").pop()!.replace(/\.scene\.json$/, "");
+  return deserializeScene(
+    {
+      version: 1,
+      root: {
+        type: prefab?.root.type ?? "Node",
+        name: name ?? prefab?.root.name ?? fallback,
+        instance: path,
+        props: {},
+        children: [],
+      },
+    },
+    { scenes },
+  );
+}
+
+const TRANSFORM_PROPS = ["position", "rotation", "scale"];
 
 export type EditorState = {
   root: Node;
@@ -187,6 +217,30 @@ export function createEditorStore(initialRoot: Node) {
         },
         { selected: newNode },
       );
+    },
+
+    /** Drop a copy of a prefab into the scene. */
+    addInstance(path: string, scenes: Record<string, SceneJSON>, parent?: Node): Node {
+      return store.insertNode(makeInstance(path, scenes), parent);
+    },
+
+    /** The scene file a branch would become if saved as a prefab (root placed at the origin). */
+    branchToScene(node: Node): SceneJSON {
+      const json = serializeScene(node);
+      if ("position" in json.root.props) json.root.props.position = [0, 0, 0];
+      return json;
+    },
+
+    /** Swap a branch for an instance of a prefab, keeping its name and placement. */
+    replaceWithInstance(node: Node, path: string, scenes: Record<string, SceneJSON>): Node {
+      const inst = makeInstance(path, scenes, node.name);
+      for (const name of TRANSFORM_PROPS) {
+        const from = propDef(node, name);
+        const to = propDef(inst, name);
+        if (from && to) setPropValue(inst, to, getPropValue(node, from));
+      }
+      store.replaceNode(node, inst);
+      return inst;
     },
 
     rename(node: Node, name: string) {

@@ -1,4 +1,4 @@
-import { deserializeScene, serializeScene, type ScriptModule } from "@engine/runtime";
+import { deserializeScene, loadSceneBundle, serializeScene, type Node, type SceneJSON, type ScriptModule } from "@engine/runtime";
 import type { EditorStore } from "./state/editorStore";
 import type { ProjectActions } from "./App";
 import { createDefaultScene } from "./defaultScene";
@@ -12,6 +12,19 @@ async function getJSON<T>(url: string): Promise<T> {
 }
 
 export const fileUrl = (path: string) => `/__project/file?path=${encodeURIComponent(path)}`;
+
+export async function fetchSceneJSON(path: string): Promise<SceneJSON | null> {
+  const r = await fetch(fileUrl(path));
+  return r.ok ? ((await r.json()) as SceneJSON) : null;
+}
+
+/** First free path like scenes/Crate.scene.json, scenes/Crate-2.scene.json, ... */
+export function uniquePath(dir: string, base: string, ext: string, taken: string[]): string {
+  const clean = base.replace(/[^A-Za-z0-9 _-]/g, "").trim() || "Untitled";
+  let candidate = `${dir}/${clean}${ext}`;
+  for (let n = 2; taken.includes(candidate); n++) candidate = `${dir}/${clean}-${n}${ext}`;
+  return candidate;
+}
 
 /** Load a script file from the project through Vite (compiles TypeScript on the fly). */
 export function scriptLoader(root: string) {
@@ -28,9 +41,23 @@ export async function openProject(store: EditorStore, onChange: (p: ProjectActio
   const refresh = () => onChange(actions());
 
   const load = async (path: string) => {
-    const r = await fetch(fileUrl(path));
-    store.setRoot(r.ok ? deserializeScene(await r.json()) : createDefaultScene());
+    const exists = files.includes(path);
+    if (!exists) {
+      store.setRoot(createDefaultScene());
+    } else {
+      const { scene, scenes } = await loadSceneBundle(path, fetchSceneJSON);
+      store.setRoot(deserializeScene(scene, { scenes }));
+    }
     scenePath = path;
+  };
+
+  /** A prefab plus every prefab inside it, ready for store.addInstance. */
+  const prefabBundle = async (path: string) => {
+    const { scene, scenes } = await loadSceneBundle(path, fetchSceneJSON);
+    if (path === scenePath || scenePath in scenes) {
+      throw new Error(`Can't put "${path}" inside "${scenePath}" — it would contain itself.`);
+    }
+    return { ...scenes, [path]: scene };
   };
 
   const save = async () => {
@@ -51,6 +78,25 @@ export async function openProject(store: EditorStore, onChange: (p: ProjectActio
       // Play shows what's on screen, so save unsaved changes first.
       if (store.getState().dirty) await save();
       window.open(`/play.html?scene=${encodeURIComponent(scenePath)}`, "engine-play");
+    },
+    async instanceScene(path: string, parent?: Node) {
+      try {
+        store.addInstance(path, await prefabBundle(path), parent);
+      } catch (e) {
+        alert(e instanceof Error ? e.message : String(e));
+      }
+    },
+    async saveBranchAsScene(node: Node) {
+      const path = uniquePath("scenes", node.name, ".scene.json", files);
+      const json = store.branchToScene(node);
+      const r = await fetch(fileUrl(path), { method: "PUT", body: JSON.stringify(json, null, 2) });
+      if (!r.ok) throw new Error(`Couldn't save ${path}: ${await r.text()}`);
+      files = await getJSON<string[]>("/__project/files");
+      store.replaceWithInstance(node, path, await prefabBundle(path));
+      refresh();
+    },
+    async dropFile(path: string, parent?: Node) {
+      if (path.endsWith(".scene.json")) await this.instanceScene(path, parent);
     },
     async openFile(path: string) {
       if (!path.endsWith(".scene.json")) return;

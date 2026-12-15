@@ -97,6 +97,13 @@ export function InspectorPanel({ store, scripts }: { store: EditorStore; scripts
       <div className="panel-title">Inspector</div>
       <div className="panel-body">
         <div className="type-name">{node.typeName}</div>
+        {node.owner && (
+          <div className="hint">
+            Part of <b>{node.owner.instance}</b>. Double-click 🔗 on “{node.owner.name}” to edit the original.
+          </div>
+        )}
+        {node.instance && <div className="hint">🔗 Copy of {node.instance}</div>}
+        <fieldset disabled={!!node.owner}>
         <div className="prop">
           <span>Name</span>
           <input key={node.getPath()} defaultValue={node.name} onBlur={(e) => store.rename(node, e.target.value)} />
@@ -117,6 +124,7 @@ export function InspectorPanel({ store, scripts }: { store: EditorStore; scripts
             ))}
           </select>
         </div>
+        </fieldset>
       </div>
     </section>
   );
