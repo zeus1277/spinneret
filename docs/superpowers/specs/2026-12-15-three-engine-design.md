@@ -15,7 +15,7 @@ A game engine built on three.js that feels as approachable as Godot: open an edi
 
 ## Non-goals (for now)
 - Matching Godot feature-for-feature (animation editor, shader graph, 2D engine, networking, visual scripting).
-- Mobile/console export. Desktop packaging (Electron/Tauri) comes later.
+- Mobile/console export. Desktop packaging (Tauri/Electron) is a later milestone, not v1.
 - A custom renderer — three.js does the rendering, untouched.
 
 ## Anti-goals
@@ -45,7 +45,9 @@ A game engine built on three.js that feels as approachable as Godot: open an edi
 2. Inspector polish, undo/redo, scene instancing (prefabs), GLTF import.
 3. Physics (Rapier) bodies + colliders.
 4. Input map, UI overlay, audio.
-5. Desktop packaging; voxel-specific tooling if the game moves here.
+5. Desktop editor: wrap the editor in Tauri (preferred: small installers, native file access) with Electron as fallback.
+6. Game export targets: every game exports both as a browser build (static site) and as a downloadable desktop app (Windows/macOS/Linux via the same Tauri/Electron shell), from one Export dialog.
+7. Voxel-specific tooling if the game moves here.
 
 ## Decided by Zeus
 - Approve design above; Claude leads; integrate existing tools where possible; ask before downloads.
@@ -54,6 +56,8 @@ A game engine built on three.js that feels as approachable as Godot: open an edi
 - TypeScript throughout; React for editor UI (familiar from React Native); Vitest for tests.
 - Browser-first editor; file access via a local dev server (Vite) so it works the same in the sandbox and on Zeus's machine.
 
+- Claude builds, Zeus reviews. Dependencies for Milestone 1 approved.
+- Long-term: editor wrapped in Tauri or Electron; games ship both as browser builds and downloadable desktop apps.
+
 ## Open
-- Who writes code: Claude builds, Zeus reviews — or Claude architects/reviews, Zeus builds?
 - Is this the voxel game's engine (shapes priorities like chunked meshes) or a general product?
