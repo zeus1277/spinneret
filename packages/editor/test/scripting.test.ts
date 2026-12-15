@@ -57,3 +57,17 @@ describe("editor tabs", () => {
     expect(tabs.getState().dirty.size).toBe(0);
   });
 });
+
+describe("physics shapes in the editor", () => {
+  it("setProp on shape updates CollisionShape3D and is undoable", async () => {
+    const { Node3D, CollisionShape3D } = await import("@engine/runtime");
+    const { createEditorStore } = await import("../src/state/editorStore");
+    const store = createEditorStore(new Node3D());
+    const s = store.addNode("CollisionShape3D") as InstanceType<typeof CollisionShape3D>;
+    expect(s).toBeInstanceOf(CollisionShape3D);
+    store.setProp(s, "shape", { kind: "sphere", size: [2, 2, 2] });
+    expect(s.shape).toEqual({ kind: "sphere", size: [2, 2, 2] });
+    store.undo();
+    expect(s.shape).toEqual({ kind: "box", size: [1, 1, 1] });
+  });
+});

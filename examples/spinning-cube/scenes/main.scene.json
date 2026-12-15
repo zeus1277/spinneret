@@ -70,7 +70,7 @@
         "children": []
       },
       {
-        "type": "MeshInstance3D",
+        "type": "StaticBody3D",
         "name": "Floor",
         "props": {
           "position": [
@@ -87,14 +87,67 @@
             1,
             1,
             1
-          ],
-          "mesh": {
-            "kind": "plane",
-            "size": 10
-          },
-          "color": "#556b4e"
+          ]
         },
-        "children": []
+        "children": [
+          {
+            "type": "MeshInstance3D",
+            "name": "Mesh",
+            "props": {
+              "position": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "mesh": {
+                "kind": "plane",
+                "size": 10
+              },
+              "color": "#556b4e"
+            },
+            "children": []
+          },
+          {
+            "type": "CollisionShape3D",
+            "name": "Shape",
+            "props": {
+              "position": [
+                0,
+                -0.25,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "shape": {
+                "kind": "box",
+                "size": [
+                  10,
+                  0.5,
+                  10
+                ]
+              }
+            },
+            "children": []
+          }
+        ]
       },
       {
         "type": "MeshInstance3D",
@@ -123,6 +176,88 @@
           "color": "#e07a3f"
         },
         "children": []
+      },
+      {
+        "type": "RigidBody3D",
+        "name": "Crate",
+        "props": {
+          "position": [
+            -2,
+            4,
+            0
+          ],
+          "rotation": [
+            20,
+            30,
+            10
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "mass": 1,
+          "gravityScale": 1
+        },
+        "children": [
+          {
+            "type": "MeshInstance3D",
+            "name": "Mesh",
+            "props": {
+              "position": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "mesh": {
+                "kind": "box",
+                "size": 1
+              },
+              "color": "#c9a227"
+            },
+            "children": []
+          },
+          {
+            "type": "CollisionShape3D",
+            "name": "Shape",
+            "props": {
+              "position": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "shape": {
+                "kind": "box",
+                "size": [
+                  1,
+                  1,
+                  1
+                ]
+              }
+            },
+            "children": []
+          }
+        ]
       }
     ]
   }

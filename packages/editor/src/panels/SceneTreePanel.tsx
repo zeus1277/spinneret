@@ -13,6 +13,9 @@ export const ICONS: Record<string, string> = {
   Camera3D: "🎥",
   DirectionalLight3D: "☀",
   OmniLight3D: "💡",
+  StaticBody3D: "🧱",
+  RigidBody3D: "🪨",
+  CollisionShape3D: "⬚",
 };
 
 type RowProps = { node: Node; depth: number; store: EditorStore; project?: ProjectActions };

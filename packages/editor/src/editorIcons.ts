@@ -1,5 +1,16 @@
 import * as THREE from "three";
-import { Camera3D, DirectionalLight3D, OmniLight3D, type Node } from "@engine/runtime";
+import { Camera3D, CollisionShape3D, DirectionalLight3D, OmniLight3D, type Node, type Shape } from "@engine/runtime";
+
+const SHAPE_COLOR = "#4fe3d4";
+
+function shapeGeometry(s: Shape): THREE.BufferGeometry {
+  const [x, y, z] = s.size;
+  if (s.kind === "sphere") return new THREE.SphereGeometry(x / 2, 16, 10);
+  if (s.kind === "capsule") return new THREE.CapsuleGeometry(x / 2, Math.max(0, y - x), 6, 12);
+  return new THREE.BoxGeometry(x, y, z);
+}
+
+const shapeKey = (s: Shape) => `${s.kind}:${s.size.join(",")}`;
 
 /**
  * Small clickable markers for nodes you can't otherwise see in the viewport
@@ -8,10 +19,16 @@ import { Camera3D, DirectionalLight3D, OmniLight3D, type Node } from "@engine/ru
 export class EditorIcons {
   readonly group = new THREE.Group();
   private icons = new Map<Node, THREE.Object3D>();
+  private shapeKeys = new Map<Node, string>();
 
   private make(node: Node): THREE.Object3D | null {
     let obj: THREE.Object3D;
-    if (node instanceof Camera3D) {
+    if (node instanceof CollisionShape3D) {
+      obj = new THREE.Mesh(
+        shapeGeometry(node.shape),
+        new THREE.MeshBasicMaterial({ color: SHAPE_COLOR, wireframe: true, transparent: true, opacity: 0.6 }),
+      );
+    } else if (node instanceof Camera3D) {
       const cone = new THREE.Mesh(
         new THREE.ConeGeometry(0.18, 0.3, 4, 1, true).rotateX(Math.PI / 2).rotateZ(Math.PI / 4),
         new THREE.MeshBasicMaterial({ color: "#9cc4ff", wireframe: true }),
@@ -44,16 +61,23 @@ export class EditorIcons {
   update(root: Node) {
     const seen = new Set<Node>();
     const visit = (n: Node) => {
-      if (n instanceof Camera3D || n instanceof DirectionalLight3D || n instanceof OmniLight3D) {
+      if (n instanceof Camera3D || n instanceof DirectionalLight3D || n instanceof OmniLight3D || n instanceof CollisionShape3D) {
         seen.add(n);
         let icon = this.icons.get(n);
+        // Rebuild a shape outline when its size or kind changes.
+        if (icon && n instanceof CollisionShape3D && this.shapeKeys.get(n) !== shapeKey(n.shape)) {
+          this.group.remove(icon);
+          icon = undefined;
+        }
+        if (n instanceof CollisionShape3D) this.shapeKeys.set(n, shapeKey(n.shape));
         if (!icon) {
           icon = this.make(n)!;
           this.icons.set(n, icon);
           this.group.add(icon);
         }
         n.object3d.updateWorldMatrix(true, false);
-        n.object3d.matrixWorld.decompose(icon.position, icon.quaternion, new THREE.Vector3());
+        // Shapes follow the node's scale (physics uses it too); icons keep a fixed size.
+        n.object3d.matrixWorld.decompose(icon.position, icon.quaternion, n instanceof CollisionShape3D ? icon.scale : new THREE.Vector3());
       }
       for (const c of n.children) visit(c);
     };
@@ -62,6 +86,7 @@ export class EditorIcons {
       if (!seen.has(node)) {
         this.group.remove(icon);
         this.icons.delete(node);
+        this.shapeKeys.delete(node);
       }
     }
   }

@@ -67,6 +67,29 @@ function PropEditor({ def, value, onChange, files }: EditorProps) {
       return <input type="checkbox" checked={!!value} onChange={(e) => onChange(e.target.checked)} />;
     case "color":
       return <input type="color" value={value as string} onChange={(e) => onChange(e.target.value)} />;
+    case "shape": {
+      const sh = value as { kind: string; size: number[] };
+      const labels = sh.kind === "box" ? ["W", "H", "D"] : sh.kind === "capsule" ? ["Ø", "H"] : ["Ø"];
+      return (
+        <div className="shape">
+          <select value={sh.kind} onChange={(e) => onChange({ ...sh, kind: e.target.value })}>
+            {(def.options ?? []).map((o) => (
+              <option key={o}>{o}</option>
+            ))}
+          </select>
+          <div className="vec3">
+            {labels.map((label, i) => (
+              <NumberInput
+                key={label}
+                label={label}
+                value={sh.size[i]}
+                onChange={(n) => onChange({ ...sh, size: sh.size.map((old, j) => (j === i ? Math.max(0.01, n) : old)) })}
+              />
+            ))}
+          </div>
+        </div>
+      );
+    }
     case "mesh": {
       const m = value as MeshShape;
       return (
@@ -94,7 +117,8 @@ function PropEditor({ def, value, onChange, files }: EditorProps) {
 }
 
 function labelOf(name: string) {
-  return name.charAt(0).toUpperCase() + name.slice(1);
+  const spaced = name.replace(/([a-z])([A-Z])/g, "$1 $2");
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 
 export function InspectorPanel({ store, files, project }: { store: EditorStore; files: string[]; project?: ProjectActions }) {

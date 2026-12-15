@@ -23,7 +23,7 @@ Drag `.glb` / `.gltf` files (e.g. exported from Blender) from Finder onto the Fi
 
 ## Scripts
 
-A script is a TypeScript class that extends a node type. Attach it in the Inspector's **Script** field.
+A script is a TypeScript class that extends a node type. Select a node and press **New** next to the Inspector's **Script** field to create one, or **Edit** to open it. Scripts open in tabs next to **3D** with highlighting, error underlines and autocomplete for the engine (type `this.` to see what a node can do). **Cmd/Ctrl+S** saves the script; **Play** saves everything first.
 
 ```ts
 import { MeshInstance3D } from "@engine/runtime";
@@ -39,6 +39,17 @@ export default class Spin extends MeshInstance3D {
 ```
 
 If a script throws, the error shows on screen and only that node's script stops.
+
+## Physics
+
+Add a **StaticBody3D** (floors, walls) or **RigidBody3D** (things that fall and get pushed), then give it a **CollisionShape3D** child (box, sphere or capsule — shown as a cyan outline). In a script on a RigidBody3D:
+
+```ts
+this.applyImpulse([0, 5, 0]);   // jump
+this.linearVelocity.x;          // current speed
+```
+
+Physics is only downloaded by games that use it.
 
 ## Export
 
