@@ -46,6 +46,7 @@ export class SceneTree {
     }
     if (steps === MAX_PHYSICS_STEPS) this.accumulator = 0;
     for (const n of nodes) if (n._process) this.call(n, () => n._process!(delta));
+    for (const n of nodes) if (n._engineProcess) this.call(n, () => n._engineProcess!(delta));
     Input.endFrame();
   }
 

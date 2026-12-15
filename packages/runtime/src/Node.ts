@@ -35,6 +35,8 @@ export class Node {
 
   /** Engine-internal start-up for built-in nodes (e.g. autoplay), runs before _ready in play mode. */
   _engineStart?(): void;
+  /** Engine-internal per-frame update for built-in nodes (e.g. camera smoothing), play mode only. */
+  _engineProcess?(delta: number): void;
   _ready?(): void;
   _process?(delta: number): void;
   _physicsProcess?(delta: number): void;

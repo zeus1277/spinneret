@@ -57,6 +57,7 @@ runPlayer({
   canvas: document.getElementById("game") as HTMLCanvasElement,
   scenePath: ${JSON.stringify(mainScene)},
   input: ${JSON.stringify(pj.input ?? null)} ?? undefined,
+  display: ${JSON.stringify(pj.display ?? null)} ?? undefined,
   fetchJSON: async (p) => {
     const r = await fetch(p);
     return r.ok ? r.json() : null;

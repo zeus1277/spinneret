@@ -5,6 +5,7 @@ import { SceneTree } from "./SceneTree";
 import { Viewport } from "./Viewport";
 import { PhysicsWorld, sceneHasPhysics } from "./physics/PhysicsWorld";
 import { Input } from "./input/Input";
+import type { DisplaySettings } from "./display";
 import { DEFAULT_INPUT_MAP, type InputMap } from "./input/defaults";
 
 export type PlayerOptions = {
@@ -16,6 +17,8 @@ export type PlayerOptions = {
   loadScript: ScriptLoader;
   /** Action map from project.json (defaults if missing). */
   input?: InputMap;
+  /** Game resolution and scaling (project.json "display"). */
+  display?: DisplaySettings;
 };
 
 /** Load a scene, attach its scripts and run it until stop() is called. Used by Play and by exported games. */
@@ -23,8 +26,10 @@ export async function runPlayer(opts: PlayerOptions): Promise<{ stop(): void; tr
   const { scene, scenes } = await loadSceneBundle(opts.scenePath, opts.fetchJSON);
   const root = await attachScripts(deserializeScene(scene, { scenes }), opts.loadScript);
 
-  const viewport = new Viewport(opts.canvas, root);
-  const fit = () => viewport.resize(opts.canvas.clientWidth, opts.canvas.clientHeight);
+  const viewport = new Viewport(opts.canvas, root, { display: opts.display });
+  // Measure the page area (the canvas itself gets resized for pixel-perfect scaling).
+  const host = opts.canvas.parentElement ?? document.body;
+  const fit = () => viewport.resize(host.clientWidth, host.clientHeight);
   fit();
   window.addEventListener("resize", fit);
 

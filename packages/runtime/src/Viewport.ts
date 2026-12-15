@@ -4,16 +4,23 @@ import { Node3D } from "./nodes/Node3D";
 import { Camera3D } from "./nodes/Camera3D";
 import { Control } from "./ui/Control";
 import { getAudioListener } from "./audio/audio";
+import { Node2D } from "./nodes2d/Node2D";
+import { Camera2D, camera2dView } from "./nodes2d/Camera2D";
+import { computeDisplay, type DisplaySettings, type DisplayLayout } from "./display";
 
 /** The bits of THREE.WebGLRenderer the viewport uses (lets tests run without WebGL). */
 export type RendererLike = {
   render(scene: THREE.Scene, camera: THREE.Camera): void;
   setSize(width: number, height: number, updateStyle?: boolean): void;
   dispose(): void;
+  autoClear?: boolean;
+  clearDepth?(): void;
 };
 
 export type ViewportOptions = {
   createRenderer?: (canvas: HTMLCanvasElement) => RendererLike;
+  /** Game resolution and scaling (from project.json "display"). */
+  display?: DisplaySettings;
 };
 
 function defaultRenderer(canvas: HTMLCanvasElement): RendererLike {
@@ -25,6 +32,18 @@ function defaultRenderer(canvas: HTMLCanvasElement): RendererLike {
 /** Draws a node tree with three.js. Used by the editor, Play and exported games. */
 export class Viewport {
   readonly scene = new THREE.Scene();
+  /** 2D things are drawn here, on top of the 3D scene. */
+  readonly scene2d = new THREE.Scene();
+  /** The camera used for the 2D pass (follows the current Camera2D). */
+  readonly camera2d = new THREE.OrthographicCamera(0, 1, 0, 1, -100000, 100000);
+  /** Editor: look at 2D through its own camera instead of the game's. */
+  camera2dOverride: THREE.OrthographicCamera | null = null;
+  draw3D = true;
+  draw2D = true;
+  display: DisplaySettings | undefined;
+  layout: DisplayLayout = computeDisplay(1, 1);
+  private canvas: HTMLCanvasElement;
+  private attached2d = new Set<THREE.Object3D>();
   readonly renderer: RendererLike;
   root: Node;
   /** Set by the editor to draw through its own orbit camera instead of the game's. */
@@ -38,6 +57,8 @@ export class Viewport {
 
   constructor(canvas: HTMLCanvasElement, root: Node, opts: ViewportOptions = {}) {
     this.root = root;
+    this.canvas = canvas;
+    this.display = opts.display;
     this.renderer = (opts.createRenderer ?? defaultRenderer)(canvas);
     this.defaultCamera.position.set(0, 2, 5);
     this.defaultCamera.lookAt(0, 0, 0);
@@ -71,22 +92,29 @@ export class Viewport {
     return (found as Camera3D | null)?.camera ?? this.defaultCamera;
   }
 
-  /** Make sure every top-level Node3D's object is in the three.js scene. */
+  /** Make sure every top-level 3D and 2D object is in its three.js scene. */
   sync(): void {
     const tops = new Set<THREE.Object3D>();
-    const visit = (n: Node) => {
+    const tops2d = new Set<THREE.Object3D>();
+    const visit = (n: Node, in3d: boolean, in2d: boolean) => {
       if (n instanceof Node3D) {
-        tops.add(n.object3d);
-        return;
+        if (!in3d) tops.add(n.object3d);
+        in3d = true;
+      } else if (n instanceof Node2D) {
+        if (!in2d) tops2d.add(n.object3d);
+        in2d = true;
       }
-      for (const c of n.children) visit(c);
+      for (const c of n.children) visit(c, in3d, in2d);
     };
-    visit(this.root);
-    for (const obj of this.attached) {
-      if (!tops.has(obj) && obj.parent === this.scene) this.scene.remove(obj);
-    }
-    for (const obj of tops) if (obj.parent !== this.scene) this.scene.add(obj);
+    visit(this.root, false, false);
+    const reconcile = (scene: THREE.Scene, before: Set<THREE.Object3D>, now: Set<THREE.Object3D>) => {
+      for (const obj of before) if (!now.has(obj) && obj.parent === scene) scene.remove(obj);
+      for (const obj of now) if (obj.parent !== scene) scene.add(obj);
+    };
+    reconcile(this.scene, this.attached, tops);
+    reconcile(this.scene2d, this.attached2d, tops2d);
     this.attached = tops;
+    this.attached2d = tops2d;
     this.syncUI();
   }
 
@@ -108,6 +136,34 @@ export class Viewport {
     this.uiAttached = tops;
   }
 
+  /** The current Camera2D, if any. */
+  activeCamera2D(): Camera2D | null {
+    let found: Camera2D | null = null;
+    const visit = (n: Node) => {
+      if (found) return;
+      if (n instanceof Camera2D && n.current) found = n;
+      for (const c of n.children) visit(c);
+    };
+    visit(this.root);
+    return found;
+  }
+
+  /** Point the 2D camera at what the game should show. */
+  private update2DCamera(): THREE.OrthographicCamera {
+    if (this.camera2dOverride) return this.camera2dOverride;
+    const { viewW, viewH } = this.layout;
+    const cam = this.activeCamera2D();
+    const v = cam ? camera2dView(cam, viewW, viewH) : { left: 0, right: viewW, top: 0, bottom: viewH };
+    const c = this.camera2d;
+    // top/bottom swapped on purpose: y points down in 2D.
+    c.left = v.left;
+    c.right = v.right;
+    c.top = v.top;
+    c.bottom = v.bottom;
+    c.updateProjectionMatrix();
+    return c;
+  }
+
   render(): void {
     this.sync();
     const cam = this.cameraOverride ?? this.activeCamera();
@@ -118,13 +174,35 @@ export class Viewport {
       cam.aspect = this.aspect;
       cam.updateProjectionMatrix();
     }
-    this.renderer.render(this.scene, cam);
+    if (this.draw3D) this.renderer.render(this.scene, cam);
+    if (this.draw2D && this.scene2d.children.length) {
+      const before = this.renderer.autoClear;
+      if (this.draw3D) {
+        this.renderer.autoClear = false;
+        this.renderer.clearDepth?.();
+      }
+      this.renderer.render(this.scene2d, this.update2DCamera());
+      this.renderer.autoClear = before;
+    }
   }
 
+  /** Call with the size of the area the game is shown in. */
   resize(width: number, height: number): void {
     if (width <= 0 || height <= 0) return;
-    this.aspect = width / height;
-    this.renderer.setSize(width, height, false);
+    const l = (this.layout = computeDisplay(width, height, this.display));
+    this.aspect = l.canvasW / l.canvasH;
+    this.renderer.setSize(l.canvasW, l.canvasH, false);
+    const style = (this.canvas as { style?: CSSStyleDeclaration }).style;
+    if (style && this.display && this.display.stretch !== "none") {
+      Object.assign(style, {
+        position: "absolute",
+        width: `${l.cssW}px`,
+        height: `${l.cssH}px`,
+        left: `${l.offsetX}px`,
+        top: `${l.offsetY}px`,
+        imageRendering: this.display.stretch === "pixel" ? "pixelated" : "auto",
+      });
+    }
   }
 
   dispose(): void {

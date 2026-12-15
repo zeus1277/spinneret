@@ -37,6 +37,9 @@ export function getPropValue(node: Node, def: PropDef): unknown {
     if (v instanceof THREE.Euler) return [v.x * RAD2DEG, v.y * RAD2DEG, v.z * RAD2DEG];
     if (v instanceof THREE.Vector3) return v.toArray();
   }
+  if (def.kind === "vector2" && v && typeof (v as { toArray?: unknown }).toArray === "function") {
+    return (v as { toArray(): number[] }).toArray();
+  }
   if (def.kind === "mesh" && v && typeof v === "object") return { ...(v as object) };
   return v;
 }
@@ -49,6 +52,13 @@ export function setPropValue(node: Node, def: PropDef, value: unknown): void {
     const cur = target[def.name];
     if (cur instanceof THREE.Euler) cur.set(x / RAD2DEG, y / RAD2DEG, z / RAD2DEG);
     else if (cur instanceof THREE.Vector3) cur.set(x, y, z);
+    return;
+  }
+  if (def.kind === "vector2") {
+    const cur = target[def.name] as { set?: (x: number, y: number) => unknown } | undefined;
+    const [x, y] = value as number[];
+    if (cur && !Array.isArray(cur) && typeof cur.set === "function") cur.set(x, y);
+    else target[def.name] = [x, y];
     return;
   }
   target[def.name] = value;

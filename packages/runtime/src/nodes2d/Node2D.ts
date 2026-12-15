@@ -1,0 +1,88 @@
+import * as THREE from "three";
+import { Node, type PropDef } from "../Node";
+import { Vec2 } from "./Vec2";
+
+const tmp = new THREE.Vector3();
+
+/**
+ * Base for everything in 2D (like Godot's Node2D). Units are pixels and y points down.
+ * Uses a three.js object under the hood, drawn by the 2D pass with an orthographic camera.
+ */
+export class Node2D extends Node {
+  static override readonly typeName: string = "Node2D";
+  static override props: PropDef[] = [
+    { name: "position", kind: "vector2" },
+    { name: "rotationDegrees", kind: "number" },
+    { name: "scale", kind: "vector2" },
+    { name: "zIndex", kind: "number" },
+    { name: "ySort", kind: "boolean" },
+    { name: "visible", kind: "boolean" },
+  ];
+
+  readonly object3d = new THREE.Object3D();
+  readonly position = new Vec2(this.object3d.position);
+  readonly scale = new Vec2(this.object3d.scale);
+  /** Higher draws on top. */
+  zIndex = 0;
+  /** Draw children lower on screen in front (top-down games). */
+  ySort = false;
+
+  constructor() {
+    super();
+    this.object3d.userData.node = this;
+  }
+
+  /** Rotation in radians (clockwise on screen). */
+  get rotation(): number {
+    return this.object3d.rotation.z;
+  }
+  set rotation(r: number) {
+    this.object3d.rotation.z = r;
+  }
+  get rotationDegrees(): number {
+    return (this.object3d.rotation.z * 180) / Math.PI;
+  }
+  set rotationDegrees(d: number) {
+    this.object3d.rotation.z = ((Number(d) || 0) * Math.PI) / 180;
+  }
+  get visible(): boolean {
+    return this.object3d.visible;
+  }
+  set visible(v: boolean) {
+    this.object3d.visible = !!v;
+  }
+
+  /** Visible only if every 2D parent is visible too. */
+  isVisibleInTree(): boolean {
+    for (let o: THREE.Object3D | null = this.object3d; o; o = o.parent) if (!o.visible) return false;
+    return true;
+  }
+
+  /** Position in the whole world, not relative to the parent. */
+  get globalPosition(): { x: number; y: number } {
+    this.object3d.updateWorldMatrix(true, false);
+    this.object3d.getWorldPosition(tmp);
+    return { x: tmp.x, y: tmp.y };
+  }
+  set globalPosition(p: { x: number; y: number }) {
+    const parent = this.object3d.parent;
+    tmp.set(p.x, p.y, 0);
+    if (parent) {
+      parent.updateWorldMatrix(true, false);
+      parent.worldToLocal(tmp);
+    }
+    this.position.set(tmp.x, tmp.y);
+  }
+
+  /** Hook under the nearest 2D parent (2D and 3D never mix transforms). */
+  override attachTree(): void {
+    let p = this.parent;
+    while (p && !(p instanceof Node2D)) p = p.parent;
+    if (p) p.object3d.add(this.object3d);
+    else this.object3d.removeFromParent();
+  }
+
+  override detachTree(): void {
+    this.object3d.removeFromParent();
+  }
+}

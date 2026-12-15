@@ -53,4 +53,18 @@ describe("Viewport", () => {
     vp.render();
     expect(late.object3d.parent).toBeNull();
   });
+
+  it("2D nodes go to the 2D scene, even under a 3D node", async () => {
+    const { Node2D } = await import("../src/index");
+    const root = new Node3D();
+    const a = new Node2D();
+    const b = new Node2D();
+    root.addChild(a);
+    a.addChild(b);
+    const { r } = fakeRenderer();
+    const vp = new Viewport(canvas, root, { createRenderer: () => r });
+    vp.render();
+    expect(a.object3d.parent).toBe(vp.scene2d);
+    expect(b.object3d.parent).toBe(a.object3d);
+  });
 });
