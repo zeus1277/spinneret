@@ -1,20 +1,22 @@
-import { deserializeScene, type SceneJSON } from "./scene";
+import { deserializeScene } from "./scene";
+import { loadSceneBundle, type FetchSceneJSON } from "./instancing";
 import { attachScripts, type ScriptLoader } from "./scripts";
 import { SceneTree } from "./SceneTree";
 import { Viewport } from "./Viewport";
 
 export type PlayerOptions = {
   canvas: HTMLCanvasElement;
-  sceneUrl: string;
+  /** Project-relative scene path, e.g. "scenes/main.scene.json". */
+  scenePath: string;
+  /** Reads a scene file (and any prefab it uses) by project-relative path. */
+  fetchJSON: FetchSceneJSON;
   loadScript: ScriptLoader;
 };
 
 /** Load a scene, attach its scripts and run it until stop() is called. Used by Play and by exported games. */
 export async function runPlayer(opts: PlayerOptions): Promise<{ stop(): void; tree: SceneTree }> {
-  const res = await fetch(opts.sceneUrl);
-  if (!res.ok) throw new Error(`Could not load scene ${opts.sceneUrl} (${res.status})`);
-  const json = (await res.json()) as SceneJSON;
-  const root = await attachScripts(deserializeScene(json), opts.loadScript);
+  const { scene, scenes } = await loadSceneBundle(opts.scenePath, opts.fetchJSON);
+  const root = await attachScripts(deserializeScene(scene, { scenes }), opts.loadScript);
 
   const viewport = new Viewport(opts.canvas, root);
   const fit = () => viewport.resize(opts.canvas.clientWidth, opts.canvas.clientHeight);

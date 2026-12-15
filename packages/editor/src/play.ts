@@ -14,7 +14,11 @@ async function main() {
   const info = await (await fetch("/__project/info")).json();
   const player = await runPlayer({
     canvas: document.getElementById("game") as HTMLCanvasElement,
-    sceneUrl: fileUrl(scene),
+    scenePath: scene,
+    fetchJSON: async (p) => {
+      const r = await fetch(fileUrl(p));
+      return r.ok ? r.json() : null;
+    },
     loadScript: scriptLoader(info.root),
   });
   // Show script errors on screen so they're not hidden in the console.

@@ -7,8 +7,17 @@ export type NodeJSON = {
   name: string;
   props: Record<string, unknown>;
   script?: string;
+  /** Prefab path: this node is an instance of another scene. */
+  instance?: string;
   children: NodeJSON[];
 };
+
+export type DeserializeOptions = {
+  /** Preloaded prefab scenes by path (see loadSceneBundle). */
+  scenes?: Record<string, SceneJSON>;
+};
+
+type Ctx = { warned: Set<string>; scenes: Record<string, SceneJSON>; stack: string[] };
 
 export type SceneJSON = { version: 1; root: NodeJSON };
 
@@ -51,7 +60,9 @@ function nodeToJSON(node: Node): NodeJSON {
   if (!unknown) for (const def of propsOf(node)) props[def.name] = getPropValue(node, def);
   const out: NodeJSON = { type: unknown?.type ?? node.typeName, name: node.name, props, children: [] };
   if (node.script) out.script = node.script;
-  out.children = node.children.map(nodeToJSON);
+  if (node.instance) out.instance = node.instance;
+  // Nodes that came from a prefab are rebuilt from the prefab file, so they're not saved here.
+  out.children = node.children.filter((c) => !c.owner).map(nodeToJSON);
   return out;
 }
 
@@ -59,27 +70,63 @@ export function serializeScene(root: Node): SceneJSON {
   return { version: 1, root: nodeToJSON(root) };
 }
 
-function nodeFromJSON(json: NodeJSON, warned: Set<string>): Node {
+function applyProps(node: Node, json: NodeJSON) {
+  for (const def of propsOf(node)) {
+    if (def.name in json.props) setPropValue(node, def, json.props[def.name]);
+  }
+}
+
+function warnOnce(ctx: Ctx, key: string, message: string) {
+  if (ctx.warned.has(key)) return;
+  ctx.warned.add(key);
+  console.warn(message);
+}
+
+function markOwned(root: Node, owner: Node) {
+  for (const c of root.children) {
+    c.owner = owner;
+    markOwned(c, owner);
+  }
+}
+
+function instanceFromJSON(json: NodeJSON, ctx: Ctx): Node {
+  const path = json.instance!;
+  if (ctx.stack.includes(path)) throw new Error(`Scene "${path}" instances itself`);
+  const prefab = ctx.scenes[path];
+  let node: Node;
+  if (!prefab) {
+    node = new Node();
+    unknownData.set(node, { type: json.type, props: { ...json.props } });
+    warnOnce(ctx, `missing:${path}`, `Prefab "${path}" not found — "${json.name}" loaded as an empty Node.`);
+  } else {
+    node = nodeFromJSON(prefab.root, { ...ctx, stack: [...ctx.stack, path] });
+    markOwned(node, node);
+    applyProps(node, json);
+  }
+  node.instance = path;
+  node.name = json.name;
+  if (json.script) node.script = json.script;
+  for (const c of json.children ?? []) node.addChild(nodeFromJSON(c, ctx));
+  return node;
+}
+
+function nodeFromJSON(json: NodeJSON, ctx: Ctx): Node {
+  if (json.instance) return instanceFromJSON(json, ctx);
   const known = getNodeType(json.type) !== undefined;
   const node = createNode(json.type);
   node.name = json.name;
   if (json.script) node.script = json.script;
   if (known) {
-    for (const def of propsOf(node)) {
-      if (def.name in json.props) setPropValue(node, def, json.props[def.name]);
-    }
+    applyProps(node, json);
   } else {
     unknownData.set(node, { type: json.type, props: { ...json.props } });
-    if (!warned.has(json.type)) {
-      warned.add(json.type);
-      console.warn(`Unknown node type "${json.type}" — loaded as a plain Node; its data is kept.`);
-    }
+    warnOnce(ctx, `type:${json.type}`, `Unknown node type "${json.type}" — loaded as a plain Node; its data is kept.`);
   }
-  for (const c of json.children ?? []) node.addChild(nodeFromJSON(c, warned));
+  for (const c of json.children ?? []) node.addChild(nodeFromJSON(c, ctx));
   return node;
 }
 
-export function deserializeScene(json: SceneJSON): Node {
+export function deserializeScene(json: SceneJSON, opts: DeserializeOptions = {}): Node {
   if (!json || json.version !== 1) throw new Error(`Unsupported scene version: ${json?.version}`);
-  return nodeFromJSON(json.root, new Set());
+  return nodeFromJSON(json.root, { warned: new Set(), scenes: opts.scenes ?? {}, stack: [] });
 }

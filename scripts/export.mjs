@@ -55,7 +55,11 @@ const box = document.getElementById("errors")!;
 const show = (m: string) => { const d = document.createElement("div"); d.textContent = m; box.appendChild(d); };
 runPlayer({
   canvas: document.getElementById("game") as HTMLCanvasElement,
-  sceneUrl: ${JSON.stringify(mainScene)},
+  scenePath: ${JSON.stringify(mainScene)},
+  fetchJSON: async (p) => {
+    const r = await fetch(p);
+    return r.ok ? r.json() : null;
+  },
   loadScript: async (p) => {
     const m = scripts[p];
     if (!m) throw new Error("Script not found in export: " + p);
