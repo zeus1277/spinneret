@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin } from "vite";
+import { templateFiles, type ProjectType } from "./src/projects/templates";
 
 const SKIP = new Set(["node_modules", "dist", "export"]);
 
@@ -150,16 +151,130 @@ export function createProjectHandler(projectRoot: string, opts: { repoRoot?: str
   };
 }
 
-/** Vite plugin: mounts the project routes and lets Vite serve/compile the project's scripts. */
-export function projectPlugin(projectRoot: string): Plugin {
-  const root = path.resolve(projectRoot);
+type Recent = { name: string; path: string; type: ProjectType };
+const RECENT_FILE = ".engine-recent.json";
+const RECENT_MAX = 12;
+const toPosix = (p: string) => p.split(path.sep).join("/");
+
+function readProjectJson(dir: string): { name?: string; type?: ProjectType } | null {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(dir, "project.json"), "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The Project Manager's routes: list/create/open/close projects in the projects folder,
+ * and forward /__project/* to whichever project is open.
+ */
+export function createProjectsHandler(opts: { projectsDir: string; initialProject?: string; repoRoot?: string }) {
+  const dir = path.resolve(opts.projectsDir);
+  fs.mkdirSync(dir, { recursive: true });
+  const recentPath = path.join(dir, RECENT_FILE);
+  let recent: Recent[] = [];
+  try {
+    recent = JSON.parse(fs.readFileSync(recentPath, "utf8"));
+  } catch {
+    recent = [];
+  }
+  let current: string | null = null;
+  let handler: ReturnType<typeof createProjectHandler> | null = null;
+
+  const remember = (root: string) => {
+    const pj = readProjectJson(root) ?? {};
+    const entry: Recent = { name: pj.name ?? path.basename(root), path: toPosix(root), type: pj.type ?? "3d" };
+    recent = [entry, ...recent.filter((r) => r.path !== entry.path)].slice(0, RECENT_MAX);
+    fs.writeFileSync(recentPath, JSON.stringify(recent, null, 2));
+  };
+  const open = (root: string) => {
+    current = path.resolve(root);
+    handler = createProjectHandler(current, { repoRoot: opts.repoRoot });
+    remember(current);
+  };
+  if (opts.initialProject && readProjectJson(opts.initialProject)) open(opts.initialProject);
+
+  const freeFolder = (name: string) => {
+    const clean = name.replace(/[\\/:*?"<>|]/g, "").trim() || "New Game";
+    let candidate = clean;
+    for (let n = 2; fs.existsSync(path.join(dir, candidate)); n++) candidate = `${clean} ${n}`;
+    return path.join(dir, candidate);
+  };
+
+  return async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
+    const url = new URL(req.url ?? "/", "http://x");
+    const send = (status: number, body: unknown) => {
+      res.writeHead(status, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(body));
+    };
+    if (url.pathname.startsWith("/__projects")) {
+      try {
+        if (url.pathname === "/__projects" && req.method === "GET") {
+          // Drop recent entries whose folders were deleted.
+          const alive = recent.filter((r) => fs.existsSync(path.join(r.path, "project.json")));
+          const projects: Recent[] = fs
+            .readdirSync(dir, { withFileTypes: true })
+            .filter((e) => e.isDirectory() && !e.name.startsWith("."))
+            .map((e) => path.join(dir, e.name))
+            .filter((p) => readProjectJson(p))
+            .map((p) => {
+              const pj = readProjectJson(p)!;
+              return { name: pj.name ?? path.basename(p), path: toPosix(p), type: pj.type ?? "3d" };
+            });
+          return send(200, { dir: toPosix(dir), current: current && toPosix(current), recent: alive, projects });
+        }
+        const body = req.method === "POST" ? JSON.parse((await readBody(req)).toString("utf8") || "{}") : {};
+        if (url.pathname === "/__projects/create") {
+          const type: ProjectType = body.type === "3d" ? "3d" : "2d";
+          const name = String(body.name ?? "").trim() || "New Game";
+          const root = freeFolder(name);
+          for (const [rel, content] of Object.entries(templateFiles(name, type))) {
+            fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+            fs.writeFileSync(path.join(root, rel), content);
+          }
+          open(root);
+          return send(200, { path: toPosix(root) });
+        }
+        if (url.pathname === "/__projects/open") {
+          const root = path.resolve(String(body.path ?? ""));
+          if (!readProjectJson(root)) return send(400, { error: "That folder isn't a project (no project.json)." });
+          open(root);
+          return send(200, { path: toPosix(root) });
+        }
+        if (url.pathname === "/__projects/close") {
+          current = null;
+          handler = null;
+          return send(200, {});
+        }
+        return send(404, { error: "Unknown route" });
+      } catch (e) {
+        return send(500, { error: String(e) });
+      }
+    }
+    if (url.pathname.startsWith("/__project/")) {
+      if (!handler) return send(409, { error: "No project is open" });
+      return handler(req, res, next);
+    }
+    if (url.pathname === "/__engine/types") {
+      return createProjectHandler(dir, { repoRoot: opts.repoRoot })(req, res, next);
+    }
+    return next();
+  };
+}
+
+/** Vite plugin: the Project Manager + project routes, and lets Vite serve/compile project scripts. */
+export function projectPlugin(opts: { projectsDir: string; initialProject?: string }): Plugin {
+  const repo = path.resolve(__dirname, "../..");
   return {
     name: "engine-project",
     config() {
-      return { server: { fs: { allow: [root, path.resolve(__dirname, "../..")] } } };
+      // Scripts in any project under the projects folder (or the one passed in) can be compiled.
+      const allow = [path.resolve(opts.projectsDir), repo];
+      if (opts.initialProject) allow.push(path.resolve(opts.initialProject));
+      return { server: { fs: { allow } } };
     },
     configureServer(server) {
-      server.middlewares.use(createProjectHandler(root));
+      server.middlewares.use(createProjectsHandler({ ...opts, repoRoot: repo }));
     },
   };
 }

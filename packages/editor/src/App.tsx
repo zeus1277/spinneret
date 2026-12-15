@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import type { InputMap, Node } from "@engine/runtime";
 import { ProjectSettings } from "./panels/ProjectSettings";
+import { closeProject } from "./projects/ProjectManager";
 import type { EditorStore } from "./state/editorStore";
 import { useEditorState } from "./useStore";
 import { SceneTreePanel } from "./panels/SceneTreePanel";
@@ -108,7 +109,17 @@ export function App({ store, tabs, project }: AppProps) {
   return (
     <div className="editor">
       <header className="topbar">
-        <span className="brand">◆ {project?.name ?? "Untitled project"}</span>
+        <button
+          className="brand"
+          title="Back to the Project Manager"
+          onClick={() => {
+            if (dirty && !confirm("Leave without saving this scene?")) return;
+            closeProject();
+          }}
+        >
+          ⌂
+        </button>
+        <span className="brand">{project?.name ?? "Untitled project"}</span>
         <span className="scene-name">
           {project?.scenePath ?? "unsaved scene"}
           {dirty ? " •" : ""}

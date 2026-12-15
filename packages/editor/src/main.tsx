@@ -5,12 +5,13 @@ import { createEditorStore } from "./state/editorStore";
 import { createDefaultScene } from "./defaultScene";
 import { createTabs } from "./state/tabs";
 import { openProject } from "./project";
+import { ProjectManager } from "./projects/ProjectManager";
 import "./styles.css";
 
 const store = createEditorStore(createDefaultScene());
 const tabs = createTabs();
 
-function Root() {
+function Editor() {
   const [project, setProject] = useState<ProjectActions>();
   const [error, setError] = useState<string>();
   useEffect(() => {
@@ -22,6 +23,18 @@ function Root() {
       <App store={store} tabs={tabs} project={project} />
     </>
   );
+}
+
+/** Show the Project Manager until a project is open. */
+function Root() {
+  const [hasProject, setHasProject] = useState<boolean | null>(null);
+  useEffect(() => {
+    fetch("/__projects")
+      .then((r) => r.json())
+      .then((l) => setHasProject(!!l.current));
+  }, []);
+  if (hasProject === null) return null;
+  return hasProject ? <Editor /> : <ProjectManager />;
 }
 
 createRoot(document.getElementById("app")!).render(<Root />);
