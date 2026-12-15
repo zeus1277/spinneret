@@ -4,6 +4,8 @@ import { attachScripts, type ScriptLoader } from "./scripts";
 import { SceneTree } from "./SceneTree";
 import { Viewport } from "./Viewport";
 import { PhysicsWorld, sceneHasPhysics } from "./physics/PhysicsWorld";
+import { Input } from "./input/Input";
+import { DEFAULT_INPUT_MAP, type InputMap } from "./input/defaults";
 
 export type PlayerOptions = {
   canvas: HTMLCanvasElement;
@@ -12,6 +14,8 @@ export type PlayerOptions = {
   /** Reads a scene file (and any prefab it uses) by project-relative path. */
   fetchJSON: FetchSceneJSON;
   loadScript: ScriptLoader;
+  /** Action map from project.json (defaults if missing). */
+  input?: InputMap;
 };
 
 /** Load a scene, attach its scripts and run it until stop() is called. Used by Play and by exported games. */
@@ -30,6 +34,10 @@ export async function runPlayer(opts: PlayerOptions): Promise<{ stop(): void; tr
     physics = await PhysicsWorld.create();
     physics.addTree(root);
   }
+  Input.reset();
+  Input.setActions(opts.input ?? DEFAULT_INPUT_MAP);
+  const detachInput = Input.attach(window);
+
   const tree = new SceneTree(root, { mode: "play", physics });
   tree.start();
 
@@ -54,6 +62,7 @@ export async function runPlayer(opts: PlayerOptions): Promise<{ stop(): void; tr
       window.removeEventListener("resize", fit);
       viewport.dispose();
       physics?.dispose();
+      detachInput();
     },
   };
 }

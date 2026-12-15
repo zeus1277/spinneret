@@ -1,5 +1,6 @@
 import { Node } from "./Node";
 import type { PhysicsWorld } from "./physics/PhysicsWorld";
+import { Input } from "./input/Input";
 
 export const PHYSICS_STEP = 1 / 60;
 const MAX_PHYSICS_STEPS = 5;
@@ -32,6 +33,7 @@ export class SceneTree {
 
   tick(delta: number): void {
     if (this.mode !== "play") return;
+    Input.poll();
     const nodes = this.collect();
     this.accumulator += delta;
     let steps = 0;
@@ -43,6 +45,7 @@ export class SceneTree {
     }
     if (steps === MAX_PHYSICS_STEPS) this.accumulator = 0;
     for (const n of nodes) if (n._process) this.call(n, () => n._process!(delta));
+    Input.endFrame();
   }
 
   private collect(): Node[] {

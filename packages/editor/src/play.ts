@@ -21,6 +21,7 @@ async function main() {
       return r.ok ? r.json() : null;
     },
     loadScript: scriptLoader(info.root),
+    input: info.project?.input,
   });
   // Show script errors on screen so they're not hidden in the console.
   let shown = 0;
