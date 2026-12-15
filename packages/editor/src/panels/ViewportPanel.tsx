@@ -42,7 +42,12 @@ export function ViewportPanel({ store }: { store: EditorStore }) {
     let justDragged = false;
     gizmo.addEventListener("dragging-changed", (e) => {
       orbit.enabled = !e.value;
+      const s = store.getState().selected;
       if (e.value) justDragged = true;
+      if (s instanceof Node3D) {
+        if (e.value) store.beginEdit(s);
+        else store.endEdit(s);
+      }
     });
     gizmo.addEventListener("objectChange", () => store.touched());
 

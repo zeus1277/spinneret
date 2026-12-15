@@ -1,32 +1,106 @@
-import { createNode, getPropValue, setPropValue, type Node } from "@engine/runtime";
+import { createNode, getPropValue, setPropValue, type Node, type Node3D } from "@engine/runtime";
 
 export type EditorState = {
   root: Node;
   selected: Node | null;
   dirty: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
   /** Bumps on every change so React re-renders. */
   version: number;
 };
 
 export type EditorStore = ReturnType<typeof createEditorStore>;
 
+/** One undoable change. `key` + `time` let quick repeated edits of the same field merge. */
+type Step = { undo(): void; redo(): void; key?: string; time: number };
+
+const HISTORY_LIMIT = 200;
+const MERGE_MS = 600;
+
 function isInside(node: Node, ancestor: Node): boolean {
   for (let p: Node | null = node; p; p = p.parent) if (p === ancestor) return true;
   return false;
 }
 
+function propDef(node: Node, name: string) {
+  return (node.constructor as typeof Node).props.find((p) => p.name === name);
+}
+
+/** Rename through the parent so the unique-sibling-name rule still applies. */
+function applyName(node: Node, name: string) {
+  const parent = node.parent;
+  if (!parent) {
+    node.name = name;
+    return;
+  }
+  const index = parent.children.indexOf(node);
+  parent.removeChild(node);
+  node.name = name;
+  parent.addChild(node, index);
+}
+
+type Transform = { p: number[]; r: number[]; s: number[] };
+function snapshot(n: Node3D): Transform {
+  return { p: n.position.toArray(), r: [n.rotation.x, n.rotation.y, n.rotation.z], s: n.scale.toArray() };
+}
+function restore(n: Node3D, t: Transform) {
+  n.position.fromArray(t.p);
+  n.rotation.set(t.r[0], t.r[1], t.r[2]);
+  n.scale.fromArray(t.s);
+}
+
 /** All editor state lives here; panels read it and call these actions. */
 export function createEditorStore(initialRoot: Node) {
-  let state: EditorState = { root: initialRoot, selected: null, dirty: false, version: 0 };
+  let state: EditorState = {
+    root: initialRoot,
+    selected: null,
+    dirty: false,
+    canUndo: false,
+    canRedo: false,
+    version: 0,
+  };
   const listeners = new Set<() => void>();
+  let undoStack: Step[] = [];
+  let redoStack: Step[] = [];
+  const editing = new Map<Node, Transform>();
 
   const emit = (patch: Partial<EditorState>, dirty: boolean) => {
     const nextDirty = patch.dirty === false ? false : dirty || state.dirty;
-    state = { ...state, ...patch, dirty: nextDirty, version: state.version + 1 };
+    state = {
+      ...state,
+      ...patch,
+      dirty: nextDirty,
+      canUndo: undoStack.length > 0,
+      canRedo: redoStack.length > 0,
+      version: state.version + 1,
+    };
     for (const l of [...listeners]) l();
   };
 
-  return {
+  /** Do a change now and remember how to undo it. */
+  const record = (step: Omit<Step, "time">, patch: Partial<EditorState> = {}) => {
+    const now = Date.now();
+    const last = undoStack[undoStack.length - 1];
+    step.redo();
+    if (step.key && last?.key === step.key && now - last.time < MERGE_MS && redoStack.length === 0) {
+      last.redo = step.redo;
+      last.time = now;
+    } else {
+      undoStack.push({ ...step, time: now });
+      if (undoStack.length > HISTORY_LIMIT) undoStack.shift();
+    }
+    redoStack = [];
+    emit(patch, true);
+  };
+
+  /** Clear the selection if it's no longer in the scene. */
+  const validSelection = () => {
+    const s = state.selected;
+    return s && isInside(s, state.root) ? s : null;
+  };
+
+  const store = {
     getState: () => state,
 
     subscribe(fn: () => void): () => void {
@@ -34,8 +108,10 @@ export function createEditorStore(initialRoot: Node) {
       return () => listeners.delete(fn);
     },
 
-    /** Replace the whole scene (e.g. after opening a file). */
+    /** Replace the whole scene (e.g. after opening a file). Clears undo history. */
     setRoot(root: Node) {
+      undoStack = [];
+      redoStack = [];
       emit({ root, selected: null, dirty: false }, false);
     },
 
@@ -43,55 +119,120 @@ export function createEditorStore(initialRoot: Node) {
       emit({ selected: node }, false);
     },
 
-    addNode(typeName: string, parent?: Node): Node {
-      const node = createNode(typeName);
-      node.name = typeName;
-      (parent ?? state.selected ?? state.root).addChild(node);
-      emit({ selected: node }, true);
+    undo() {
+      const step = undoStack.pop();
+      if (!step) return;
+      step.undo();
+      redoStack.push(step);
+      emit({ selected: validSelection() }, true);
+    },
+
+    redo() {
+      const step = redoStack.pop();
+      if (!step) return;
+      step.redo();
+      undoStack.push(step);
+      emit({ selected: validSelection() }, true);
+    },
+
+    /** Add a node made elsewhere (e.g. a prefab instance) as one undoable step. */
+    insertNode(node: Node, parent?: Node): Node {
+      const target = parent ?? state.selected ?? state.root;
+      const index = target.children.length;
+      record(
+        {
+          redo: () => target.addChild(node, index),
+          undo: () => target.removeChild(node),
+        },
+        { selected: node },
+      );
       return node;
     },
 
+    addNode(typeName: string, parent?: Node): Node {
+      const node = createNode(typeName);
+      node.name = typeName;
+      return store.insertNode(node, parent);
+    },
+
     deleteNode(node: Node) {
-      if (node === state.root || !node.parent) return;
+      if (node === state.root || !node.parent || node.owner) return;
+      const parent = node.parent;
+      const index = parent.children.indexOf(node);
       const selected = state.selected && isInside(state.selected, node) ? null : state.selected;
-      node.parent.removeChild(node);
-      emit({ selected }, true);
+      record(
+        {
+          redo: () => parent.removeChild(node),
+          undo: () => parent.addChild(node, index),
+        },
+        { selected },
+      );
+    },
+
+    /** Swap one node for another in the same spot (used to turn a branch into a prefab instance). */
+    replaceNode(oldNode: Node, newNode: Node) {
+      const parent = oldNode.parent;
+      if (!parent) return;
+      const index = parent.children.indexOf(oldNode);
+      record(
+        {
+          redo: () => {
+            parent.removeChild(oldNode);
+            parent.addChild(newNode, index);
+          },
+          undo: () => {
+            parent.removeChild(newNode);
+            parent.addChild(oldNode, index);
+          },
+        },
+        { selected: newNode },
+      );
     },
 
     rename(node: Node, name: string) {
       const trimmed = name.trim();
-      if (!trimmed || trimmed === node.name) return;
-      const parent = node.parent;
-      if (parent) {
-        // Re-adding runs the unique-name check against siblings.
-        const index = parent.children.indexOf(node);
-        parent.removeChild(node);
-        node.name = trimmed;
-        parent.addChild(node, index);
-      } else {
-        node.name = trimmed;
-      }
-      emit({}, true);
+      if (!trimmed || trimmed === node.name || node.owner) return;
+      const before = node.name;
+      record({ redo: () => applyName(node, trimmed), undo: () => applyName(node, before) });
     },
 
     getProp(node: Node, name: string): unknown {
-      const def = (node.constructor as typeof Node).props.find((p) => p.name === name);
+      const def = propDef(node, name);
       return def ? getPropValue(node, def) : undefined;
     },
 
     setProp(node: Node, name: string, value: unknown) {
-      const def = (node.constructor as typeof Node).props.find((p) => p.name === name);
+      const def = propDef(node, name);
       if (!def) return;
-      setPropValue(node, def, value);
-      emit({}, true);
+      const before = getPropValue(node, def);
+      record({
+        key: `${node.getPath()}#${name}`,
+        redo: () => setPropValue(node, def, value),
+        undo: () => setPropValue(node, def, before),
+      });
     },
 
     setScript(node: Node, path: string | undefined) {
-      node.script = path || undefined;
-      emit({}, true);
+      const before = node.script;
+      const after = path || undefined;
+      record({ redo: () => (node.script = after), undo: () => (node.script = before) });
     },
 
-    /** Call after something changed a node directly (e.g. the move gizmo). */
+    /** Call before a gizmo drag starts. */
+    beginEdit(node: Node3D) {
+      editing.set(node, snapshot(node));
+    },
+
+    /** Call when a gizmo drag ends: records the whole drag as one step. */
+    endEdit(node: Node3D) {
+      const before = editing.get(node);
+      editing.delete(node);
+      if (!before) return;
+      const after = snapshot(node);
+      record({ redo: () => restore(node, after), undo: () => restore(node, before) });
+    },
+
+    /** Call after something changed a node directly (e.g. mid-drag with the gizmo). */
     touched() {
       emit({}, true);
     },
@@ -100,4 +241,5 @@ export function createEditorStore(initialRoot: Node) {
       emit({ dirty: false }, false);
     },
   };
+  return store;
 }

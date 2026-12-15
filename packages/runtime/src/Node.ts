@@ -16,6 +16,10 @@ export class Node {
   parent: Node | null = null;
   /** Project-relative path to the script attached to this node, e.g. "scripts/Spin.ts". */
   script?: string;
+  /** On the root of a prefab instance: the prefab's scene path. */
+  instance?: string;
+  /** On nodes that came from a prefab: the instance root they belong to. */
+  owner?: Node;
 
   private _children: Node[] = [];
 

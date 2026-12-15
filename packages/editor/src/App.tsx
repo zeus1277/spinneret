@@ -16,10 +16,22 @@ export type ProjectActions = {
 };
 
 export function App({ store, project }: { store: EditorStore; project?: ProjectActions }) {
-  const { dirty } = useEditorState(store);
+  const { dirty, canUndo, canRedo } = useEditorState(store);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      const typing = !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA");
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && !typing && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) store.redo();
+        else store.undo();
+      }
+      if (mod && !typing && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        store.redo();
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         project?.save();
@@ -31,7 +43,7 @@ export function App({ store, project }: { store: EditorStore; project?: ProjectA
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [project]);
+  }, [project, store]);
 
   return (
     <div className="editor">
@@ -42,6 +54,12 @@ export function App({ store, project }: { store: EditorStore; project?: ProjectA
           {dirty ? " •" : ""}
         </span>
         <div className="spacer" />
+        <button onClick={() => store.undo()} disabled={!canUndo} title="Undo (Ctrl/Cmd+Z)">
+          ↶
+        </button>
+        <button onClick={() => store.redo()} disabled={!canRedo} title="Redo (Ctrl/Cmd+Shift+Z)">
+          ↷
+        </button>
         <button onClick={() => project?.save()} disabled={!project} title="Save (Ctrl+S)">
           Save
         </button>
