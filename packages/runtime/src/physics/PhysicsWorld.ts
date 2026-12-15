@@ -12,6 +12,8 @@ export type PhysicsBodyHandle = {
   getLinearVelocity(): THREE.Vector3;
   setLinearVelocity(v: THREE.Vector3): void;
   applyImpulse(v: THREE.Vector3): void;
+  /** Jump straight to a world position/rotation and stop moving. */
+  teleport(position: THREE.Vector3, rotation: THREE.Quaternion): void;
 };
 
 /** True if anything in the tree needs physics (so games without it never load Rapier). */
@@ -104,6 +106,12 @@ export class PhysicsWorld {
       },
       setLinearVelocity: (v) => body.setLinvel({ x: v.x, y: v.y, z: v.z }, true),
       applyImpulse: (v) => body.applyImpulse({ x: v.x, y: v.y, z: v.z }, true),
+      teleport: (p, q) => {
+        body.setTranslation({ x: p.x, y: p.y, z: p.z }, true);
+        body.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
+        body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      },
     };
     if (node instanceof RigidBody3D) {
       const v = node.linearVelocity;

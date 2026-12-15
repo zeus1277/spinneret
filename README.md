@@ -6,7 +6,7 @@ A Godot-style game engine built on three.js.
 
 ```bash
 npm install
-npm run dev                                   # opens examples/spinning-cube
+npm run dev                                   # opens the "Crate Push" demo in examples/spinning-cube
 ENGINE_PROJECT=/path/to/your/game npm run dev # open another project
 ```
 
@@ -50,6 +50,31 @@ this.linearVelocity.x;          // current speed
 ```
 
 Physics is only downloaded by games that use it.
+
+## Input
+
+Name your controls in **⚙ Project → Input Map** (e.g. `jump` = Space or gamepad A), then in scripts:
+
+```ts
+import { Input } from "@engine/runtime";
+if (Input.isActionJustPressed("jump")) { ... }
+const dir = Input.getVector("move_left", "move_right", "move_forward", "move_back");
+```
+
+Keyboard, mouse and gamepads all work. New projects start with `move_*`, `jump` and `ui_accept`.
+
+## UI
+
+Add **Label**, **Button**, **Panel** or **ProgressBar** nodes. They sit on top of the 3D view: pick an **Anchor** (corner, edge or center) and nudge with **Offset** (pixels). Put Labels inside a Panel for a HUD (give the Panel a Size). In scripts:
+
+```ts
+this.getNode<Label>("../HUD/Score")!.text = "Score: 10";
+this.getNode<Button>("../Start")!.pressed.connect(() => this.startGame());
+```
+
+## Audio
+
+Drop `.mp3` / `.ogg` / `.wav` files in (they become **AudioPlayer** nodes), or use **AudioPlayer3D** for sounds that get louder as the camera gets close. Tick **Autoplay** for music, or call `this.getNode<AudioPlayer>("JumpSound")!.play()`. Browsers only allow sound after the player clicks or presses a key; the engine waits for that automatically.
 
 ## Export
 

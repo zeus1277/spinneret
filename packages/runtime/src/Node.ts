@@ -61,13 +61,15 @@ export class Node {
     child.parent = null;
   }
 
-  getNode(path: string): Node | null {
+  /** Find a node by path from this one: "Child", "Child/Grandchild", "../Sibling". */
+  getNode<T extends Node = Node>(path: string): T | null {
     let current: Node | null = this;
     for (const part of path.split("/").filter(Boolean)) {
-      current = current.children.find((c) => c.name === part) ?? null;
+      if (part === ".") continue;
+      current = part === ".." ? current.parent : current.children.find((c) => c.name === part) ?? null;
       if (!current) return null;
     }
-    return current;
+    return current as T;
   }
 
   getPath(): string {

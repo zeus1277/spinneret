@@ -155,9 +155,9 @@
         "script": "scripts/Spin.ts",
         "props": {
           "position": [
-            0,
+            2,
             0.5,
-            0
+            -1
           ],
           "rotation": [
             0,
@@ -179,17 +179,18 @@
       },
       {
         "type": "RigidBody3D",
-        "name": "Crate",
+        "name": "Player",
+        "script": "scripts/Player.ts",
         "props": {
           "position": [
-            -2,
-            4,
+            0,
+            3,
             0
           ],
           "rotation": [
-            20,
-            30,
-            10
+            0,
+            0,
+            0
           ],
           "scale": [
             1,
@@ -256,8 +257,118 @@
               }
             },
             "children": []
+          },
+          {
+            "type": "AudioPlayer",
+            "name": "JumpSound",
+            "props": {
+              "stream": "assets/jump.wav",
+              "volume": 0.6,
+              "loop": false,
+              "autoplay": false
+            },
+            "children": []
           }
         ]
+      },
+      {
+        "type": "Panel",
+        "name": "HUD",
+        "props": {
+          "anchor": "top-left",
+          "offset": [
+            16,
+            16
+          ],
+          "size": [
+            240,
+            74
+          ],
+          "visible": true,
+          "color": "#000000",
+          "opacity": 0.45
+        },
+        "children": [
+          {
+            "type": "Label",
+            "name": "Height",
+            "props": {
+              "anchor": "top-left",
+              "offset": [
+                14,
+                10
+              ],
+              "size": [
+                0,
+                0
+              ],
+              "visible": true,
+              "text": "Height: 0.0 m",
+              "fontSize": 20,
+              "color": "#ffffff"
+            },
+            "children": []
+          },
+          {
+            "type": "ProgressBar",
+            "name": "HeightBar",
+            "props": {
+              "anchor": "top-left",
+              "offset": [
+                14,
+                46
+              ],
+              "size": [
+                212,
+                12
+              ],
+              "visible": true,
+              "value": 0,
+              "max": 100,
+              "color": "#c9a227"
+            },
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "Button",
+        "name": "ResetButton",
+        "props": {
+          "anchor": "top-right",
+          "offset": [
+            16,
+            16
+          ],
+          "size": [
+            0,
+            0
+          ],
+          "visible": true,
+          "text": "Reset (R)",
+          "fontSize": 16
+        },
+        "children": []
+      },
+      {
+        "type": "Label",
+        "name": "Help",
+        "props": {
+          "anchor": "bottom",
+          "offset": [
+            0,
+            18
+          ],
+          "size": [
+            0,
+            0
+          ],
+          "visible": true,
+          "text": "WASD / arrows to push  \u00b7  Space to jump",
+          "fontSize": 16,
+          "color": "#dde3ee"
+        },
+        "children": []
       }
     ]
   }

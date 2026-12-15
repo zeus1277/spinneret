@@ -137,4 +137,20 @@ describe("physics", () => {
     expect(ball.position.y).toBeCloseTo(0.5, 1);
     expect(pill.position.y).toBeGreaterThan(0.4);
   });
+
+  it("teleport moves a rigid body and stops it", async () => {
+    const root = new Node3D();
+    const c = crate(3);
+    root.addChild(c);
+    const physics = await PhysicsWorld.create();
+    physics.addTree(root);
+    const tree = new SceneTree(root, { mode: "play", physics });
+    for (let i = 0; i < 30; i++) tree.tick(1 / 60);
+    c.teleport([1, 5, 2]);
+    expect(c.linearVelocity.length()).toBe(0);
+    tree.tick(1 / 60);
+    expect(c.position.x).toBeCloseTo(1, 2);
+    expect(c.position.y).toBeGreaterThan(4.9);
+    expect(c.position.z).toBeCloseTo(2, 2);
+  });
 });

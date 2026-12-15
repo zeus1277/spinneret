@@ -46,6 +46,21 @@ export class RigidBody3D extends PhysicsBody3D {
     else this.pendingImpulses.push(v);
   }
 
+  /** Move instantly to a position (in the parent's space, like the Inspector) and stop moving. */
+  teleport(position: THREE.Vector3 | [number, number, number], rotationDegrees?: [number, number, number]): void {
+    const p = Array.isArray(position) ? new THREE.Vector3(...position) : position;
+    this.position.copy(p);
+    if (rotationDegrees) this.rotation.set(...(rotationDegrees.map((d) => (d * Math.PI) / 180) as [number, number, number]));
+    this._velocity.set(0, 0, 0);
+    this.pendingImpulses = [];
+    if (!this.physicsHandle) return;
+    this.object3d.updateWorldMatrix(true, false);
+    const worldPos = new THREE.Vector3();
+    const worldQuat = new THREE.Quaternion();
+    this.object3d.matrixWorld.decompose(worldPos, worldQuat, new THREE.Vector3());
+    this.physicsHandle.teleport(worldPos, worldQuat);
+  }
+
   /** @internal Impulses applied before the physics world existed. */
   takePendingImpulses(): THREE.Vector3[] {
     const out = this.pendingImpulses;

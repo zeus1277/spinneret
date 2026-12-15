@@ -75,4 +75,15 @@ describe("Node tree", () => {
     expect(Node.typeName).toBe("Node");
     expect(n.script).toBeUndefined();
   });
+
+  it('getNode supports ".." to go up a level', () => {
+    const root = make("root");
+    const a = make("A");
+    const b = make("B");
+    root.addChild(a);
+    root.addChild(b);
+    expect(a.getNode("../B")).toBe(b);
+    expect(a.getNode("..")).toBe(root);
+    expect(root.getNode("..")).toBeNull();
+  });
 });
