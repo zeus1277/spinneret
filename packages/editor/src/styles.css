@@ -120,3 +120,5 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .chip .x:hover { color: var(--text); }
 .chip.listening { border-color: var(--accent); color: var(--accent); }
 button.small { padding: 1px 8px; font-size: 12px; }
+/* In the editor every piece of game UI can be clicked to select it. */
+.viewport .engine-ui * { pointer-events: auto; }

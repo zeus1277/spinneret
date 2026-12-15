@@ -16,6 +16,11 @@ export const ICONS: Record<string, string> = {
   StaticBody3D: "🧱",
   RigidBody3D: "🪨",
   CollisionShape3D: "⬚",
+  Control: "▭",
+  Label: "🔤",
+  Button: "🔘",
+  Panel: "▬",
+  ProgressBar: "📶",
 };
 
 type RowProps = { node: Node; depth: number; store: EditorStore; project?: ProjectActions };

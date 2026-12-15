@@ -37,6 +37,17 @@ export function ViewportPanel({ store, project }: { store: EditorStore; project?
     (grid.material as THREE.Material).opacity = 0.5;
     viewport.scene.add(grid);
 
+    // Clicking UI in the editor selects it instead of pressing it.
+    const onUiPointer = (e: Event) => {
+      let el = e.target as (HTMLElement & { __node?: Node }) | null;
+      while (el && !el.__node) el = el.parentElement as typeof el;
+      if (!el?.__node) return;
+      e.preventDefault();
+      e.stopPropagation();
+      store.select(pickTarget(el.__node));
+    };
+    viewport.uiLayer?.addEventListener("pointerdown", onUiPointer, true);
+
     const icons = new EditorIcons();
     viewport.scene.add(icons.group);
 

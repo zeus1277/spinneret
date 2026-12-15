@@ -61,6 +61,21 @@ function PropEditor({ def, value, onChange, files }: EditorProps) {
         </div>
       );
     }
+    case "vector2": {
+      const v = (value as number[]) ?? [0, 0];
+      return (
+        <div className="vec3">
+          {["X", "Y"].map((axis, i) => (
+            <NumberInput
+              key={axis}
+              label={axis}
+              value={v[i]}
+              onChange={(n) => onChange(v.map((old, j) => (j === i ? n : old)))}
+            />
+          ))}
+        </div>
+      );
+    }
     case "number":
       return <NumberInput value={value as number} onChange={onChange} />;
     case "boolean":

@@ -18,3 +18,5 @@ export { CollisionShape3D, type Shape, type ShapeKind } from "./nodes/CollisionS
 export { PhysicsWorld, sceneHasPhysics, type PhysicsBodyHandle } from "./physics/PhysicsWorld";
 export { Input } from "./input/Input";
 export { DEFAULT_INPUT_MAP, GAMEPAD_BUTTONS, type InputMap } from "./input/defaults";
+export { Signal } from "./Signal";
+export { Control, Label, Button, Panel, ProgressBar, type Anchor } from "./ui/Control";
