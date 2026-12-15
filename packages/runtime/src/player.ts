@@ -3,6 +3,7 @@ import { loadSceneBundle, type FetchSceneJSON } from "./instancing";
 import { attachScripts, type ScriptLoader } from "./scripts";
 import { SceneTree } from "./SceneTree";
 import { Viewport } from "./Viewport";
+import { PhysicsWorld, sceneHasPhysics } from "./physics/PhysicsWorld";
 
 export type PlayerOptions = {
   canvas: HTMLCanvasElement;
@@ -23,7 +24,13 @@ export async function runPlayer(opts: PlayerOptions): Promise<{ stop(): void; tr
   fit();
   window.addEventListener("resize", fit);
 
-  const tree = new SceneTree(root, { mode: "play" });
+  // Physics (and its download) only for scenes that use it.
+  let physics: PhysicsWorld | undefined;
+  if (sceneHasPhysics(root)) {
+    physics = await PhysicsWorld.create();
+    physics.addTree(root);
+  }
+  const tree = new SceneTree(root, { mode: "play", physics });
   tree.start();
 
   let last = performance.now();
@@ -46,6 +53,7 @@ export async function runPlayer(opts: PlayerOptions): Promise<{ stop(): void; tr
       cancelAnimationFrame(frame);
       window.removeEventListener("resize", fit);
       viewport.dispose();
+      physics?.dispose();
     },
   };
 }

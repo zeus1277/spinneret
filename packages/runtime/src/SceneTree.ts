@@ -1,14 +1,16 @@
 import { Node } from "./Node";
+import type { PhysicsWorld } from "./physics/PhysicsWorld";
 
 export const PHYSICS_STEP = 1 / 60;
 const MAX_PHYSICS_STEPS = 5;
 
-export type SceneTreeOptions = { mode: "edit" | "play" };
+export type SceneTreeOptions = { mode: "edit" | "play"; physics?: PhysicsWorld };
 
 /** Runs a node tree: calls _ready once, then _process / _physicsProcess every frame (play mode only). */
 export class SceneTree {
   readonly root: Node;
   readonly mode: "edit" | "play";
+  readonly physics?: PhysicsWorld;
   readonly errors: { path: string; error: unknown }[] = [];
   private broken = new WeakSet<Node>();
   private accumulator = 0;
@@ -16,6 +18,7 @@ export class SceneTree {
   constructor(root: Node, opts: SceneTreeOptions) {
     this.root = root;
     this.mode = opts.mode;
+    this.physics = opts.physics;
   }
 
   start(): void {
@@ -33,6 +36,7 @@ export class SceneTree {
     this.accumulator += delta;
     let steps = 0;
     while (this.accumulator + 1e-9 >= PHYSICS_STEP && steps < MAX_PHYSICS_STEPS) {
+      this.physics?.step(PHYSICS_STEP);
       for (const n of nodes) if (n._physicsProcess) this.call(n, () => n._physicsProcess!(PHYSICS_STEP));
       this.accumulator -= PHYSICS_STEP;
       steps++;

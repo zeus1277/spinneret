@@ -1,0 +1,55 @@
+import * as THREE from "three";
+import type { PropDef } from "../Node";
+import { Node3D } from "./Node3D";
+import type { PhysicsBodyHandle } from "../physics/PhysicsWorld";
+
+/** Base for nodes that take part in physics. Add CollisionShape3D children to give them a shape. */
+export abstract class PhysicsBody3D extends Node3D {
+  /** Set by PhysicsWorld while the game runs. */
+  physicsHandle: PhysicsBodyHandle | null = null;
+}
+
+/** A solid thing that never moves: floors, walls, terrain. */
+export class StaticBody3D extends PhysicsBody3D {
+  static override readonly typeName: string = "StaticBody3D";
+  static override props: PropDef[] = [...Node3D.props];
+}
+
+/** A thing physics moves for you: it falls, bounces and gets pushed. */
+export class RigidBody3D extends PhysicsBody3D {
+  static override readonly typeName: string = "RigidBody3D";
+  static override props: PropDef[] = [
+    ...Node3D.props,
+    { name: "mass", kind: "number" },
+    { name: "gravityScale", kind: "number" },
+  ];
+
+  mass = 1;
+  gravityScale = 1;
+  private pendingImpulses: THREE.Vector3[] = [];
+  private _velocity = new THREE.Vector3();
+
+  /** Current speed and direction in meters per second. */
+  get linearVelocity(): THREE.Vector3 {
+    const v = this.physicsHandle?.getLinearVelocity();
+    return v ? this._velocity.copy(v) : this._velocity;
+  }
+  set linearVelocity(v: THREE.Vector3) {
+    this._velocity.copy(v);
+    this.physicsHandle?.setLinearVelocity(v);
+  }
+
+  /** Give the body an instant push, e.g. a jump: body.applyImpulse([0, 5, 0]). */
+  applyImpulse(impulse: THREE.Vector3 | [number, number, number]): void {
+    const v = Array.isArray(impulse) ? new THREE.Vector3(...impulse) : impulse.clone();
+    if (this.physicsHandle) this.physicsHandle.applyImpulse(v);
+    else this.pendingImpulses.push(v);
+  }
+
+  /** @internal Impulses applied before the physics world existed. */
+  takePendingImpulses(): THREE.Vector3[] {
+    const out = this.pendingImpulses;
+    this.pendingImpulses = [];
+    return out;
+  }
+}

@@ -13,3 +13,6 @@ export { attachScripts, type ScriptModule, type ScriptLoader } from "./scripts";
 export { SceneTree, PHYSICS_STEP, type SceneTreeOptions } from "./SceneTree";
 export { Viewport, type RendererLike, type ViewportOptions } from "./Viewport";
 export { runPlayer, type PlayerOptions } from "./player";
+export { PhysicsBody3D, StaticBody3D, RigidBody3D } from "./nodes/PhysicsBody3D";
+export { CollisionShape3D, type Shape, type ShapeKind } from "./nodes/CollisionShape3D";
+export { PhysicsWorld, sceneHasPhysics, type PhysicsBodyHandle } from "./physics/PhysicsWorld";

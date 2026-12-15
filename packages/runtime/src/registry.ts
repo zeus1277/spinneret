@@ -5,6 +5,8 @@ import { Camera3D } from "./nodes/Camera3D";
 import { DirectionalLight3D } from "./nodes/DirectionalLight3D";
 import { OmniLight3D } from "./nodes/OmniLight3D";
 import { ModelInstance3D } from "./nodes/ModelInstance3D";
+import { StaticBody3D, RigidBody3D } from "./nodes/PhysicsBody3D";
+import { CollisionShape3D } from "./nodes/CollisionShape3D";
 
 export type NodeClass = (new () => Node) & typeof Node;
 
@@ -28,6 +30,6 @@ export function listNodeTypes(): string[] {
   return [...types.keys()];
 }
 
-for (const t of [Node, Node3D, MeshInstance3D, Camera3D, DirectionalLight3D, OmniLight3D, ModelInstance3D]) {
+for (const t of [Node, Node3D, MeshInstance3D, Camera3D, DirectionalLight3D, OmniLight3D, ModelInstance3D, StaticBody3D, RigidBody3D, CollisionShape3D]) {
   registerNodeType(t as NodeClass);
 }
