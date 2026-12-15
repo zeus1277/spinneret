@@ -32,12 +32,17 @@ export class Node {
   _process?(delta: number): void;
   _physicsProcess?(delta: number): void;
 
-  addChild(child: Node): void {
+  /** Add a child at the end, or at `index` if given. */
+  addChild(child: Node, index?: number): void {
     if (child === this) throw new Error("A node cannot be its own child");
+    for (let p: Node | null = this; p; p = p.parent) {
+      if (p === child) throw new Error("A node cannot be added under its own descendant");
+    }
     if (child.parent) child.parent.removeChild(child);
     child.name = this.uniqueChildName(child.name);
     child.parent = this;
-    this._children.push(child);
+    if (index === undefined || index >= this._children.length) this._children.push(child);
+    else this._children.splice(Math.max(0, index), 0, child);
     child.attachTree();
   }
 

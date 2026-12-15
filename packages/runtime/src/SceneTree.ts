@@ -1,0 +1,66 @@
+import { Node } from "./Node";
+
+export const PHYSICS_STEP = 1 / 60;
+const MAX_PHYSICS_STEPS = 5;
+
+export type SceneTreeOptions = { mode: "edit" | "play" };
+
+/** Runs a node tree: calls _ready once, then _process / _physicsProcess every frame (play mode only). */
+export class SceneTree {
+  readonly root: Node;
+  readonly mode: "edit" | "play";
+  readonly errors: { path: string; error: unknown }[] = [];
+  private broken = new WeakSet<Node>();
+  private accumulator = 0;
+
+  constructor(root: Node, opts: SceneTreeOptions) {
+    this.root = root;
+    this.mode = opts.mode;
+  }
+
+  start(): void {
+    if (this.mode !== "play") return;
+    const visit = (n: Node) => {
+      for (const c of [...n.children]) visit(c);
+      this.call(n, () => n._ready?.());
+    };
+    visit(this.root);
+  }
+
+  tick(delta: number): void {
+    if (this.mode !== "play") return;
+    const nodes = this.collect();
+    this.accumulator += delta;
+    let steps = 0;
+    while (this.accumulator + 1e-9 >= PHYSICS_STEP && steps < MAX_PHYSICS_STEPS) {
+      for (const n of nodes) if (n._physicsProcess) this.call(n, () => n._physicsProcess!(PHYSICS_STEP));
+      this.accumulator -= PHYSICS_STEP;
+      steps++;
+    }
+    if (steps === MAX_PHYSICS_STEPS) this.accumulator = 0;
+    for (const n of nodes) if (n._process) this.call(n, () => n._process!(delta));
+  }
+
+  private collect(): Node[] {
+    const out: Node[] = [];
+    const visit = (n: Node) => {
+      out.push(n);
+      for (const c of n.children) visit(c);
+    };
+    visit(this.root);
+    return out;
+  }
+
+  /** Run a hook; if it throws, record it and stop running that node's hooks. */
+  private call(node: Node, fn: () => void): void {
+    if (this.broken.has(node)) return;
+    try {
+      fn();
+    } catch (error) {
+      this.broken.add(node);
+      const path = node.getPath();
+      this.errors.push({ path, error });
+      console.error(`Script error in ${path} — this node's script has been stopped.`, error);
+    }
+  }
+}

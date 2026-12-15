@@ -6,3 +6,5 @@ export { DirectionalLight3D } from "./nodes/DirectionalLight3D";
 export { OmniLight3D } from "./nodes/OmniLight3D";
 export { registerNodeType, getNodeType, createNode, listNodeTypes, type NodeClass } from "./registry";
 export { serializeScene, deserializeScene, getPropValue, setPropValue, type SceneJSON, type NodeJSON } from "./scene";
+export { attachScripts, type ScriptModule, type ScriptLoader } from "./scripts";
+export { SceneTree, PHYSICS_STEP, type SceneTreeOptions } from "./SceneTree";
