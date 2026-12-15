@@ -3,6 +3,8 @@
 Date: 2026-12-15 · Owner: Zeus · Lead: Claude
 
 ## Intent
+Long-term vision (Zeus): an open-source game-making ecosystem — this engine and renderer, plus Blender and other tools in the pipeline — and eventually a site like itch.io where people make games and publish them.
+
 A game engine built on three.js that feels as approachable as Godot: open an editor, build a scene from nodes, attach scripts, press Play, export. Likely future home for Zeus's voxel game (unconfirmed).
 
 ## Goals (v1)
@@ -42,12 +44,13 @@ A game engine built on three.js that feels as approachable as Godot: open an edi
 
 ## Milestones
 1. **Spinning cube**: runtime core + editor shell; add a MeshInstance3D, write a script that rotates it, Play, Export.
-2. Inspector polish, undo/redo, scene instancing (prefabs), GLTF import.
+2. Undo/redo, scene instancing (prefabs), GLTF model import (drag from Finder / Blender exports), viewport-selectable cameras and lights, Backspace delete, script/node type mismatch warning.
 3. Physics (Rapier) bodies + colliders.
 4. Input map, UI overlay, audio.
 5. Desktop editor: wrap the editor in Tauri (preferred: small installers, native file access) with Electron as fallback.
 6. Game export targets: every game exports both as a browser build (static site) and as a downloadable desktop app (Windows/macOS/Linux via the same Tauri/Electron shell), from one Export dialog.
 7. Voxel-specific tooling if the game moves here.
+8. Ecosystem: Blender pipeline, public open-source repo, and a hosting site for publishing games (itch.io-style).
 
 ## Decided by Zeus
 - Approve design above; Claude leads; integrate existing tools where possible; ask before downloads.
