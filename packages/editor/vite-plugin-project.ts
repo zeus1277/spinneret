@@ -55,11 +55,49 @@ function freeName(folder: string, name: string): string {
   return candidate;
 }
 
+const REPO_ROOT = path.resolve(__dirname, "../..");
+
+/** Collect files under `dir` whose names pass `keep`, keyed by Monaco's virtual path. */
+function gather(dir: string, prefix: string, keep: (name: string) => boolean, out: Record<string, string>) {
+  if (!fs.existsSync(dir)) return;
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) gather(full, `${prefix}/${e.name}`, keep, out);
+    else if (e.isFile() && keep(e.name)) out[`${prefix}/${e.name}`] = fs.readFileSync(full, "utf8");
+  }
+}
+
+/**
+ * Type information for the script editor: the engine's own source plus three.js's type files,
+ * laid out like node_modules so `import { Node3D } from "@engine/runtime"` autocompletes.
+ */
+export function buildEngineTypes(repoRoot = REPO_ROOT): Record<string, string> {
+  const files: Record<string, string> = {};
+  const isTs = (n: string) => n.endsWith(".ts") && !n.endsWith(".test.ts");
+  gather(path.join(repoRoot, "packages/runtime/src"), "file:///node_modules/@engine/runtime/src", isTs, files);
+  files["file:///node_modules/@engine/runtime/package.json"] = JSON.stringify({
+    name: "@engine/runtime",
+    types: "src/index.ts",
+  });
+  const threeTypes = path.join(repoRoot, "node_modules/@types/three");
+  gather(threeTypes, "file:///node_modules/@types/three", (n) => n.endsWith(".d.ts"), files);
+  if (fs.existsSync(path.join(threeTypes, "package.json"))) {
+    files["file:///node_modules/@types/three/package.json"] = fs.readFileSync(path.join(threeTypes, "package.json"), "utf8");
+  }
+  return files;
+}
+
 /** HTTP routes that let the editor read and write files inside the project folder (and nowhere else). */
-export function createProjectHandler(projectRoot: string) {
+export function createProjectHandler(projectRoot: string, opts: { repoRoot?: string } = {}) {
   const root = path.resolve(projectRoot);
+  let typesCache: string | null = null;
   return async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
     const url = new URL(req.url ?? "/", "http://x");
+    if (url.pathname === "/__engine/types") {
+      typesCache ??= JSON.stringify({ files: buildEngineTypes(opts.repoRoot) });
+      res.writeHead(200, { "Content-Type": "application/json" });
+      return res.end(typesCache);
+    }
     if (!url.pathname.startsWith("/__project/")) return next();
     const send = (status: number, body: string, type = "text/plain") => {
       res.writeHead(status, { "Content-Type": type });

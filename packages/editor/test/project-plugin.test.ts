@@ -101,3 +101,20 @@ describe("binary files and uploads", () => {
     expect(bad.status).toBe(403);
   });
 });
+
+describe("engine types for autocomplete", () => {
+  it("types route includes engine index and three's index.d.ts", async () => {
+    const r = await fetch(`${base}/__engine/types`);
+    expect(r.status).toBe(200);
+    const { files } = (await r.json()) as { files: Record<string, string> };
+    expect(files["file:///node_modules/@engine/runtime/src/index.ts"]).toContain("Node3D");
+    expect(files["file:///node_modules/@engine/runtime/package.json"]).toContain('"@engine/runtime"');
+    expect(files["file:///node_modules/@types/three/index.d.ts"]).toBeDefined();
+    expect(files["file:///node_modules/@types/three/package.json"]).toBeDefined();
+  });
+
+  it("types route only serves .ts / .d.ts / package.json", async () => {
+    const { files } = (await (await fetch(`${base}/__engine/types`)).json()) as { files: Record<string, string> };
+    for (const key of Object.keys(files)) expect(key).toMatch(/(\.ts|package\.json)$/);
+  });
+});

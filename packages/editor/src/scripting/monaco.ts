@@ -23,3 +23,4 @@ monaco.typescript.typescriptDefaults.setCompilerOptions({
 export const scriptUri = (path: string) => monaco.Uri.parse(`file:///project/${path}`);
 
 export { monaco };
+if (import.meta.env.DEV) (window as unknown as { __monaco: typeof monaco }).__monaco = monaco;
