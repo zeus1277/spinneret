@@ -1,5 +1,5 @@
 import { runPlayer } from "@engine/runtime";
-import { fileUrl, scriptLoader } from "./project";
+import { fileUrl, scriptLoader, useDevServerResources } from "./project";
 
 const errorsBox = document.getElementById("errors")!;
 const showError = (msg: string) => {
@@ -9,6 +9,7 @@ const showError = (msg: string) => {
 };
 
 async function main() {
+  useDevServerResources();
   const scene = new URLSearchParams(location.search).get("scene") ?? "scenes/main.scene.json";
   document.title = `Playing ${scene}`;
   const info = await (await fetch("/__project/info")).json();

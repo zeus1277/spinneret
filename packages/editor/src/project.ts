@@ -1,4 +1,13 @@
-import { deserializeScene, loadSceneBundle, serializeScene, type Node, type SceneJSON, type ScriptModule } from "@engine/runtime";
+import {
+  deserializeScene,
+  loadSceneBundle,
+  serializeScene,
+  setResourceUrlResolver,
+  ModelInstance3D,
+  type Node,
+  type SceneJSON,
+  type ScriptModule,
+} from "@engine/runtime";
 import type { EditorStore } from "./state/editorStore";
 import type { ProjectActions } from "./App";
 import { createDefaultScene } from "./defaultScene";
@@ -12,6 +21,15 @@ async function getJSON<T>(url: string): Promise<T> {
 }
 
 export const fileUrl = (path: string) => `/__project/file?path=${encodeURIComponent(path)}`;
+
+export const rawUrl = (path: string) => `/__project/raw?path=${encodeURIComponent(path)}`;
+
+/** Models and other assets load through the dev server while editing and playing. */
+export function useDevServerResources() {
+  setResourceUrlResolver(rawUrl);
+}
+
+export const isModelFile = (p: string) => /\.(glb|gltf)$/i.test(p);
 
 export async function fetchSceneJSON(path: string): Promise<SceneJSON | null> {
   const r = await fetch(fileUrl(path));
@@ -33,6 +51,7 @@ export function scriptLoader(root: string) {
 
 /** Connect the editor to the project folder served by the dev server. */
 export async function openProject(store: EditorStore, onChange: (p: ProjectActions) => void): Promise<void> {
+  useDevServerResources();
   const info = await getJSON<Info>("/__project/info");
   const name = info.project?.name ?? "Untitled project";
   let scenePath = info.project?.mainScene ?? "scenes/main.scene.json";
@@ -97,6 +116,26 @@ export async function openProject(store: EditorStore, onChange: (p: ProjectActio
     },
     async dropFile(path: string, parent?: Node) {
       if (path.endsWith(".scene.json")) await this.instanceScene(path, parent);
+      else if (isModelFile(path)) {
+        const model = new ModelInstance3D();
+        model.name = path.split("/").pop()!.replace(/\.(glb|gltf)$/i, "");
+        model.model = path;
+        store.insertNode(model, parent);
+      }
+    },
+    async uploadFiles(list: File[]): Promise<string[]> {
+      const saved: string[] = [];
+      for (const f of list) {
+        const r = await fetch(`/__project/upload?dir=assets&name=${encodeURIComponent(f.name)}`, {
+          method: "POST",
+          body: f,
+        });
+        if (!r.ok) throw new Error(`Couldn't add ${f.name}: ${await r.text()}`);
+        saved.push(((await r.json()) as { path: string }).path);
+      }
+      files = await getJSON<string[]>("/__project/files");
+      refresh();
+      return saved;
     },
     async openFile(path: string) {
       if (!path.endsWith(".scene.json")) return;

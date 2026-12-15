@@ -4,6 +4,8 @@ export { MeshInstance3D, type MeshShape } from "./nodes/MeshInstance3D";
 export { Camera3D } from "./nodes/Camera3D";
 export { DirectionalLight3D } from "./nodes/DirectionalLight3D";
 export { OmniLight3D } from "./nodes/OmniLight3D";
+export { ModelInstance3D } from "./nodes/ModelInstance3D";
+export { setResourceUrlResolver, resolveResourceUrl, setModelLoader, loadModel } from "./resources";
 export { registerNodeType, getNodeType, createNode, listNodeTypes, type NodeClass } from "./registry";
 export { serializeScene, deserializeScene, getPropValue, setPropValue, type SceneJSON, type NodeJSON, type DeserializeOptions } from "./scene";
 export { collectInstancePaths, loadSceneBundle, type FetchSceneJSON } from "./instancing";

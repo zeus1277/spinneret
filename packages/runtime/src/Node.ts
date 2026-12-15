@@ -1,7 +1,8 @@
 /** Describes one editable property, the equivalent of Godot's @export. */
 export type PropDef = {
   name: string;
-  kind: "number" | "string" | "color" | "vector3" | "boolean" | "enum" | "mesh";
+  kind: "number" | "string" | "color" | "vector3" | "boolean" | "enum" | "mesh" | "file";
+  /** For enum/mesh: the choices. For file: allowed extensions, e.g. [".glb"]. */
   options?: string[];
 };
 

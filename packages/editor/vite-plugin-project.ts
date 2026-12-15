@@ -23,14 +23,36 @@ function safeResolve(root: string, rel: string | null): string | null {
   return full.startsWith(root + path.sep) ? full : null;
 }
 
-function readBody(req: IncomingMessage): Promise<string> {
+function readBody(req: IncomingMessage): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    let data = "";
-    req.setEncoding("utf8");
-    req.on("data", (c) => (data += c));
-    req.on("end", () => resolve(data));
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => chunks.push(c));
+    req.on("end", () => resolve(Buffer.concat(chunks)));
     req.on("error", reject);
   });
+}
+
+const MIME: Record<string, string> = {
+  ".glb": "model/gltf-binary",
+  ".gltf": "model/gltf+json",
+  ".bin": "application/octet-stream",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".json": "application/json",
+  ".mp3": "audio/mpeg",
+  ".ogg": "audio/ogg",
+  ".wav": "audio/wav",
+};
+
+/** First free name in a folder: tree.glb, tree-2.glb, tree-3.glb ... */
+function freeName(folder: string, name: string): string {
+  const ext = path.extname(name);
+  const base = path.basename(name, ext);
+  let candidate = name;
+  for (let n = 2; fs.existsSync(path.join(folder, candidate)); n++) candidate = `${base}-${n}${ext}`;
+  return candidate;
 }
 
 /** HTTP routes that let the editor read and write files inside the project folder (and nowhere else). */
@@ -51,6 +73,24 @@ export function createProjectHandler(projectRoot: string) {
       }
       if (url.pathname === "/__project/files") {
         return send(200, JSON.stringify(listFiles(root)), "application/json");
+      }
+      if (url.pathname === "/__project/raw") {
+        const full = safeResolve(root, url.searchParams.get("path"));
+        if (!full) return send(403, "Path is outside the project");
+        if (!fs.existsSync(full) || !fs.statSync(full).isFile()) return send(404, "Not found");
+        res.writeHead(200, { "Content-Type": MIME[path.extname(full).toLowerCase()] ?? "application/octet-stream" });
+        return res.end(fs.readFileSync(full));
+      }
+      if (url.pathname === "/__project/upload" && req.method === "POST") {
+        const folder = safeResolve(root, url.searchParams.get("dir") ?? "assets");
+        if (!folder) return send(403, "Folder is outside the project");
+        const name = path.basename(url.searchParams.get("name") ?? "").replace(/^\.+/, "");
+        if (!name) return send(400, "Missing file name");
+        fs.mkdirSync(folder, { recursive: true });
+        const saved = freeName(folder, name);
+        fs.writeFileSync(path.join(folder, saved), await readBody(req));
+        const rel = path.relative(root, path.join(folder, saved)).split(path.sep).join("/");
+        return send(200, JSON.stringify({ path: rel }), "application/json");
       }
       if (url.pathname === "/__project/file") {
         const full = safeResolve(root, url.searchParams.get("path"));

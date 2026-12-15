@@ -66,3 +66,38 @@ describe("project dev-server routes", () => {
     expect(info.project).toEqual({ name: "Test", mainScene: "scenes/main.scene.json" });
   });
 });
+
+describe("binary files and uploads", () => {
+  it("raw returns exact bytes", async () => {
+    const bytes = new Uint8Array([0, 1, 2, 250, 255, 10]);
+    const put = await fetch(`${base}/__project/file?path=assets/blob.bin`, { method: "PUT", body: bytes });
+    expect(put.status).toBe(200);
+    const r = await fetch(`${base}/__project/raw?path=assets/blob.bin`);
+    expect(r.status).toBe(200);
+    expect(new Uint8Array(await r.arrayBuffer())).toEqual(bytes);
+  });
+
+  it("raw sets a model content type and blocks traversal", async () => {
+    await fetch(`${base}/__project/file?path=assets/m.glb`, { method: "PUT", body: new Uint8Array([1]) });
+    const r = await fetch(`${base}/__project/raw?path=assets/m.glb`);
+    expect(r.headers.get("content-type")).toBe("model/gltf-binary");
+    expect((await fetch(`${base}/__project/raw?path=../secret.txt`)).status).toBe(403);
+  });
+
+  it("upload avoids overwriting", async () => {
+    const up = (body: string) =>
+      fetch(`${base}/__project/upload?dir=assets&name=tree.glb`, { method: "POST", body }).then((r) => r.json());
+    expect(await up("one")).toEqual({ path: "assets/tree.glb" });
+    expect(await up("two")).toEqual({ path: "assets/tree-2.glb" });
+    expect(fs.readFileSync(path.join(dir, "assets/tree.glb"), "utf8")).toBe("one");
+    expect(fs.readFileSync(path.join(dir, "assets/tree-2.glb"), "utf8")).toBe("two");
+  });
+
+  it("upload rejects names that escape the folder", async () => {
+    const r = await fetch(`${base}/__project/upload?dir=assets&name=..%2F..%2Fevil.txt`, { method: "POST", body: "x" });
+    const j = await r.json();
+    expect(j.path).toBe("assets/evil.txt");
+    const bad = await fetch(`${base}/__project/upload?dir=..&name=x.txt`, { method: "POST", body: "x" });
+    expect(bad.status).toBe(403);
+  });
+});

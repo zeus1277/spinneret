@@ -4,6 +4,8 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
 import { Viewport, Node3D, type Node } from "@engine/runtime";
 import type { EditorStore } from "../state/editorStore";
+import type { ProjectActions } from "../App";
+import { getDraggedPath, isDraggingPath } from "../dnd";
 
 /** Find the node a clicked three.js object belongs to. */
 function nodeOf(obj: THREE.Object3D | null): Node | null {
@@ -16,7 +18,7 @@ function typingInField(e: KeyboardEvent) {
   return !!t && (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA");
 }
 
-export function ViewportPanel({ store }: { store: EditorStore }) {
+export function ViewportPanel({ store, project }: { store: EditorStore; project?: ProjectActions }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const modeRef = useRef<HTMLDivElement>(null);
 
@@ -156,7 +158,26 @@ export function ViewportPanel({ store }: { store: EditorStore }) {
   }, [store]);
 
   return (
-    <div className="viewport">
+    <div
+      className="viewport"
+      onDragOver={(e) => {
+        if (isDraggingPath(e) || e.dataTransfer.types.includes("Files")) e.preventDefault();
+      }}
+      onDrop={async (e) => {
+        if (!project) return;
+        e.preventDefault();
+        const root = store.getState().root;
+        const path = getDraggedPath(e);
+        if (path) return project.dropFile(path, root);
+        if (e.dataTransfer.files.length) {
+          const saved = await project.uploadFiles([...e.dataTransfer.files]).catch((err) => {
+            alert(String(err));
+            return [] as string[];
+          });
+          for (const p of saved) await project.dropFile(p, root);
+        }
+      }}
+    >
       <canvas ref={canvasRef} />
       <div className="viewport-hint" ref={modeRef} data-mode="translate">
         <b>W</b> move · <b>E</b> rotate · <b>R</b> scale · <b>F</b> focus · drag to orbit · right-drag pan · scroll zoom

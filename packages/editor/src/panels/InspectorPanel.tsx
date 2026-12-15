@@ -27,8 +27,24 @@ function NumberInput({ value, onChange, label }: { value: number; onChange(v: nu
   );
 }
 
-function PropEditor({ def, value, onChange }: { def: PropDef; value: unknown; onChange(v: unknown): void }) {
+type EditorProps = { def: PropDef; value: unknown; onChange(v: unknown): void; files: string[] };
+
+function PropEditor({ def, value, onChange, files }: EditorProps) {
   switch (def.kind) {
+    case "file": {
+      const exts = def.options ?? [];
+      const choices = files.filter((f) => exts.length === 0 || exts.some((x) => f.toLowerCase().endsWith(x)));
+      const v = (value as string) ?? "";
+      return (
+        <select value={v} onChange={(e) => onChange(e.target.value)}>
+          <option value="">(none)</option>
+          {v && !choices.includes(v) && <option>{v}</option>}
+          {choices.map((f) => (
+            <option key={f}>{f}</option>
+          ))}
+        </select>
+      );
+    }
     case "vector3": {
       const v = value as number[];
       return (
@@ -80,7 +96,8 @@ function labelOf(name: string) {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
-export function InspectorPanel({ store, scripts }: { store: EditorStore; scripts: string[] }) {
+export function InspectorPanel({ store, files }: { store: EditorStore; files: string[] }) {
+  const scripts = files.filter((f) => f.endsWith(".ts"));
   const { selected } = useEditorState(store);
   if (!selected) {
     return (
@@ -111,7 +128,12 @@ export function InspectorPanel({ store, scripts }: { store: EditorStore; scripts
         {defs.map((def) => (
           <div className="prop" key={def.name}>
             <span>{labelOf(def.name)}</span>
-            <PropEditor def={def} value={store.getProp(node, def.name)} onChange={(v) => store.setProp(node, def.name, v)} />
+            <PropEditor
+              def={def}
+              files={files}
+              value={store.getProp(node, def.name)}
+              onChange={(v) => store.setProp(node, def.name, v)}
+            />
           </div>
         ))}
         <div className="prop">
