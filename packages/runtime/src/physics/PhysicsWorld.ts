@@ -58,7 +58,10 @@ export class PhysicsWorld {
   }
 
   /** Create physics bodies for every StaticBody3D / RigidBody3D in the tree. */
+  private root: Node | null = null;
+
   addTree(root: Node): void {
+    this.root ??= root;
     const visit = (n: Node) => {
       if (n instanceof PhysicsBody3D) this.addBody(n);
       for (const c of n.children) visit(c);
@@ -125,6 +128,15 @@ export class PhysicsWorld {
 
   /** Advance the simulation and move rigid body nodes to where physics put them. */
   step(dt: number): void {
+    const root = this.root;
+    if (root) {
+      this.bodies = this.bodies.filter(({ node, body }) => {
+        if (node.isInside(root)) return true;
+        this.world.removeRigidBody(body);
+        node.physicsHandle = null;
+        return false;
+      });
+    }
     this.world.timestep = dt;
     this.world.step();
     for (const { node, body } of this.bodies) {

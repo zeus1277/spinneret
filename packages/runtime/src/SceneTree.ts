@@ -52,6 +52,13 @@ export class SceneTree {
     for (const n of nodes) if (n._process) this.call(n, () => n._process!(delta));
     for (const n of nodes) if (n._engineProcess) this.call(n, () => n._engineProcess!(delta));
     Input.endFrame();
+    this.flushFreed();
+  }
+
+  /** Remove nodes that called queueFree() this frame. */
+  private flushFreed(): void {
+    const q = Node.freeQueue;
+    for (const n of q.splice(0)) if (n.isInside(this.root) && n !== this.root) n.parent?.removeChild(n);
   }
 
   private collect(): Node[] {

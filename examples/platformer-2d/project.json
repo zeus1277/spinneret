@@ -1,0 +1,45 @@
+{
+  "name": "Pixel Hop",
+  "type": "2d",
+  "mainScene": "scenes/main.scene.json",
+  "input": {
+    "ui_accept": [
+      "Enter",
+      "Space",
+      "Gamepad:A"
+    ],
+    "move_left": [
+      "KeyA",
+      "ArrowLeft",
+      "Gamepad:LeftStickLeft",
+      "Gamepad:Left"
+    ],
+    "move_right": [
+      "KeyD",
+      "ArrowRight",
+      "Gamepad:LeftStickRight",
+      "Gamepad:Right"
+    ],
+    "move_forward": [
+      "KeyW",
+      "ArrowUp",
+      "Gamepad:LeftStickUp",
+      "Gamepad:Up"
+    ],
+    "move_back": [
+      "KeyS",
+      "ArrowDown",
+      "Gamepad:LeftStickDown",
+      "Gamepad:Down"
+    ],
+    "jump": [
+      "Space",
+      "Gamepad:A"
+    ]
+  },
+  "display": {
+    "width": 320,
+    "height": 180,
+    "stretch": "pixel"
+  }
+}

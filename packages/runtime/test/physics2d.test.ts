@@ -178,4 +178,33 @@ describe("2D physics", () => {
     root.addChild(floor());
     expect(sceneHas2DPhysics(root)).toBe(true);
   });
+
+  it("queueFree removes a node at the end of the frame and its physics body with it", async () => {
+    const root = new Node2D();
+    const area = new Area2D();
+    area.name = "Coin";
+    area.position.set(50, 0);
+    area.addChild(shape("circle", 20, 20));
+    root.addChild(area);
+    const ch = new CharacterBody2D();
+    ch.name = "Hero";
+    ch.addChild(shape("rect", 10, 10));
+    root.addChild(ch);
+    let hits = 0;
+    area.bodyEntered.connect(() => {
+      hits++;
+      area.queueFree();
+      expect(area.parent).toBe(root); // still there until the frame ends
+    });
+    class Move extends Node {
+      _physicsProcess() {
+        ch.velocity.x = ch.position.x < 120 ? 300 : -300;
+        ch.moveAndSlide();
+      }
+    }
+    root.addChild(new Move());
+    (await world(root)).run(2);
+    expect(area.parent).toBeNull();
+    expect(hits).toBe(1);
+  });
 });

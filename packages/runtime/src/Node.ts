@@ -78,6 +78,20 @@ export class Node {
     return this.parent ? `${this.parent.getPath()}/${this.name}` : `/${this.name}`;
   }
 
+  /** Nodes waiting to be removed at the end of the frame (see queueFree). */
+  static readonly freeQueue: Node[] = [];
+
+  /** Remove this node (and its children) at the end of the current frame, like Godot's queue_free. */
+  queueFree(): void {
+    if (!Node.freeQueue.includes(this)) Node.freeQueue.push(this);
+  }
+
+  /** True if `ancestor` is this node or one of its parents. */
+  isInside(ancestor: Node): boolean {
+    for (let p: Node | null = this; p; p = p.parent) if (p === ancestor) return true;
+    return false;
+  }
+
   /** Properties shown in the Inspector and saved in scene files. */
   static props: PropDef[] = [];
 

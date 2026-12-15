@@ -7,6 +7,7 @@ import {
   Node2D,
   Sprite2D,
   Viewport,
+  camera2dView,
   type Node,
 } from "@engine/runtime";
 import { pickTarget, type EditorStore } from "../state/editorStore";
@@ -194,15 +195,14 @@ export function View2DPanel({ store, project, active }: Props) {
             poly(corners(n, boxOf(n)), color);
           }
         } else if (n instanceof Camera2D) {
-          const g = n.globalPosition;
-          const w = d.width / (n.zoom || 1);
-          const h = d.height / (n.zoom || 1);
+          // What this camera will show, including its limits.
+          const v = camera2dView(n, d.width, d.height);
           poly(
             [
-              { x: g.x - w / 2, y: g.y - h / 2 },
-              { x: g.x + w / 2, y: g.y - h / 2 },
-              { x: g.x + w / 2, y: g.y + h / 2 },
-              { x: g.x - w / 2, y: g.y + h / 2 },
+              { x: v.left, y: v.top },
+              { x: v.right, y: v.top },
+              { x: v.right, y: v.bottom },
+              { x: v.left, y: v.bottom },
             ],
             COLORS.frame,
             [6, 4],

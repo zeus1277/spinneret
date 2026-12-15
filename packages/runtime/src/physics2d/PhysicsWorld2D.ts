@@ -70,7 +70,10 @@ export class PhysicsWorld2D {
     return new PhysicsWorld2D(R, new R.World({ x: gravity[0] / P, y: gravity[1] / P }));
   }
 
+  private root: Node | null = null;
+
   addTree(root: Node): void {
+    this.root ??= root;
     const visit = (n: Node) => {
       if (n instanceof PhysicsBody2D || n instanceof Area2D) this.addBody(n);
       for (const c of n.children) visit(c);
@@ -194,7 +197,21 @@ export class PhysicsWorld2D {
     obj.rotation.z = new THREE.Euler().setFromQuaternion(quat).z || 0;
   }
 
+  /** Bodies whose nodes left the scene (e.g. queueFree) are removed from the simulation. */
+  private dropRemoved(): void {
+    const root = this.root;
+    if (!root) return;
+    this.entries = this.entries.filter(({ node, body }) => {
+      if (node.isInside(root)) return true;
+      for (let i = 0; i < body.numColliders(); i++) this.colliderOwner.delete(body.collider(i).handle);
+      this.world.removeRigidBody(body);
+      if (node instanceof PhysicsBody2D) node.physicsHandle = null;
+      return false;
+    });
+  }
+
   step(dt: number): void {
+    this.dropRemoved();
     // Areas follow their nodes (scripts may move them).
     for (const { node, body } of this.entries) {
       if (node instanceof Area2D) {

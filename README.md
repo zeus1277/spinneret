@@ -6,12 +6,36 @@ A Godot-style game engine built on three.js.
 
 ```bash
 npm install
-npm run dev                                   # opens the "Crate Push" demo in examples/spinning-cube
-ENGINE_PROJECT=/path/to/your/game npm run dev # open another project
+npm run dev
 ```
 
-Open http://localhost:5173. Panels: **Scene** (node tree, ＋ to add, 🗑 to delete), **Viewport** (W move, E rotate, R scale, F focus, drag to orbit), **Inspector**, **FileSystem** (double-click a scene to open it).
+Open http://localhost:5173. The **Project Manager** opens first: the first time, it asks whether you're making a **2D** or **3D** game, then creates the project in a `Game Projects` folder next to this repo (set `ENGINE_PROJECTS_DIR` to put it elsewhere). After that it lists your projects. **⌂** in the editor's top-left goes back to it. Two demos to try: **Pixel Hop** (`examples/platformer-2d`, 2D) and **Crate Push** (`examples/spinning-cube`, 3D) — copy them into `Game Projects`, or run `ENGINE_PROJECT=examples/platformer-2d npm run dev`. Panels: **Scene** (node tree, ＋ to add, 🗑 to delete), **Viewport** (W move, E rotate, R scale, F focus, drag to orbit), **Inspector**, **FileSystem** (double-click a scene to open it).
 **Ctrl/Cmd+S** saves, **F5 / ▶ Play** runs the scene in a new tab, **Ctrl/Cmd+Z** undoes, **Ctrl/Cmd+Shift+Z** redoes. Delete or Backspace removes the selected node. Cameras and lights show as small icons in the viewport you can click.
+
+## 2D
+
+2D projects open on the **▦ 2D** view: scroll to zoom, right/middle-drag (or Space+drag) to pan, click to select, drag to move (snaps to whole pixels; hold Alt for free), the corner square scales, the dot rotates (Shift snaps to 15°). Drag a `.png` from FileSystem into the view to make a **Sprite2D**.
+
+- **Node2D** — position/rotation/scale in pixels, y pointing down (like Godot). `zIndex` draws on top; `ySort` on a parent draws lower children in front (top-down games).
+- **Sprite2D** — an image, or one frame of a sprite sheet (`hframes`, `vframes`, `frame`), with `flipH`, `flipV` and a `modulate` tint. Thousands of sprites are drawn in a handful of batched draw calls.
+- **Camera2D** — mark it `current`; put it under the player to follow them. `zoom`, `smoothing`, and `limitLeft/Top/Right/Bottom` to stay inside the level.
+- **Pixel-perfect**: `project.json` → `"display": { "width": 320, "height": 180, "stretch": "pixel" }` draws at 320×180 and scales up by whole numbers so pixels stay sharp (`"fit"` for smooth scaling, `"none"` for 1:1).
+- **Physics**: **StaticBody2D** (ground, walls), **RigidBody2D** (falls, bounces), **CharacterBody2D** (you move it), **Area2D** (triggers), each with **CollisionShape2D** children (rect, circle, capsule).
+
+```ts
+import { CharacterBody2D, Input } from "@engine/runtime";
+
+export default class Player extends CharacterBody2D {
+  _physicsProcess(delta: number) {
+    this.velocity.y += 720 * delta;                                  // gravity
+    this.velocity.x = Input.getAxis("move_left", "move_right") * 95;
+    if (Input.isActionJustPressed("jump") && this.isOnFloor()) this.velocity.y = -265;
+    this.moveAndSlide(delta);
+  }
+}
+```
+
+Area2D: `coin.bodyEntered.connect((body) => ...)`. Remove a node with `this.queueFree()`.
 
 ## Prefabs (reusable scenes)
 
