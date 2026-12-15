@@ -7,6 +7,8 @@ import {
   type Node,
   type SceneJSON,
   type ScriptModule,
+  type InputMap,
+  DEFAULT_INPUT_MAP,
 } from "@engine/runtime";
 import type { EditorStore } from "./state/editorStore";
 import type { Tabs } from "./state/tabs";
@@ -15,7 +17,8 @@ import { scriptTemplate, toClassName } from "./scripting/templates";
 import type { ProjectActions } from "./App";
 import { createDefaultScene } from "./defaultScene";
 
-type Info = { root: string; project: { name: string; mainScene: string } | null };
+type ProjectJson = { name: string; mainScene: string; input?: InputMap; [key: string]: unknown };
+type Info = { root: string; project: ProjectJson | null };
 
 async function getJSON<T>(url: string): Promise<T> {
   const r = await fetch(url);
@@ -61,6 +64,8 @@ export async function openProject(
   useDevServerResources();
   const info = await getJSON<Info>("/__project/info");
   const name = info.project?.name ?? "Untitled project";
+  let projectJson: ProjectJson = { name, mainScene: info.project?.mainScene ?? "scenes/main.scene.json", ...info.project };
+  if (!projectJson.input) projectJson.input = { ...DEFAULT_INPUT_MAP };
   let scenePath = info.project?.mainScene ?? "scenes/main.scene.json";
   let files = await getJSON<string[]>("/__project/files");
 
@@ -161,6 +166,12 @@ export async function openProject(
     },
     readText,
     writeText,
+    input: projectJson.input!,
+    async setInput(input: InputMap) {
+      projectJson = { ...projectJson, input };
+      await writeText("project.json", JSON.stringify(projectJson, null, 2) + "\n");
+      refresh();
+    },
     openScript(path: string) {
       tabs.open(path);
     },

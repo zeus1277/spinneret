@@ -1,5 +1,6 @@
-import { lazy, Suspense, useEffect, useSyncExternalStore } from "react";
-import type { Node } from "@engine/runtime";
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from "react";
+import type { InputMap, Node } from "@engine/runtime";
+import { ProjectSettings } from "./panels/ProjectSettings";
 import type { EditorStore } from "./state/editorStore";
 import { useEditorState } from "./useStore";
 import { SceneTreePanel } from "./panels/SceneTreePanel";
@@ -29,6 +30,9 @@ export type ProjectActions = {
   /** Make scripts/<Name>.ts from a template, attach it to the node and open it. */
   createScriptFor(node: Node): Promise<void>;
   openScript(path: string): void;
+  /** The project's input actions (project.json). */
+  input: InputMap;
+  setInput(input: InputMap): Promise<void>;
 };
 
 function TabBar({ tabs, onClose }: { tabs: Tabs; onClose(path: string): void }) {
@@ -64,6 +68,7 @@ export function App({ store, tabs, project }: AppProps) {
   const { dirty, canUndo, canRedo } = useEditorState(store);
   const { active } = useSyncExternalStore(tabs.subscribe, tabs.getState);
   const sceneActive = active === "3d";
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const closeTab = async (path: string) => {
     if (tabs.getState().dirty.has(path) && !confirm(`Close ${path} without saving your changes?`)) return;
@@ -109,6 +114,9 @@ export function App({ store, tabs, project }: AppProps) {
           {dirty ? " •" : ""}
         </span>
         <div className="spacer" />
+        <button onClick={() => setSettingsOpen(true)} disabled={!project} title="Project settings (input map)">
+          ⚙ Project
+        </button>
         <button onClick={() => store.undo()} disabled={!canUndo} title="Undo (Ctrl/Cmd+Z)">
           ↶
         </button>
@@ -142,6 +150,13 @@ export function App({ store, tabs, project }: AppProps) {
           )}
         </div>
       </main>
+      {settingsOpen && project && (
+        <ProjectSettings
+          input={project.input}
+          onChange={(next) => project.setInput(next).catch((e) => alert(String(e)))}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
       <aside className="right">
         <InspectorPanel store={store} files={project?.files ?? []} project={project} />
       </aside>
