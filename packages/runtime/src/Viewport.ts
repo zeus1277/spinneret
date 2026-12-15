@@ -180,7 +180,7 @@ export class Viewport {
     }
     if (this.draw3D) this.renderer.render(this.scene, cam);
     if (this.draw2D) this.sprites.update(this.root);
-    if (this.draw2D && this.attached2d.size) {
+    if (this.draw2D && (this.attached2d.size || !this.draw3D)) {
       const before = this.renderer.autoClear;
       if (this.draw3D) {
         this.renderer.autoClear = false;

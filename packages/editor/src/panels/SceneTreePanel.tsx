@@ -23,6 +23,14 @@ export const ICONS: Record<string, string> = {
   ProgressBar: "📶",
   AudioPlayer: "🔊",
   AudioPlayer3D: "🔉",
+  Node2D: "⊹",
+  Sprite2D: "🖼",
+  Camera2D: "🎦",
+  StaticBody2D: "🧱",
+  RigidBody2D: "🪨",
+  CharacterBody2D: "🏃",
+  Area2D: "◌",
+  CollisionShape2D: "⬚",
 };
 
 type RowProps = { node: Node; depth: number; store: EditorStore; project?: ProjectActions };

@@ -1,8 +1,8 @@
 export type TabsState = {
   /** Open script paths, in tab order. */
   tabs: string[];
-  /** "3d" for the scene view, or a script path. */
-  active: "3d" | string;
+  /** "2d" / "3d" for the scene views, or a script path. */
+  active: "2d" | "3d" | string;
   /** Scripts with unsaved changes. */
   dirty: Set<string>;
 };
@@ -12,6 +12,8 @@ export type Tabs = ReturnType<typeof createTabs>;
 /** The tabs across the top of the center area: 3D plus one per open script. */
 export function createTabs() {
   let state: TabsState = { tabs: [], active: "3d", dirty: new Set() };
+  /** Closing the last script goes back to whichever scene view was used last. */
+  let lastScene: "2d" | "3d" = "3d";
   const listeners = new Set<() => void>();
   const set = (next: Partial<TabsState>) => {
     state = { ...state, ...next };
@@ -26,7 +28,8 @@ export function createTabs() {
     open(path: string) {
       set({ tabs: state.tabs.includes(path) ? state.tabs : [...state.tabs, path], active: path });
     },
-    activate(id: "3d" | string) {
+    activate(id: "2d" | "3d" | string) {
+      if (id === "2d" || id === "3d") lastScene = id;
       set({ active: id });
     },
     close(path: string) {
@@ -35,7 +38,7 @@ export function createTabs() {
       const tabs = state.tabs.filter((t) => t !== path);
       const dirty = new Set(state.dirty);
       dirty.delete(path);
-      const active = state.active === path ? (tabs[Math.min(i, tabs.length - 1)] ?? "3d") : state.active;
+      const active = state.active === path ? (tabs[Math.min(i, tabs.length - 1)] ?? lastScene) : state.active;
       set({ tabs, active, dirty });
     },
     setDirty(path: string, isDirty: boolean) {

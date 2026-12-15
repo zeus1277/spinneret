@@ -5,7 +5,6 @@ import {
   serializeScene,
   setPropValue,
   type Node,
-  type Node3D,
   type SceneJSON,
 } from "@engine/runtime";
 
@@ -75,14 +74,20 @@ function applyName(node: Node, name: string) {
   parent.addChild(node, index);
 }
 
-type Transform = { p: number[]; r: number[]; s: number[] };
-function snapshot(n: Node3D): Transform {
-  return { p: n.position.toArray(), r: [n.rotation.x, n.rotation.y, n.rotation.z], s: n.scale.toArray() };
+/** Props a drag in the 2D/3D views can change. */
+const EDITABLE = ["position", "rotation", "rotationDegrees", "scale", "offset", "size"];
+type Transform = Record<string, unknown>;
+function snapshot(n: Node): Transform {
+  const out: Transform = {};
+  for (const def of (n.constructor as typeof Node).props) {
+    if (EDITABLE.includes(def.name)) out[def.name] = getPropValue(n, def);
+  }
+  return out;
 }
-function restore(n: Node3D, t: Transform) {
-  n.position.fromArray(t.p);
-  n.rotation.set(t.r[0], t.r[1], t.r[2]);
-  n.scale.fromArray(t.s);
+function restore(n: Node, t: Transform) {
+  for (const def of (n.constructor as typeof Node).props) {
+    if (def.name in t) setPropValue(n, def, t[def.name]);
+  }
 }
 
 /** All editor state lives here; panels read it and call these actions. */
@@ -278,12 +283,12 @@ export function createEditorStore(initialRoot: Node) {
     },
 
     /** Call before a gizmo drag starts. */
-    beginEdit(node: Node3D) {
+    beginEdit(node: Node) {
       editing.set(node, snapshot(node));
     },
 
     /** Call when a gizmo drag ends: records the whole drag as one step. */
-    endEdit(node: Node3D) {
+    endEdit(node: Node) {
       const before = editing.get(node);
       editing.delete(node);
       if (!before) return;

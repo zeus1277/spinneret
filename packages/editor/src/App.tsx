@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from "react";
-import type { InputMap, Node } from "@engine/runtime";
+import type { DisplaySettings, InputMap, Node } from "@engine/runtime";
+import { View2DPanel } from "./view2d/View2DPanel";
 import { ProjectSettings } from "./panels/ProjectSettings";
 import { closeProject } from "./projects/ProjectManager";
 import type { EditorStore } from "./state/editorStore";
@@ -20,10 +21,10 @@ export type ProjectActions = {
   save(): Promise<void>;
   play(): Promise<void>;
   openFile(path: string): Promise<void>;
-  instanceScene(path: string, parent?: Node): Promise<void>;
+  instanceScene(path: string, parent?: Node): Promise<Node | undefined>;
   saveBranchAsScene(node: Node): Promise<void>;
   /** A project file was dragged into the scene: prefabs become instances, models become ModelInstance3D. */
-  dropFile(path: string, parent?: Node): Promise<void>;
+  dropFile(path: string, parent?: Node): Promise<Node | undefined>;
   /** Copy files dragged in from Finder into assets/; returns their project paths. */
   uploadFiles(files: File[]): Promise<string[]>;
   readText(path: string): Promise<string>;
@@ -33,6 +34,9 @@ export type ProjectActions = {
   openScript(path: string): void;
   /** The project's input actions (project.json). */
   input: InputMap;
+  /** "2d" or "3d" — what the project was created as. */
+  type: "2d" | "3d";
+  display?: DisplaySettings;
   setInput(input: InputMap): Promise<void>;
 };
 
@@ -40,6 +44,9 @@ function TabBar({ tabs, onClose }: { tabs: Tabs; onClose(path: string): void }) 
   const t = useSyncExternalStore(tabs.subscribe, tabs.getState);
   return (
     <div className="tab-bar">
+      <div className={"tab" + (t.active === "2d" ? " active" : "")} onClick={() => tabs.activate("2d")}>
+        ▦ 2D
+      </div>
       <div className={"tab" + (t.active === "3d" ? " active" : "")} onClick={() => tabs.activate("3d")}>
         ◆ 3D
       </div>
@@ -63,12 +70,14 @@ function TabBar({ tabs, onClose }: { tabs: Tabs; onClose(path: string): void }) 
   );
 }
 
+export const isSceneTab = (id: string) => id === "3d" || id === "2d";
+
 type AppProps = { store: EditorStore; tabs: Tabs; project?: ProjectActions };
 
 export function App({ store, tabs, project }: AppProps) {
   const { dirty, canUndo, canRedo } = useEditorState(store);
   const { active } = useSyncExternalStore(tabs.subscribe, tabs.getState);
-  const sceneActive = active === "3d";
+  const sceneActive = active === "3d" || active === "2d";
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const closeTab = async (path: string) => {
@@ -83,17 +92,17 @@ export function App({ store, tabs, project }: AppProps) {
       const t = e.target as HTMLElement | null;
       const typing = !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA");
       const mod = e.ctrlKey || e.metaKey;
-      if (mod && !typing && tabs.getState().active === "3d" && e.key.toLowerCase() === "z") {
+      if (mod && !typing && isSceneTab(tabs.getState().active) && e.key.toLowerCase() === "z") {
         e.preventDefault();
         if (e.shiftKey) store.redo();
         else store.undo();
       }
-      if (mod && !typing && tabs.getState().active === "3d" && e.key.toLowerCase() === "y") {
+      if (mod && !typing && isSceneTab(tabs.getState().active) && e.key.toLowerCase() === "y") {
         e.preventDefault();
         store.redo();
       }
       // In a script tab the code editor handles its own Save.
-      if (mod && e.key.toLowerCase() === "s" && tabs.getState().active === "3d") {
+      if (mod && e.key.toLowerCase() === "s" && isSceneTab(tabs.getState().active)) {
         e.preventDefault();
         project?.save();
       }
@@ -148,9 +157,12 @@ export function App({ store, tabs, project }: AppProps) {
       <main className="center">
         <TabBar tabs={tabs} onClose={closeTab} />
         <div className="center-body">
-          {/* The 3D view stays mounted (hidden) so switching tabs is instant. */}
-          <div className="center-page" style={{ display: sceneActive ? "block" : "none" }}>
-            <ViewportPanel store={store} project={project} />
+          {/* The scene views stay mounted (hidden) so switching tabs is instant. */}
+          <div className="center-page" style={{ display: active === "2d" ? "block" : "none" }}>
+            <View2DPanel store={store} project={project} active={active === "2d"} />
+          </div>
+          <div className="center-page" style={{ display: active === "3d" ? "block" : "none" }}>
+            <ViewportPanel store={store} project={project} active={active === "3d"} />
           </div>
           {!sceneActive && project && (
             <div className="center-page">

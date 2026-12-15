@@ -19,13 +19,17 @@ function typingInField(e: KeyboardEvent) {
   return !!t && (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA");
 }
 
-export function ViewportPanel({ store, project }: { store: EditorStore; project?: ProjectActions }) {
+export function ViewportPanel({ store, project, active = true }: { store: EditorStore; project?: ProjectActions; active?: boolean }) {
+  const activeRef = useRef(active);
+  activeRef.current = active;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const modeRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current!;
     const viewport = new Viewport(canvas, store.getState().root);
+    // Like Godot, the 3D view shows 3D only; 2D has its own tab.
+    viewport.draw2D = false;
 
     // The editor looks through its own camera, not the game's.
     const editorCam = new THREE.PerspectiveCamera(60, 1, 0.05, 2000);
@@ -121,7 +125,7 @@ export function ViewportPanel({ store, project }: { store: EditorStore; project?
     canvas.addEventListener("pointerup", onUp);
 
     const onKey = (e: KeyboardEvent) => {
-      if (typingInField(e) || e.ctrlKey || e.metaKey) return;
+      if (!activeRef.current || typingInField(e) || e.ctrlKey || e.metaKey) return;
       const k = e.key.toLowerCase();
       if (k === "w") setMode("translate");
       if (k === "e") setMode("rotate");
@@ -152,11 +156,12 @@ export function ViewportPanel({ store, project }: { store: EditorStore; project?
 
     let frame = 0;
     const loop = () => {
+      frame = requestAnimationFrame(loop);
+      if (!activeRef.current) return;
       orbit.update();
       icons.update(store.getState().root);
       if (outline.visible) outline.update();
       viewport.render();
-      frame = requestAnimationFrame(loop);
     };
     loop();
 

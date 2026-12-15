@@ -105,6 +105,29 @@ function PropEditor({ def, value, onChange, files }: EditorProps) {
         </div>
       );
     }
+    case "shape2d": {
+      const sh = value as { kind: string; size: number[] };
+      const labels = sh.kind === "rect" ? ["W", "H"] : sh.kind === "capsule" ? ["Ø", "H"] : ["Ø"];
+      return (
+        <div className="shape">
+          <select value={sh.kind} onChange={(e) => onChange({ ...sh, kind: e.target.value })}>
+            {(def.options ?? []).map((o) => (
+              <option key={o}>{o}</option>
+            ))}
+          </select>
+          <div className="vec3">
+            {labels.map((label, i) => (
+              <NumberInput
+                key={label}
+                label={label}
+                value={sh.size[i]}
+                onChange={(n) => onChange({ ...sh, size: sh.size.map((old, j) => (j === i ? Math.max(1, n) : old)) })}
+              />
+            ))}
+          </div>
+        </div>
+      );
+    }
     case "mesh": {
       const m = value as MeshShape;
       return (

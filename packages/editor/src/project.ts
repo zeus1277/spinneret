@@ -10,6 +10,7 @@ import {
   type InputMap,
   DEFAULT_INPUT_MAP,
   AudioPlayer,
+  Sprite2D,
 } from "@engine/runtime";
 import type { EditorStore } from "./state/editorStore";
 import type { Tabs } from "./state/tabs";
@@ -38,6 +39,7 @@ export function useDevServerResources() {
 
 export const isModelFile = (p: string) => /\.(glb|gltf)$/i.test(p);
 export const isAudioFile = (p: string) => /\.(mp3|ogg|wav)$/i.test(p);
+export const isImageFile = (p: string) => /\.(png|jpe?g|webp)$/i.test(p);
 
 export async function fetchSceneJSON(path: string): Promise<SceneJSON | null> {
   const r = await fetch(fileUrl(path));
@@ -129,9 +131,10 @@ export async function openProject(
     },
     async instanceScene(path: string, parent?: Node) {
       try {
-        store.addInstance(path, await prefabBundle(path), parent);
+        return store.addInstance(path, await prefabBundle(path), parent);
       } catch (e) {
         alert(e instanceof Error ? e.message : String(e));
+        return undefined;
       }
     },
     async saveBranchAsScene(node: Node) {
@@ -143,19 +146,28 @@ export async function openProject(
       store.replaceWithInstance(node, path, await prefabBundle(path));
       refresh();
     },
-    async dropFile(path: string, parent?: Node) {
-      if (path.endsWith(".scene.json")) await this.instanceScene(path, parent);
-      else if (isModelFile(path)) {
+    async dropFile(path: string, parent?: Node): Promise<Node | undefined> {
+      const base = path.split("/").pop()!.replace(/\.[^.]+$/, "");
+      if (path.endsWith(".scene.json")) return this.instanceScene(path, parent);
+      if (isImageFile(path)) {
+        const sprite = new Sprite2D();
+        sprite.name = base;
+        sprite.texture = path;
+        return store.insertNode(sprite, parent);
+      }
+      if (isModelFile(path)) {
         const model = new ModelInstance3D();
         model.name = path.split("/").pop()!.replace(/\.(glb|gltf)$/i, "");
         model.model = path;
-        store.insertNode(model, parent);
-      } else if (isAudioFile(path)) {
+        return store.insertNode(model, parent);
+      }
+      if (isAudioFile(path)) {
         const sound = new AudioPlayer();
         sound.name = path.split("/").pop()!.replace(/\.(mp3|ogg|wav)$/i, "");
         sound.stream = path;
-        store.insertNode(sound, parent);
+        return store.insertNode(sound, parent);
       }
+      return undefined;
     },
     async uploadFiles(list: File[]): Promise<string[]> {
       const saved: string[] = [];
@@ -174,6 +186,8 @@ export async function openProject(
     readText,
     writeText,
     input: projectJson.input!,
+    type: projectJson.type === "2d" ? "2d" : "3d",
+    display: projectJson.display as ProjectActions["display"],
     async setInput(input: InputMap) {
       projectJson = { ...projectJson, input };
       await writeText("project.json", JSON.stringify(projectJson, null, 2) + "\n");
@@ -196,11 +210,13 @@ export async function openProject(
       if (!path.endsWith(".scene.json")) return;
       if (store.getState().dirty && !confirm("Discard unsaved changes to this scene?")) return;
       await load(path);
-      tabs.activate("3d");
+      tabs.activate(projectJson.type === "2d" ? "2d" : "3d");
       refresh();
     },
   });
 
   await load(scenePath);
+  // 2D projects open on the 2D view.
+  tabs.activate(projectJson.type === "2d" ? "2d" : "3d");
   refresh();
 }
