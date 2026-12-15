@@ -7,6 +7,7 @@ import { getAudioListener } from "./audio/audio";
 import { Node2D } from "./nodes2d/Node2D";
 import { Camera2D, camera2dView } from "./nodes2d/Camera2D";
 import { computeDisplay, type DisplaySettings, type DisplayLayout } from "./display";
+import { SpriteBatcher } from "./render2d/SpriteBatcher";
 
 /** The bits of THREE.WebGLRenderer the viewport uses (lets tests run without WebGL). */
 export type RendererLike = {
@@ -44,6 +45,8 @@ export class Viewport {
   layout: DisplayLayout = computeDisplay(1, 1);
   private canvas: HTMLCanvasElement;
   private attached2d = new Set<THREE.Object3D>();
+  /** Draws every Sprite2D in a few batched draw calls. */
+  readonly sprites = new SpriteBatcher();
   readonly renderer: RendererLike;
   root: Node;
   /** Set by the editor to draw through its own orbit camera instead of the game's. */
@@ -65,6 +68,7 @@ export class Viewport {
     // A soft sky/ground light so scenes without lights aren't pitch black (like Godot's default environment).
     this.scene.background = new THREE.Color("#4d5566");
     this.scene.add(new THREE.HemisphereLight("#dfe8ff", "#3a3530", 0.6));
+    this.scene2d.add(this.sprites.group);
 
     const host = canvas.parentElement;
     if (typeof document !== "undefined" && host) {
@@ -175,7 +179,8 @@ export class Viewport {
       cam.updateProjectionMatrix();
     }
     if (this.draw3D) this.renderer.render(this.scene, cam);
-    if (this.draw2D && this.scene2d.children.length) {
+    if (this.draw2D) this.sprites.update(this.root);
+    if (this.draw2D && this.attached2d.size) {
       const before = this.renderer.autoClear;
       if (this.draw3D) {
         this.renderer.autoClear = false;
@@ -207,6 +212,7 @@ export class Viewport {
 
   dispose(): void {
     this.renderer.dispose();
+    this.sprites.dispose();
     this.uiLayer?.remove();
   }
 }

@@ -28,3 +28,4 @@ export { Sprite2D } from "./nodes2d/Sprite2D";
 export { Camera2D, camera2dView } from "./nodes2d/Camera2D";
 export { loadTexture, setTextureLoader, setTextureFilter } from "./textures";
 export { computeDisplay, type DisplaySettings, type DisplayLayout } from "./display";
+export { SpriteBatcher, collectSprites, planBatches, MAX_TEXTURES, MAX_SPRITES, type Batch } from "./render2d/SpriteBatcher";
