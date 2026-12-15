@@ -10,6 +10,11 @@ let lastFramePressed = new Set<string>();
 /** Actions that went down (or up) during this frame, so a quick tap between frames still counts. */
 let tappedDown = new Set<string>();
 let tappedUp = new Set<string>();
+/** The same bookkeeping per physics step, so _physicsProcess sees each press exactly once. */
+let inPhysics = false;
+let lastPhysicsPressed = new Set<string>();
+let physTappedDown = new Set<string>();
+let physTappedUp = new Set<string>();
 const warned = new Set<string>();
 let interacted = false;
 let firstInteraction: (() => void)[] = [];
@@ -39,13 +44,21 @@ function actionsFor(binding: string): string[] {
 function press(binding: string, value = 1) {
   const was = held.get(binding) ?? 0;
   held.set(binding, value);
-  if (was === 0 && value > 0) for (const a of actionsFor(binding)) tappedDown.add(a);
+  if (was === 0 && value > 0)
+    for (const a of actionsFor(binding)) {
+      tappedDown.add(a);
+      physTappedDown.add(a);
+    }
 }
 
 function release(binding: string) {
   if (!held.has(binding)) return;
   held.delete(binding);
-  for (const a of actionsFor(binding)) if (strength(a) === 0) tappedUp.add(a);
+  for (const a of actionsFor(binding))
+    if (strength(a) === 0) {
+      tappedUp.add(a);
+      physTappedUp.add(a);
+    }
 }
 
 function interact() {
@@ -137,12 +150,27 @@ export const Input = {
     mouseDelta.y = 0;
   },
 
+  /** Called by the engine around each physics step. */
+  beginPhysics() {
+    inPhysics = true;
+  },
+  endPhysics() {
+    inPhysics = false;
+    lastPhysicsPressed = new Set(Object.keys(actions).filter((a) => strength(a) > 0));
+    physTappedDown = new Set();
+    physTappedUp = new Set();
+  },
+
   /** Forget everything (tests, scene restarts). */
   reset() {
     held.clear();
     lastFramePressed = new Set();
     tappedDown = new Set();
     tappedUp = new Set();
+    lastPhysicsPressed = new Set();
+    physTappedDown = new Set();
+    physTappedUp = new Set();
+    inPhysics = false;
     warned.clear();
     interacted = false;
     firstInteraction = [];
@@ -160,10 +188,12 @@ export const Input = {
   },
   isActionJustPressed(action: string): boolean {
     if (!known(action)) return false;
+    if (inPhysics) return (strength(action) > 0 && !lastPhysicsPressed.has(action)) || physTappedDown.has(action);
     return (strength(action) > 0 && !lastFramePressed.has(action)) || tappedDown.has(action);
   },
   isActionJustReleased(action: string): boolean {
     if (!known(action)) return false;
+    if (inPhysics) return strength(action) === 0 && (lastPhysicsPressed.has(action) || physTappedUp.has(action));
     return strength(action) === 0 && (lastFramePressed.has(action) || tappedUp.has(action));
   },
   /** 0..1 — analog sticks give partial values. */

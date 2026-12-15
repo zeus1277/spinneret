@@ -44,7 +44,9 @@ export class SceneTree {
     while (this.accumulator + 1e-9 >= PHYSICS_STEP && steps < MAX_PHYSICS_STEPS) {
       this.physics?.step(PHYSICS_STEP);
       this.physics2d?.step(PHYSICS_STEP);
+      Input.beginPhysics();
       for (const n of nodes) if (n._physicsProcess) this.call(n, () => n._physicsProcess!(PHYSICS_STEP));
+      Input.endPhysics();
       this.accumulator -= PHYSICS_STEP;
       steps++;
     }

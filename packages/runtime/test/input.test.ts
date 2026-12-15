@@ -134,4 +134,28 @@ describe("Input", () => {
       expect.arrayContaining(["ui_accept", "move_left", "move_right", "move_forward", "move_back", "jump"]),
     );
   });
+
+  it("just-pressed in _physicsProcess fires once per press, whatever the frame rate", () => {
+    const seen: boolean[] = [];
+    class P extends Node {
+      _physicsProcess() {
+        seen.push(Input.isActionJustPressed("jump"));
+      }
+    }
+    const tree = new SceneTree(new P(), { mode: "play" });
+    // 240 Hz screen: frames with no physics step at all.
+    target.dispatchEvent(key("keydown", "Space"));
+    tree.tick(1 / 240);
+    tree.tick(1 / 240);
+    tree.tick(1 / 240);
+    tree.tick(1 / 240);
+    expect(seen.filter(Boolean)).toHaveLength(1);
+    // 30 Hz: two physics steps in one frame — only the first sees the press.
+    target.dispatchEvent(key("keyup", "Space"));
+    tree.tick(1 / 30);
+    seen.length = 0;
+    target.dispatchEvent(key("keydown", "Space"));
+    tree.tick(1 / 30);
+    expect(seen).toEqual([true, false]);
+  });
 });
