@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { Node, MeshInstance3D, SceneTree, attachScripts, type ScriptModule } from "../src/index";
+import { Node, Node3D, MeshInstance3D, SceneTree, attachScripts, type ScriptModule } from "../src/index";
 
 class Recorder extends Node {
   static log: string[] = [];
@@ -124,5 +124,37 @@ describe("attachScripts", () => {
     tree.start();
     tree.tick(0.5);
     expect(spun.rotation.y).toBeCloseTo(0.5);
+  });
+
+  it("attachScripts warns on type mismatch and keeps matching props", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    class Mover extends Node3D {
+      _process() {}
+    }
+    const root = new Node();
+    root.name = "root";
+    const cube = new MeshInstance3D();
+    cube.name = "Cube";
+    cube.script = "scripts/Mover.ts";
+    cube.position.set(2, 0, 0);
+    root.addChild(cube);
+    const out = await attachScripts(root, async () => ({ default: Mover }));
+    const moved = out.getNode("Cube") as Node3D;
+    expect(moved).toBeInstanceOf(Mover);
+    expect(moved.position.x).toBe(2);
+    expect(String(warn.mock.calls[0][0])).toBe(
+      'Script "scripts/Mover.ts" extends Node3D but node "Cube" is a MeshInstance3D — some of its settings won\'t carry over.',
+    );
+    warn.mockRestore();
+  });
+
+  it("matching script types don't warn", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    class Spin extends MeshInstance3D {}
+    const cube = new MeshInstance3D();
+    cube.script = "s.ts";
+    await attachScripts(cube, async () => ({ default: Spin }));
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 });

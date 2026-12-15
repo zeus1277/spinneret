@@ -14,6 +14,7 @@ export function createDefaultScene(): Node3D {
 
   const sun = new DirectionalLight3D();
   sun.name = "Sun";
+  sun.position.set(2, 4, 2);
   sun.rotation.set(-Math.PI / 4, Math.PI / 6, 0);
   root.addChild(sun);
 

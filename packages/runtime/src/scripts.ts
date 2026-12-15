@@ -10,8 +10,14 @@ async function swapIn(node: Node, load: ScriptLoader): Promise<Node> {
   const mod = await load(node.script!);
   const instance = new mod.default();
   instance.script = node.script;
+  if (!(instance instanceof (node.constructor as typeof Node))) {
+    console.warn(
+      `Script "${node.script}" extends ${(instance as Node).typeName} but node "${node.name}" is a ${node.typeName} — some of its settings won't carry over.`,
+    );
+  }
+  const targetProps = new Set((instance.constructor as typeof Node).props.map((d) => d.name));
   for (const def of (node.constructor as typeof Node).props) {
-    setPropValue(instance, def, getPropValue(node, def));
+    if (targetProps.has(def.name)) setPropValue(instance, def, getPropValue(node, def));
   }
   for (const child of [...node.children]) instance.addChild(child);
   const parent = node.parent;

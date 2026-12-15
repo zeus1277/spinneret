@@ -6,6 +6,7 @@ import { Viewport, Node3D, type Node } from "@engine/runtime";
 import type { EditorStore } from "../state/editorStore";
 import type { ProjectActions } from "../App";
 import { getDraggedPath, isDraggingPath } from "../dnd";
+import { EditorIcons } from "../editorIcons";
 
 /** Find the node a clicked three.js object belongs to. */
 function nodeOf(obj: THREE.Object3D | null): Node | null {
@@ -35,6 +36,9 @@ export function ViewportPanel({ store, project }: { store: EditorStore; project?
     (grid.material as THREE.Material).transparent = true;
     (grid.material as THREE.Material).opacity = 0.5;
     viewport.scene.add(grid);
+
+    const icons = new EditorIcons();
+    viewport.scene.add(icons.group);
 
     const orbit = new OrbitControls(editorCam, canvas);
     orbit.enableDamping = true;
@@ -110,7 +114,7 @@ export function ViewportPanel({ store, project }: { store: EditorStore; project?
       if (k === "w") setMode("translate");
       if (k === "e") setMode("rotate");
       if (k === "r") setMode("scale");
-      if (k === "delete") {
+      if (k === "delete" || k === "backspace") {
         const s = store.getState().selected;
         if (s) store.deleteNode(s);
       }
@@ -137,6 +141,7 @@ export function ViewportPanel({ store, project }: { store: EditorStore; project?
     let frame = 0;
     const loop = () => {
       orbit.update();
+      icons.update(store.getState().root);
       if (outline.visible) outline.update();
       viewport.render();
       frame = requestAnimationFrame(loop);
