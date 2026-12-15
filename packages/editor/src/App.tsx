@@ -13,6 +13,7 @@ import type { Tabs } from "./state/tabs";
 
 // The code editor is big; load it only when a script is first opened.
 const ScriptEditor = lazy(() => import("./scripting/ScriptEditor"));
+const PixelEditor = lazy(() => import("./pixel/PixelEditor"));
 
 export type ProjectActions = {
   name: string;
@@ -32,6 +33,11 @@ export type ProjectActions = {
   mkdir(path: string): Promise<void>;
   /** Move or rename a file or folder; scenes that use it are updated. */
   move(from: string, to: string): Promise<void>;
+  writeBytes(path: string, data: Blob): Promise<void>;
+  /** Show a re-saved image everywhere it's used. */
+  afterImageSaved(pngPath: string): Promise<void>;
+  /** Make a blank .pixel sprite and open it. */
+  newSprite(folder: string, name: string, width: number, height: number): Promise<string>;
   readText(path: string): Promise<string>;
   writeText(path: string, text: string): Promise<void>;
   /** Make scripts/<Name>.ts from a template, attach it to the node and open it. */
@@ -57,7 +63,7 @@ function TabBar({ tabs, onClose }: { tabs: Tabs; onClose(path: string): void }) 
       </div>
       {t.tabs.map((path) => (
         <div key={path} className={"tab" + (t.active === path ? " active" : "")} onClick={() => tabs.activate(path)} title={path}>
-          📜 {path.split("/").pop()}
+          {path.endsWith(".pixel") ? "🎨" : "📜"} {path.split("/").pop()}
           {t.dirty.has(path) ? " •" : ""}
           <span
             className="close"
@@ -81,15 +87,17 @@ type AppProps = { store: EditorStore; tabs: Tabs; project?: ProjectActions };
 
 export function App({ store, tabs, project }: AppProps) {
   const { dirty, canUndo, canRedo } = useEditorState(store);
-  const { active } = useSyncExternalStore(tabs.subscribe, tabs.getState);
+  const { active, tabs: openTabs } = useSyncExternalStore(tabs.subscribe, tabs.getState);
   const sceneActive = active === "3d" || active === "2d";
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const closeTab = async (path: string) => {
     if (tabs.getState().dirty.has(path) && !confirm(`Close ${path} without saving your changes?`)) return;
     tabs.close(path);
-    const { disposeScript } = await import("./scripting/ScriptEditor");
-    disposeScript(path);
+    if (path.endsWith(".ts")) {
+      const { disposeScript } = await import("./scripting/ScriptEditor");
+      disposeScript(path);
+    }
   };
 
   useEffect(() => {
@@ -169,7 +177,26 @@ export function App({ store, tabs, project }: AppProps) {
           <div className="center-page" style={{ display: active === "3d" ? "block" : "none" }}>
             <ViewportPanel store={store} project={project} active={active === "3d"} />
           </div>
-          {!sceneActive && project && (
+          {/* Pixel editors stay mounted while their tab is open, so unsaved drawing isn't lost. */}
+          {project &&
+            openTabs
+              .filter((p) => p.endsWith(".pixel"))
+              .map((p) => (
+                <div key={p} className="center-page" style={{ display: active === p ? "block" : "none" }}>
+                  <Suspense fallback={<div className="hint">Loading pixel editor…</div>}>
+                    <PixelEditor
+                      path={p}
+                      tabs={tabs}
+                      active={active === p}
+                      readText={project.readText}
+                      writeText={project.writeText}
+                      writeBytes={project.writeBytes}
+                      onExported={(png) => project.afterImageSaved(png)}
+                    />
+                  </Suspense>
+                </div>
+              ))}
+          {!sceneActive && !active.endsWith(".pixel") && project && (
             <div className="center-page">
               <Suspense fallback={<div className="hint">Loading code editor…</div>}>
                 <ScriptEditor path={active} tabs={tabs} readText={project.readText} writeText={project.writeText} />

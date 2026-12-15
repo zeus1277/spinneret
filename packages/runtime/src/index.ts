@@ -26,7 +26,7 @@ export { Vec2 } from "./nodes2d/Vec2";
 export { Node2D } from "./nodes2d/Node2D";
 export { Sprite2D } from "./nodes2d/Sprite2D";
 export { Camera2D, camera2dView } from "./nodes2d/Camera2D";
-export { loadTexture, setTextureLoader, setTextureFilter } from "./textures";
+export { loadTexture, reloadTexture, setTextureLoader, setTextureFilter } from "./textures";
 export { computeDisplay, type DisplaySettings, type DisplayLayout } from "./display";
 export { SpriteBatcher, collectSprites, planBatches, MAX_TEXTURES, MAX_SPRITES, type Batch } from "./render2d/SpriteBatcher";
 export { PhysicsBody2D, StaticBody2D, RigidBody2D, CharacterBody2D, Area2D, type Body2DHandle } from "./nodes2d/PhysicsBody2D";

@@ -3,6 +3,7 @@ import {
   loadSceneBundle,
   serializeScene,
   setResourceUrlResolver,
+  reloadTexture,
   ModelInstance3D,
   type Node,
   type SceneJSON,
@@ -17,6 +18,8 @@ import type { Tabs } from "./state/tabs";
 import { saveAllScripts } from "./scripting/buffers";
 import { scriptTemplate, toClassName } from "./scripting/templates";
 import { rewriteRefs } from "./files/refs";
+import { createDoc, importRGBA, serialize as serializePixels } from "./pixel/model";
+import { pngToRGBA } from "./pixel/io";
 import type { ProjectActions } from "./App";
 import { createDefaultScene } from "./defaultScene";
 
@@ -212,6 +215,25 @@ export async function openProject(
     readText,
     writeText,
     dirs,
+    async writeBytes(path: string, data: Blob) {
+      const r = await fetch(fileUrl(path), { method: "PUT", body: data });
+      if (!r.ok) throw new Error(`Couldn't save ${path}: ${await r.text()}`);
+      if (!files.includes(path)) {
+        await reloadTree();
+        refresh();
+      }
+    },
+    async afterImageSaved(pngPath: string) {
+      await reloadTexture(pngPath);
+      store.touched();
+    },
+    async newSprite(folder: string, name: string, width: number, height: number) {
+      const clean = name.replace(/[^A-Za-z0-9 _-]/g, "").trim() || "sprite";
+      const path = uniquePath(folder || "assets", clean, ".pixel", files);
+      await writeText(path, serializePixels(createDoc(width, height)));
+      tabs.open(path);
+      return path;
+    },
     async mkdir(path: string) {
       const r = await fetch("/__project/mkdir", { method: "POST", body: JSON.stringify({ path }) });
       if (!r.ok) throw new Error(await r.text());
@@ -261,8 +283,19 @@ export async function openProject(
       tabs.open(path);
     },
     async openFile(path: string) {
-      if (path.endsWith(".ts")) {
+      if (path.endsWith(".ts") || path.endsWith(".pixel")) {
         tabs.open(path);
+        return;
+      }
+      if (isImageFile(path)) {
+        // Edit an image in the pixel editor: reuse its .pixel source, or make one from the image.
+        const source = path.replace(/\.[^.]+$/, ".pixel");
+        if (!files.includes(source)) {
+          if (!confirm(`Edit ${path} in the pixel editor? This creates ${source} next to it; saving updates the image.`)) return;
+          const { rgba, width, height } = await pngToRGBA(rawUrl(path) + "&v=" + Date.now());
+          await writeText(source, serializePixels(importRGBA(rgba, width, height)));
+        }
+        tabs.open(source);
         return;
       }
       if (!path.endsWith(".scene.json")) return;

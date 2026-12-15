@@ -46,3 +46,15 @@ export function loadTexture(path: string): Promise<THREE.Texture> {
   }
   return p;
 }
+
+/** After an image file changes (e.g. saved from the pixel editor), show the new pixels everywhere it's used. */
+export async function reloadTexture(path: string): Promise<void> {
+  const cached = cache.get(path);
+  if (!cached) return;
+  const existing = await cached.catch(() => null);
+  if (!existing) return;
+  const url = resolveResourceUrl(path);
+  const fresh = await loader(url + (url.includes("?") ? "&" : "?") + "v=" + Date.now());
+  existing.image = fresh.image;
+  existing.needsUpdate = true;
+}

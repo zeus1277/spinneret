@@ -72,6 +72,17 @@ export function FileSystemPanel({ files, project }: Props) {
       .catch(fail);
   };
 
+  const newSprite = () => {
+    if (!project) return;
+    const name = prompt("Sprite name:", "hero")?.trim();
+    if (!name) return;
+    const size = prompt("Size in pixels (width x height):", "16x16") ?? "";
+    const m = size.match(/(\d+)\s*[x×,]\s*(\d+)/);
+    const w = m ? Math.min(512, Math.max(1, +m[1])) : 16;
+    const h = m ? Math.min(512, Math.max(1, +m[2])) : 16;
+    project.newSprite(selectedFolder() || "assets", name, w, h).catch(fail);
+  };
+
   const rename = () => {
     if (!selected || !project) return;
     const name = prompt("Rename to:", baseName(selected))?.trim();
@@ -146,6 +157,9 @@ export function FileSystemPanel({ files, project }: Props) {
         <div className="spacer" />
         <button title="New folder (inside the selected folder)" disabled={!project} onClick={newFolder}>
           📁＋
+        </button>
+        <button title="New pixel-art sprite (in the selected folder)" disabled={!project} onClick={newSprite}>
+          🎨＋
         </button>
         <button title="Rename (F2)" disabled={!project || !selected} onClick={rename}>
           ✎
