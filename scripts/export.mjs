@@ -1,0 +1,131 @@
+#!/usr/bin/env node
+// Export a game project as a static website that runs in any browser.
+// Usage: npm run export -- <projectDir> <outDir>
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { build } from "vite";
+
+const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const runtimeEntry = path.join(repo, "packages/runtime/src/index.ts");
+
+function listScripts(dir, rel = "scripts") {
+  const full = path.join(dir, rel);
+  if (!fs.existsSync(full)) return [];
+  const out = [];
+  for (const e of fs.readdirSync(full, { withFileTypes: true })) {
+    const child = `${rel}/${e.name}`;
+    if (e.isDirectory()) out.push(...listScripts(dir, child));
+    else if (/\.(ts|js)$/.test(e.name)) out.push(child);
+  }
+  return out;
+}
+
+const escapeHtml = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+function copyDir(from, to) {
+  if (fs.existsSync(from)) fs.cpSync(from, to, { recursive: true, filter: (p) => !path.basename(p).startsWith(".") });
+}
+
+export async function exportProject(projectDir, outDir) {
+  const project = path.resolve(projectDir);
+  const out = path.resolve(outDir);
+  const pjPath = path.join(project, "project.json");
+  if (!fs.existsSync(pjPath)) throw new Error(`No project.json in ${project} — is this a game project folder?`);
+  const pj = JSON.parse(fs.readFileSync(pjPath, "utf8"));
+  const mainScene = pj.mainScene ?? "scenes/main.scene.json";
+  if (!fs.existsSync(path.join(project, mainScene))) throw new Error(`Main scene not found: ${mainScene}`);
+
+  // Generate a tiny entry page that bundles every script statically (no dev server needed).
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "engine-export-"));
+  const scripts = listScripts(project);
+  const imports = scripts
+    .map((s, i) => `import * as s${i} from ${JSON.stringify(path.join(project, s).split(path.sep).join("/"))};`)
+    .join("\n");
+  const table = scripts.map((s, i) => `  ${JSON.stringify(s)}: s${i},`).join("\n");
+  fs.writeFileSync(
+    path.join(tmp, "main.ts"),
+    `import { runPlayer } from "@engine/runtime";
+${imports}
+const scripts: Record<string, any> = {
+${table}
+};
+const box = document.getElementById("errors")!;
+const show = (m: string) => { const d = document.createElement("div"); d.textContent = m; box.appendChild(d); };
+runPlayer({
+  canvas: document.getElementById("game") as HTMLCanvasElement,
+  sceneUrl: ${JSON.stringify(mainScene)},
+  loadScript: async (p) => {
+    const m = scripts[p];
+    if (!m) throw new Error("Script not found in export: " + p);
+    return m;
+  },
+}).then((player) => {
+  let shown = 0;
+  setInterval(() => {
+    for (; shown < player.tree.errors.length; shown++) {
+      const { path, error } = player.tree.errors[shown];
+      show(path + ": " + (error instanceof Error ? error.message : String(error)));
+    }
+  }, 500);
+}).catch((e) => show(String(e)));
+`,
+  );
+  fs.writeFileSync(
+    path.join(tmp, "index.html"),
+    `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${escapeHtml(pj.name ?? "Game")}</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+      canvas { display: block; width: 100%; height: 100%; }
+      #errors { position: fixed; left: 8px; right: 8px; bottom: 8px; font: 13px monospace; color: #fff; }
+      #errors div { background: #a02828e6; padding: 6px 10px; margin-top: 4px; border-radius: 4px; }
+    </style>
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <div id="errors"></div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
+`,
+  );
+
+  try {
+    await build({
+      root: tmp,
+      base: "./",
+      logLevel: "warn",
+      configFile: false,
+      resolve: { alias: { "@engine/runtime": runtimeEntry } },
+      server: { fs: { allow: [tmp, project, repo] } },
+      build: { outDir: out, emptyOutDir: true, assetsDir: "engine" },
+    });
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+
+  copyDir(path.join(project, "scenes"), path.join(out, "scenes"));
+  copyDir(path.join(project, "assets"), path.join(out, "assets"));
+  return out;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  const [projectDir, outDir] = process.argv.slice(2);
+  if (!projectDir) {
+    console.error("Usage: npm run export -- <projectDir> [outDir]");
+    process.exit(1);
+  }
+  const target = outDir ?? path.join(projectDir, "export", "web");
+  exportProject(projectDir, target)
+    .then((o) => console.log(`Exported to ${o}`))
+    .catch((e) => {
+      console.error(e.message ?? e);
+      process.exit(1);
+    });
+}
