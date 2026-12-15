@@ -7,6 +7,11 @@ Long-term vision (Zeus): an open-source game-making ecosystem — this engine an
 
 A game engine built on three.js that feels as approachable as Godot: open an editor, build a scene from nodes, attach scripts, press Play, export. Likely future home for Zeus's voxel game (unconfirmed).
 
+## Direction update (Dec 15)
+- 2D is the main focus (pixel art, tilemaps, platformers/top-down), 3D stays fully supported; projects are created as 2D or 3D.
+- Rendering stays on three.js, adopting Pixi's proven 2D techniques (multi-texture batching, atlases, chunked tilemaps, bitmap text, filters).
+- Roadmap: M5 Project Manager + 2D core + 2D physics → M6 pixel editor + AnimatedSprite2D → M7 tilemap editor → M8 animation player + state machine graph → M9 polish (scene switching, autoloads, save/load, output panel, asset browser, particles, visuals) → desktop app (Tauri).
+
 ## Goals (v1)
 - Browser-based editor with four Godot-style panels: Scene Tree, 3D Viewport, Inspector, FileSystem.
 - Node system with Godot-like types: Node, Node3D, MeshInstance3D, Camera3D, DirectionalLight3D / OmniLight3D, StaticBody3D / RigidBody3D (physics milestone).
