@@ -21,6 +21,8 @@ export const ICONS: Record<string, string> = {
   Button: "🔘",
   Panel: "▬",
   ProgressBar: "📶",
+  AudioPlayer: "🔊",
+  AudioPlayer3D: "🔉",
 };
 
 type RowProps = { node: Node; depth: number; store: EditorStore; project?: ProjectActions };

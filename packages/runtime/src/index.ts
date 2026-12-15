@@ -20,3 +20,5 @@ export { Input } from "./input/Input";
 export { DEFAULT_INPUT_MAP, GAMEPAD_BUTTONS, type InputMap } from "./input/defaults";
 export { Signal } from "./Signal";
 export { Control, Label, Button, Panel, ProgressBar, type Anchor } from "./ui/Control";
+export { AudioPlayer, AudioPlayer3D } from "./nodes/AudioPlayer";
+export { setAudioBackend, getAudioBackend, getAudioListener, whenAudioReady, type AudioBackend, type Voice } from "./audio/audio";

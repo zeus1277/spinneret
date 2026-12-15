@@ -26,6 +26,7 @@ export class SceneTree {
     if (this.mode !== "play") return;
     const visit = (n: Node) => {
       for (const c of [...n.children]) visit(c);
+      this.call(n, () => n._engineStart?.());
       this.call(n, () => n._ready?.());
     };
     visit(this.root);

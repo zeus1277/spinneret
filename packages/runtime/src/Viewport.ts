@@ -3,6 +3,7 @@ import { Node } from "./Node";
 import { Node3D } from "./nodes/Node3D";
 import { Camera3D } from "./nodes/Camera3D";
 import { Control } from "./ui/Control";
+import { getAudioListener } from "./audio/audio";
 
 /** The bits of THREE.WebGLRenderer the viewport uses (lets tests run without WebGL). */
 export type RendererLike = {
@@ -110,6 +111,9 @@ export class Viewport {
   render(): void {
     this.sync();
     const cam = this.cameraOverride ?? this.activeCamera();
+    // 3D sound is heard from the camera.
+    const ears = getAudioListener();
+    if (ears && ears.parent !== cam) cam.add(ears);
     if (cam instanceof THREE.PerspectiveCamera && cam.aspect !== this.aspect) {
       cam.aspect = this.aspect;
       cam.updateProjectionMatrix();

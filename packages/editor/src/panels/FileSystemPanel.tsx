@@ -7,6 +7,7 @@ function iconFor(f: string) {
   if (f.endsWith(".ts")) return "📜";
   if (/\.(glb|gltf)$/i.test(f)) return "🧊";
   if (/\.(png|jpe?g|webp)$/i.test(f)) return "🖼";
+  if (/\.(mp3|ogg|wav)$/i.test(f)) return "🔊";
   return "📄";
 }
 

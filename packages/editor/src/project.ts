@@ -9,6 +9,7 @@ import {
   type ScriptModule,
   type InputMap,
   DEFAULT_INPUT_MAP,
+  AudioPlayer,
 } from "@engine/runtime";
 import type { EditorStore } from "./state/editorStore";
 import type { Tabs } from "./state/tabs";
@@ -36,6 +37,7 @@ export function useDevServerResources() {
 }
 
 export const isModelFile = (p: string) => /\.(glb|gltf)$/i.test(p);
+export const isAudioFile = (p: string) => /\.(mp3|ogg|wav)$/i.test(p);
 
 export async function fetchSceneJSON(path: string): Promise<SceneJSON | null> {
   const r = await fetch(fileUrl(path));
@@ -148,6 +150,11 @@ export async function openProject(
         model.name = path.split("/").pop()!.replace(/\.(glb|gltf)$/i, "");
         model.model = path;
         store.insertNode(model, parent);
+      } else if (isAudioFile(path)) {
+        const sound = new AudioPlayer();
+        sound.name = path.split("/").pop()!.replace(/\.(mp3|ogg|wav)$/i, "");
+        sound.stream = path;
+        store.insertNode(sound, parent);
       }
     },
     async uploadFiles(list: File[]): Promise<string[]> {

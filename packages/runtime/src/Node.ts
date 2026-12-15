@@ -33,6 +33,8 @@ export class Node {
     return (this.constructor as typeof Node).typeName;
   }
 
+  /** Engine-internal start-up for built-in nodes (e.g. autoplay), runs before _ready in play mode. */
+  _engineStart?(): void;
   _ready?(): void;
   _process?(delta: number): void;
   _physicsProcess?(delta: number): void;
