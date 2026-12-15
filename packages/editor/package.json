@@ -9,6 +9,8 @@
   },
   "dependencies": {
     "@engine/runtime": "0.1.0",
+    "dompurify": "^3.5.1",
+    "monaco-editor": "^0.58.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   }
