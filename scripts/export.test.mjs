@@ -14,7 +14,7 @@ describe("export", () => {
 
     const html = fs.readFileSync(path.join(out, "index.html"), "utf8");
     expect(html).toContain("<canvas");
-    expect(html).toContain("<title>Spinning Cube</title>");
+    expect(html).toContain("<title>Crate Push</title>");
 
     const js = fs
       .readdirSync(path.join(out, "engine"))
