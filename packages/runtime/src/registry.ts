@@ -1,0 +1,32 @@
+import { Node } from "./Node";
+import { Node3D } from "./nodes/Node3D";
+import { MeshInstance3D } from "./nodes/MeshInstance3D";
+import { Camera3D } from "./nodes/Camera3D";
+import { DirectionalLight3D } from "./nodes/DirectionalLight3D";
+import { OmniLight3D } from "./nodes/OmniLight3D";
+
+export type NodeClass = (new () => Node) & typeof Node;
+
+const types = new Map<string, NodeClass>();
+
+export function registerNodeType(cls: NodeClass): void {
+  types.set(cls.typeName, cls);
+}
+
+export function getNodeType(typeName: string): NodeClass | undefined {
+  return types.get(typeName);
+}
+
+/** Make a node by type name. Unknown names give a plain Node. */
+export function createNode(typeName: string): Node {
+  const cls = types.get(typeName);
+  return cls ? new cls() : new Node();
+}
+
+export function listNodeTypes(): string[] {
+  return [...types.keys()];
+}
+
+for (const t of [Node, Node3D, MeshInstance3D, Camera3D, DirectionalLight3D, OmniLight3D]) {
+  registerNodeType(t as NodeClass);
+}

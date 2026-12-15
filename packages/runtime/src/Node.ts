@@ -1,3 +1,10 @@
+/** Describes one editable property, the equivalent of Godot's @export. */
+export type PropDef = {
+  name: string;
+  kind: "number" | "string" | "color" | "vector3" | "boolean" | "enum" | "mesh";
+  options?: string[];
+};
+
 /**
  * Base class for everything in a scene, like Godot's Node.
  * Nodes form a tree; scripts extend a node type and override the lifecycle hooks.
@@ -31,15 +38,15 @@ export class Node {
     child.name = this.uniqueChildName(child.name);
     child.parent = this;
     this._children.push(child);
-    this.onChildAdded(child);
+    child.attachTree();
   }
 
   removeChild(child: Node): void {
     const i = this._children.indexOf(child);
     if (i === -1) return;
+    child.detachTree();
     this._children.splice(i, 1);
     child.parent = null;
-    this.onChildRemoved(child);
   }
 
   getNode(path: string): Node | null {
@@ -55,9 +62,21 @@ export class Node {
     return this.parent ? `${this.parent.getPath()}/${this.name}` : `/${this.name}`;
   }
 
-  /** Hooks for subclasses (Node3D uses these to keep three.js objects in sync). */
-  protected onChildAdded(_child: Node): void {}
-  protected onChildRemoved(_child: Node): void {}
+  /** Properties shown in the Inspector and saved in scene files. */
+  static props: PropDef[] = [];
+
+  /**
+   * Called after this node gets a parent. Plain nodes pass it down so that
+   * Node3D descendants can hook their three.js objects into the right place.
+   */
+  attachTree(): void {
+    for (const c of this._children) c.attachTree();
+  }
+
+  /** Called before this node loses its parent. */
+  detachTree(): void {
+    for (const c of this._children) c.detachTree();
+  }
 
   private uniqueChildName(name: string): string {
     const taken = new Set(this._children.map((c) => c.name));
