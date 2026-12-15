@@ -1,0 +1,161 @@
+import { useEffect, useRef } from "react";
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
+import { Viewport, Node3D, type Node } from "@engine/runtime";
+import type { EditorStore } from "../state/editorStore";
+
+/** Find the node a clicked three.js object belongs to. */
+function nodeOf(obj: THREE.Object3D | null): Node | null {
+  for (let o = obj; o; o = o.parent) if (o.userData.node) return o.userData.node as Node;
+  return null;
+}
+
+function typingInField(e: KeyboardEvent) {
+  const t = e.target as HTMLElement | null;
+  return !!t && (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA");
+}
+
+export function ViewportPanel({ store }: { store: EditorStore }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const modeRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current!;
+    const viewport = new Viewport(canvas, store.getState().root);
+
+    // The editor looks through its own camera, not the game's.
+    const editorCam = new THREE.PerspectiveCamera(60, 1, 0.05, 2000);
+    editorCam.position.set(4, 3.5, 6);
+    viewport.cameraOverride = editorCam;
+
+    const grid = new THREE.GridHelper(20, 20, "#888", "#555");
+    (grid.material as THREE.Material).transparent = true;
+    (grid.material as THREE.Material).opacity = 0.5;
+    viewport.scene.add(grid);
+
+    const orbit = new OrbitControls(editorCam, canvas);
+    orbit.enableDamping = true;
+
+    const gizmo = new TransformControls(editorCam, canvas);
+    viewport.scene.add(gizmo.getHelper());
+    let justDragged = false;
+    gizmo.addEventListener("dragging-changed", (e) => {
+      orbit.enabled = !e.value;
+      if (e.value) justDragged = true;
+    });
+    gizmo.addEventListener("objectChange", () => store.touched());
+
+    const outline = new THREE.BoxHelper(new THREE.Object3D(), "#ffb347");
+    outline.visible = false;
+    viewport.scene.add(outline);
+
+    const setMode = (mode: "translate" | "rotate" | "scale") => {
+      gizmo.setMode(mode);
+      if (modeRef.current) modeRef.current.dataset.mode = mode;
+    };
+
+    const syncSelection = () => {
+      const { root, selected } = store.getState();
+      viewport.root = root;
+      if (selected instanceof Node3D && selected.parent !== null) {
+        gizmo.attach(selected.object3d);
+        outline.setFromObject(selected.object3d);
+        outline.visible = true;
+      } else {
+        gizmo.detach();
+        outline.visible = false;
+      }
+    };
+    syncSelection();
+    const unsubscribe = store.subscribe(syncSelection);
+
+    // Click (not drag) to select.
+    const ray = new THREE.Raycaster();
+    let down: { x: number; y: number } | null = null;
+    const onDown = (e: PointerEvent) => {
+      down = { x: e.clientX, y: e.clientY };
+      justDragged = false;
+    };
+    const onUp = (e: PointerEvent) => {
+      if (!down || justDragged) return;
+      const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+      down = null;
+      if (moved > 4) return;
+      const rect = canvas.getBoundingClientRect();
+      const ndc = new THREE.Vector2(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1,
+      );
+      ray.setFromCamera(ndc, editorCam);
+      const hit = ray
+        .intersectObjects(viewport.scene.children, true)
+        .map((h) => nodeOf(h.object))
+        .find((n) => n !== null);
+      store.select(hit ?? null);
+    };
+    canvas.addEventListener("pointerdown", onDown);
+    canvas.addEventListener("pointerup", onUp);
+
+    const onKey = (e: KeyboardEvent) => {
+      if (typingInField(e) || e.ctrlKey || e.metaKey) return;
+      const k = e.key.toLowerCase();
+      if (k === "w") setMode("translate");
+      if (k === "e") setMode("rotate");
+      if (k === "r") setMode("scale");
+      if (k === "delete") {
+        const s = store.getState().selected;
+        if (s) store.deleteNode(s);
+      }
+      if (k === "f") {
+        const s = store.getState().selected;
+        if (s instanceof Node3D) {
+          const p = new THREE.Vector3();
+          s.object3d.getWorldPosition(p);
+          orbit.target.copy(p);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+
+    const fit = () => {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      viewport.resize(w, h);
+    };
+    const observer = new ResizeObserver(fit);
+    observer.observe(canvas);
+    fit();
+
+    let frame = 0;
+    const loop = () => {
+      orbit.update();
+      if (outline.visible) outline.update();
+      viewport.render();
+      frame = requestAnimationFrame(loop);
+    };
+    loop();
+
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      unsubscribe();
+      window.removeEventListener("keydown", onKey);
+      canvas.removeEventListener("pointerdown", onDown);
+      canvas.removeEventListener("pointerup", onUp);
+      gizmo.detach();
+      gizmo.dispose();
+      orbit.dispose();
+      viewport.dispose();
+    };
+  }, [store]);
+
+  return (
+    <div className="viewport">
+      <canvas ref={canvasRef} />
+      <div className="viewport-hint" ref={modeRef} data-mode="translate">
+        <b>W</b> move · <b>E</b> rotate · <b>R</b> scale · <b>F</b> focus · drag to orbit · right-drag pan · scroll zoom
+      </div>
+    </div>
+  );
+}

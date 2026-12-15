@@ -1,0 +1,123 @@
+import { useEffect, useState } from "react";
+import type { Node, PropDef, MeshShape } from "@engine/runtime";
+import type { EditorStore } from "../state/editorStore";
+import { useEditorState } from "../useStore";
+
+function round(n: number) {
+  return Math.round(n * 1000) / 1000;
+}
+
+/** A number box that only commits valid numbers, so typing "-" or "1." doesn't break things. */
+function NumberInput({ value, onChange, label }: { value: number; onChange(v: number): void; label?: string }) {
+  const [text, setText] = useState(String(round(value)));
+  useEffect(() => setText(String(round(value))), [value]);
+  return (
+    <label className={"num" + (label ? " axis-" + label.toLowerCase() : "")}>
+      {label && <span>{label}</span>}
+      <input
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          const v = parseFloat(e.target.value);
+          if (Number.isFinite(v)) onChange(v);
+        }}
+        onBlur={() => setText(String(round(value)))}
+      />
+    </label>
+  );
+}
+
+function PropEditor({ def, value, onChange }: { def: PropDef; value: unknown; onChange(v: unknown): void }) {
+  switch (def.kind) {
+    case "vector3": {
+      const v = value as number[];
+      return (
+        <div className="vec3">
+          {["X", "Y", "Z"].map((axis, i) => (
+            <NumberInput
+              key={axis}
+              label={axis}
+              value={v[i]}
+              onChange={(n) => onChange(v.map((old, j) => (j === i ? n : old)))}
+            />
+          ))}
+        </div>
+      );
+    }
+    case "number":
+      return <NumberInput value={value as number} onChange={onChange} />;
+    case "boolean":
+      return <input type="checkbox" checked={!!value} onChange={(e) => onChange(e.target.checked)} />;
+    case "color":
+      return <input type="color" value={value as string} onChange={(e) => onChange(e.target.value)} />;
+    case "mesh": {
+      const m = value as MeshShape;
+      return (
+        <div className="mesh">
+          <select value={m.kind} onChange={(e) => onChange({ ...m, kind: e.target.value })}>
+            {(def.options ?? []).map((o) => (
+              <option key={o}>{o}</option>
+            ))}
+          </select>
+          <NumberInput label="Size" value={m.size} onChange={(size) => onChange({ ...m, size: Math.max(0.01, size) })} />
+        </div>
+      );
+    }
+    case "enum":
+      return (
+        <select value={value as string} onChange={(e) => onChange(e.target.value)}>
+          {(def.options ?? []).map((o) => (
+            <option key={o}>{o}</option>
+          ))}
+        </select>
+      );
+    default:
+      return <input value={String(value ?? "")} onChange={(e) => onChange(e.target.value)} />;
+  }
+}
+
+function labelOf(name: string) {
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+export function InspectorPanel({ store, scripts }: { store: EditorStore; scripts: string[] }) {
+  const { selected } = useEditorState(store);
+  if (!selected) {
+    return (
+      <section className="panel inspector">
+        <div className="panel-title">Inspector</div>
+        <div className="panel-body hint">Select a node to edit it.</div>
+      </section>
+    );
+  }
+  const node: Node = selected;
+  const defs = (node.constructor as typeof Node).props;
+  return (
+    <section className="panel inspector">
+      <div className="panel-title">Inspector</div>
+      <div className="panel-body">
+        <div className="type-name">{node.typeName}</div>
+        <div className="prop">
+          <span>Name</span>
+          <input key={node.getPath()} defaultValue={node.name} onBlur={(e) => store.rename(node, e.target.value)} />
+        </div>
+        {defs.map((def) => (
+          <div className="prop" key={def.name}>
+            <span>{labelOf(def.name)}</span>
+            <PropEditor def={def} value={store.getProp(node, def.name)} onChange={(v) => store.setProp(node, def.name, v)} />
+          </div>
+        ))}
+        <div className="prop">
+          <span>Script</span>
+          <select value={node.script ?? ""} onChange={(e) => store.setScript(node, e.target.value)}>
+            <option value="">(none)</option>
+            {node.script && !scripts.includes(node.script) && <option>{node.script}</option>}
+            {scripts.map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+    </section>
+  );
+}
