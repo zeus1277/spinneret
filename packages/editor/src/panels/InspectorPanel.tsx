@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Node, PropDef, MeshShape } from "@engine/runtime";
 import type { EditorStore } from "../state/editorStore";
 import { useEditorState } from "../useStore";
+import type { ProjectActions } from "../App";
 
 function round(n: number) {
   return Math.round(n * 1000) / 1000;
@@ -96,7 +97,7 @@ function labelOf(name: string) {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
-export function InspectorPanel({ store, files }: { store: EditorStore; files: string[] }) {
+export function InspectorPanel({ store, files, project }: { store: EditorStore; files: string[]; project?: ProjectActions }) {
   const scripts = files.filter((f) => f.endsWith(".ts"));
   const { selected } = useEditorState(store);
   if (!selected) {
@@ -138,13 +139,28 @@ export function InspectorPanel({ store, files }: { store: EditorStore; files: st
         ))}
         <div className="prop">
           <span>Script</span>
-          <select value={node.script ?? ""} onChange={(e) => store.setScript(node, e.target.value)}>
-            <option value="">(none)</option>
-            {node.script && !scripts.includes(node.script) && <option>{node.script}</option>}
-            {scripts.map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
+          <div className="script-row">
+            <select value={node.script ?? ""} onChange={(e) => store.setScript(node, e.target.value)}>
+              <option value="">(none)</option>
+              {node.script && !scripts.includes(node.script) && <option>{node.script}</option>}
+              {scripts.map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+            {node.script ? (
+              <button title="Open this script" onClick={() => project?.openScript(node.script!)}>
+                Edit
+              </button>
+            ) : (
+              <button
+                title="Create a new script for this node"
+                disabled={!project}
+                onClick={() => project?.createScriptFor(node).catch((e) => alert(String(e)))}
+              >
+                New
+              </button>
+            )}
+          </div>
         </div>
         </fieldset>
       </div>

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect, useSyncExternalStore } from "react";
 import type { Node } from "@engine/runtime";
 import type { EditorStore } from "./state/editorStore";
 import { useEditorState } from "./useStore";
@@ -6,6 +6,10 @@ import { SceneTreePanel } from "./panels/SceneTreePanel";
 import { ViewportPanel } from "./panels/ViewportPanel";
 import { InspectorPanel } from "./panels/InspectorPanel";
 import { FileSystemPanel } from "./panels/FileSystemPanel";
+import type { Tabs } from "./state/tabs";
+
+// The code editor is big; load it only when a script is first opened.
+const ScriptEditor = lazy(() => import("./scripting/ScriptEditor"));
 
 export type ProjectActions = {
   name: string;
@@ -20,26 +24,70 @@ export type ProjectActions = {
   dropFile(path: string, parent?: Node): Promise<void>;
   /** Copy files dragged in from Finder into assets/; returns their project paths. */
   uploadFiles(files: File[]): Promise<string[]>;
+  readText(path: string): Promise<string>;
+  writeText(path: string, text: string): Promise<void>;
+  /** Make scripts/<Name>.ts from a template, attach it to the node and open it. */
+  createScriptFor(node: Node): Promise<void>;
+  openScript(path: string): void;
 };
 
-export function App({ store, project }: { store: EditorStore; project?: ProjectActions }) {
+function TabBar({ tabs, onClose }: { tabs: Tabs; onClose(path: string): void }) {
+  const t = useSyncExternalStore(tabs.subscribe, tabs.getState);
+  return (
+    <div className="tab-bar">
+      <div className={"tab" + (t.active === "3d" ? " active" : "")} onClick={() => tabs.activate("3d")}>
+        ◆ 3D
+      </div>
+      {t.tabs.map((path) => (
+        <div key={path} className={"tab" + (t.active === path ? " active" : "")} onClick={() => tabs.activate(path)} title={path}>
+          📜 {path.split("/").pop()}
+          {t.dirty.has(path) ? " •" : ""}
+          <span
+            className="close"
+            title="Close"
+            onClick={(e) => {
+              e.stopPropagation();
+              onClose(path);
+            }}
+          >
+            ×
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+type AppProps = { store: EditorStore; tabs: Tabs; project?: ProjectActions };
+
+export function App({ store, tabs, project }: AppProps) {
   const { dirty, canUndo, canRedo } = useEditorState(store);
+  const { active } = useSyncExternalStore(tabs.subscribe, tabs.getState);
+  const sceneActive = active === "3d";
+
+  const closeTab = async (path: string) => {
+    if (tabs.getState().dirty.has(path) && !confirm(`Close ${path} without saving your changes?`)) return;
+    tabs.close(path);
+    const { disposeScript } = await import("./scripting/ScriptEditor");
+    disposeScript(path);
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       const typing = !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA");
       const mod = e.ctrlKey || e.metaKey;
-      if (mod && !typing && e.key.toLowerCase() === "z") {
+      if (mod && !typing && tabs.getState().active === "3d" && e.key.toLowerCase() === "z") {
         e.preventDefault();
         if (e.shiftKey) store.redo();
         else store.undo();
       }
-      if (mod && !typing && e.key.toLowerCase() === "y") {
+      if (mod && !typing && tabs.getState().active === "3d" && e.key.toLowerCase() === "y") {
         e.preventDefault();
         store.redo();
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      // In a script tab the code editor handles its own Save.
+      if (mod && e.key.toLowerCase() === "s" && tabs.getState().active === "3d") {
         e.preventDefault();
         project?.save();
       }
@@ -50,7 +98,7 @@ export function App({ store, project }: { store: EditorStore; project?: ProjectA
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [project, store]);
+  }, [project, store, tabs]);
 
   return (
     <div className="editor">
@@ -79,10 +127,23 @@ export function App({ store, project }: { store: EditorStore; project?: ProjectA
         <FileSystemPanel files={project?.files ?? []} project={project} />
       </aside>
       <main className="center">
-        <ViewportPanel store={store} project={project} />
+        <TabBar tabs={tabs} onClose={closeTab} />
+        <div className="center-body">
+          {/* The 3D view stays mounted (hidden) so switching tabs is instant. */}
+          <div className="center-page" style={{ display: sceneActive ? "block" : "none" }}>
+            <ViewportPanel store={store} project={project} />
+          </div>
+          {!sceneActive && project && (
+            <div className="center-page">
+              <Suspense fallback={<div className="hint">Loading code editor…</div>}>
+                <ScriptEditor path={active} tabs={tabs} readText={project.readText} writeText={project.writeText} />
+              </Suspense>
+            </div>
+          )}
+        </div>
       </main>
       <aside className="right">
-        <InspectorPanel store={store} files={project?.files ?? []} />
+        <InspectorPanel store={store} files={project?.files ?? []} project={project} />
       </aside>
     </div>
   );

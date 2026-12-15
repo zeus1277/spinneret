@@ -61,7 +61,14 @@ function Row({ node, depth, store, project }: RowProps) {
           </span>
         )}
         {node.script && (
-          <span className="badge" title={node.script}>
+          <span
+            className="badge"
+            title={`${node.script} — double-click to edit`}
+            onDoubleClick={(e) => {
+              e.stopPropagation();
+              project?.openScript(node.script!);
+            }}
+          >
             📜
           </span>
         )}

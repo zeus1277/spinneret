@@ -9,6 +9,9 @@ import {
   type ScriptModule,
 } from "@engine/runtime";
 import type { EditorStore } from "./state/editorStore";
+import type { Tabs } from "./state/tabs";
+import { saveAllScripts } from "./scripting/buffers";
+import { scriptTemplate, toClassName } from "./scripting/templates";
 import type { ProjectActions } from "./App";
 import { createDefaultScene } from "./defaultScene";
 
@@ -50,7 +53,11 @@ export function scriptLoader(root: string) {
 }
 
 /** Connect the editor to the project folder served by the dev server. */
-export async function openProject(store: EditorStore, onChange: (p: ProjectActions) => void): Promise<void> {
+export async function openProject(
+  store: EditorStore,
+  tabs: Tabs,
+  onChange: (p: ProjectActions) => void,
+): Promise<void> {
   useDevServerResources();
   const info = await getJSON<Info>("/__project/info");
   const name = info.project?.name ?? "Untitled project";
@@ -88,13 +95,28 @@ export async function openProject(store: EditorStore, onChange: (p: ProjectActio
     refresh();
   };
 
+  const readText = async (path: string) => {
+    const r = await fetch(fileUrl(path));
+    if (!r.ok) throw new Error(`Couldn't open ${path}: ${r.status}`);
+    return r.text();
+  };
+  const writeText = async (path: string, text: string) => {
+    const r = await fetch(fileUrl(path), { method: "PUT", body: text });
+    if (!r.ok) throw new Error(`Couldn't save ${path}: ${await r.text()}`);
+    if (!files.includes(path)) {
+      files = await getJSON<string[]>("/__project/files");
+      refresh();
+    }
+  };
+
   const actions = (): ProjectActions => ({
     name,
     scenePath,
     files,
     save,
     async play() {
-      // Play shows what's on screen, so save unsaved changes first.
+      // Play shows what's on screen, so save unsaved scene and script changes first.
+      await saveAllScripts(writeText);
       if (store.getState().dirty) await save();
       window.open(`/play.html?scene=${encodeURIComponent(scenePath)}`, "engine-play");
     },
@@ -137,10 +159,26 @@ export async function openProject(store: EditorStore, onChange: (p: ProjectActio
       refresh();
       return saved;
     },
+    readText,
+    writeText,
+    openScript(path: string) {
+      tabs.open(path);
+    },
+    async createScriptFor(node: Node) {
+      const path = uniquePath("scripts", toClassName(node.name), ".ts", files);
+      await writeText(path, scriptTemplate(toClassName(node.name), node.typeName));
+      store.setScript(node, path);
+      tabs.open(path);
+    },
     async openFile(path: string) {
+      if (path.endsWith(".ts")) {
+        tabs.open(path);
+        return;
+      }
       if (!path.endsWith(".scene.json")) return;
       if (store.getState().dirty && !confirm("Discard unsaved changes to this scene?")) return;
       await load(path);
+      tabs.activate("3d");
       refresh();
     },
   });
