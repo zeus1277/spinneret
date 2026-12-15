@@ -8,3 +8,5 @@ export { registerNodeType, getNodeType, createNode, listNodeTypes, type NodeClas
 export { serializeScene, deserializeScene, getPropValue, setPropValue, type SceneJSON, type NodeJSON } from "./scene";
 export { attachScripts, type ScriptModule, type ScriptLoader } from "./scripts";
 export { SceneTree, PHYSICS_STEP, type SceneTreeOptions } from "./SceneTree";
+export { Viewport, type RendererLike, type ViewportOptions } from "./Viewport";
+export { runPlayer, type PlayerOptions } from "./player";
