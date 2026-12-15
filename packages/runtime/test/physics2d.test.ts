@@ -1,0 +1,181 @@
+import { describe, it, expect } from "vitest";
+import {
+  Node,
+  Node2D,
+  Sprite2D,
+  StaticBody2D,
+  RigidBody2D,
+  CharacterBody2D,
+  Area2D,
+  CollisionShape2D,
+  PhysicsWorld2D,
+  SceneTree,
+  sceneHas2DPhysics,
+} from "../src/index";
+
+function shape(kind: "rect" | "circle" | "capsule", w: number, h: number, y = 0) {
+  const s = new CollisionShape2D();
+  s.shape = { kind, size: [w, h] };
+  s.position.y = y;
+  return s;
+}
+
+/** A floor whose top edge is at y = 200. */
+function floor(width = 2000) {
+  const f = new StaticBody2D();
+  f.name = "Floor";
+  f.position.set(0, 200);
+  f.addChild(shape("rect", width, 40, 20));
+  return f;
+}
+
+function wall(x: number) {
+  const w = new StaticBody2D();
+  w.name = "Wall";
+  w.position.set(x, 100);
+  w.addChild(shape("rect", 20, 400));
+  return w;
+}
+
+async function world(root: Node) {
+  const physics2d = await PhysicsWorld2D.create();
+  physics2d.addTree(root);
+  const tree = new SceneTree(root, { mode: "play", physics2d });
+  tree.start();
+  return {
+    tree,
+    run(seconds: number) {
+      for (let t = 0; t < seconds; t += 1 / 60) tree.tick(1 / 60);
+    },
+  };
+}
+
+describe("2D physics", () => {
+  it("rigid box falls and rests on the floor", async () => {
+    const root = new Node2D();
+    root.addChild(floor());
+    const box = new RigidBody2D();
+    box.position.set(0, 0);
+    box.addChild(shape("rect", 20, 20));
+    root.addChild(box);
+    (await world(root)).run(3);
+    expect(box.position.y).toBeGreaterThan(188);
+    expect(box.position.y).toBeLessThan(191);
+  });
+
+  it("character falls, lands → isOnFloor and stops falling", async () => {
+    const root = new Node2D();
+    root.addChild(floor());
+    const ch = new CharacterBody2D();
+    ch.addChild(shape("rect", 16, 32));
+    root.addChild(ch);
+    const fallen: boolean[] = [];
+    class Gravity extends Node {
+      _physicsProcess(dt: number) {
+        ch.velocity.y += 980 * dt;
+        ch.moveAndSlide();
+        fallen.push(ch.isOnFloor());
+      }
+    }
+    root.addChild(new Gravity());
+    (await world(root)).run(2);
+    expect(ch.isOnFloor()).toBe(true);
+    expect(ch.velocity.y).toBe(0);
+    expect(ch.position.y).toBeGreaterThan(182);
+    expect(ch.position.y).toBeLessThan(185);
+    expect(fallen[0]).toBe(false);
+  });
+
+  it("walking into a wall stops sideways and reports isOnWall", async () => {
+    const root = new Node2D();
+    root.addChild(floor());
+    root.addChild(wall(100));
+    const ch = new CharacterBody2D();
+    ch.position.set(0, 184);
+    ch.addChild(shape("rect", 16, 32));
+    root.addChild(ch);
+    let hitWall = false;
+    class Walk extends Node {
+      _physicsProcess(dt: number) {
+        ch.velocity.x = 200;
+        ch.velocity.y += 980 * dt;
+        ch.moveAndSlide();
+        hitWall ||= ch.isOnWall();
+      }
+    }
+    root.addChild(new Walk());
+    (await world(root)).run(2);
+    expect(ch.position.x).toBeLessThan(83);
+    expect(ch.position.x).toBeGreaterThan(80);
+    expect(hitWall).toBe(true);
+  });
+
+  it("jumping leaves the floor", async () => {
+    const root = new Node2D();
+    root.addChild(floor());
+    const ch = new CharacterBody2D();
+    ch.position.set(0, 184);
+    ch.addChild(shape("rect", 16, 32));
+    root.addChild(ch);
+    let frame = 0;
+    let lowest = Infinity;
+    class Jump extends Node {
+      _physicsProcess(dt: number) {
+        ch.velocity.y += 980 * dt;
+        if (frame++ === 10 && ch.isOnFloor()) ch.velocity.y = -400;
+        ch.moveAndSlide();
+        lowest = Math.min(lowest, ch.position.y);
+      }
+    }
+    root.addChild(new Jump());
+    (await world(root)).run(0.5);
+    expect(lowest).toBeLessThan(140);
+  });
+
+  it("Area2D reports a body entering and leaving once each", async () => {
+    const root = new Node2D();
+    const area = new Area2D();
+    area.position.set(100, 0);
+    area.addChild(shape("circle", 20, 20));
+    root.addChild(area);
+    const ch = new CharacterBody2D();
+    ch.addChild(shape("rect", 10, 10));
+    root.addChild(ch);
+    const events: string[] = [];
+    area.bodyEntered.connect((b) => events.push(`in:${b.name}`));
+    area.bodyExited.connect((b) => events.push(`out:${b.name}`));
+    ch.name = "Hero";
+    class Move extends Node {
+      _physicsProcess() {
+        ch.velocity.x = 300;
+        ch.moveAndSlide();
+      }
+    }
+    root.addChild(new Move());
+    (await world(root)).run(1);
+    expect(events).toEqual(["in:Hero", "out:Hero"]);
+  });
+
+  it("rigid body impulse and lockRotation", async () => {
+    const root = new Node2D();
+    const b = new RigidBody2D();
+    b.gravityScale = 0;
+    b.lockRotation = true;
+    b.addChild(shape("circle", 10, 10));
+    root.addChild(b);
+    const w = await world(root);
+    b.applyImpulse([200 * b.mass, 0]);
+    w.run(0.5);
+    expect(b.position.x).toBeGreaterThan(80);
+    expect(b.linearVelocity.x).toBeGreaterThan(150);
+    expect(b.rotation).toBe(0);
+  });
+
+  it("sceneHas2DPhysics only for scenes with 2D bodies", () => {
+    const root = new Node2D();
+    root.addChild(new Sprite2D());
+    expect(sceneHas2DPhysics(root)).toBe(false);
+    root.addChild(floor());
+    expect(sceneHas2DPhysics(root)).toBe(true);
+  });
+});

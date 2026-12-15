@@ -4,6 +4,7 @@ import { attachScripts, type ScriptLoader } from "./scripts";
 import { SceneTree } from "./SceneTree";
 import { Viewport } from "./Viewport";
 import { PhysicsWorld, sceneHasPhysics } from "./physics/PhysicsWorld";
+import { PhysicsWorld2D, sceneHas2DPhysics } from "./physics2d/PhysicsWorld2D";
 import { Input } from "./input/Input";
 import type { DisplaySettings } from "./display";
 import { DEFAULT_INPUT_MAP, type InputMap } from "./input/defaults";
@@ -43,7 +44,12 @@ export async function runPlayer(opts: PlayerOptions): Promise<{ stop(): void; tr
   Input.setActions(opts.input ?? DEFAULT_INPUT_MAP);
   const detachInput = Input.attach(window);
 
-  const tree = new SceneTree(root, { mode: "play", physics });
+  let physics2d: PhysicsWorld2D | undefined;
+  if (sceneHas2DPhysics(root)) {
+    physics2d = await PhysicsWorld2D.create();
+    physics2d.addTree(root);
+  }
+  const tree = new SceneTree(root, { mode: "play", physics, physics2d });
   tree.start();
 
   let last = performance.now();
@@ -67,6 +73,7 @@ export async function runPlayer(opts: PlayerOptions): Promise<{ stop(): void; tr
       window.removeEventListener("resize", fit);
       viewport.dispose();
       physics?.dispose();
+      physics2d?.dispose();
       detachInput();
     },
   };

@@ -1,0 +1,230 @@
+import * as THREE from "three";
+import type RAPIER_NS from "@dimforge/rapier2d-compat";
+import { Node } from "../Node";
+import { Node2D } from "../nodes2d/Node2D";
+import { Area2D, CharacterBody2D, PhysicsBody2D, RigidBody2D } from "../nodes2d/PhysicsBody2D";
+import { CollisionShape2D } from "../nodes2d/CollisionShape2D";
+
+type Rapier = typeof RAPIER_NS;
+
+/** Rapier is happiest with meter-sized things; the engine works in pixels. */
+export const PIXELS_PER_METER = 50;
+const P = PIXELS_PER_METER;
+
+export function sceneHas2DPhysics(root: Node): boolean {
+  if (root instanceof PhysicsBody2D || root instanceof Area2D) return true;
+  return root.children.some(sceneHas2DPhysics);
+}
+
+const m = new THREE.Matrix4();
+const pos = new THREE.Vector3();
+const quat = new THREE.Quaternion();
+const scl = new THREE.Vector3();
+
+/** World position, rotation and scale of a 2D node. */
+function worldTransform(n: Node2D) {
+  n.object3d.updateWorldMatrix(true, false);
+  n.object3d.matrixWorld.decompose(pos, quat, scl);
+  const e = n.object3d.matrixWorld.elements;
+  return { x: pos.x, y: pos.y, rot: Math.atan2(e[1], e[0]), sx: scl.x, sy: scl.y };
+}
+
+function shapesOf(body: Node2D): CollisionShape2D[] {
+  const out: CollisionShape2D[] = [];
+  const visit = (n: Node) => {
+    for (const c of n.children) {
+      if (c instanceof PhysicsBody2D || c instanceof Area2D) continue;
+      if (c instanceof CollisionShape2D) out.push(c);
+      visit(c);
+    }
+  };
+  visit(body);
+  return out;
+}
+
+type Entry = { node: Node2D; body: RAPIER_NS.RigidBody };
+
+/** The 2D physics simulation for one running scene. */
+export class PhysicsWorld2D {
+  private entries: Entry[] = [];
+  private colliderOwner = new Map<number, Node2D>();
+  private events: RAPIER_NS.EventQueue;
+  private controller: RAPIER_NS.KinematicCharacterController;
+
+  private constructor(
+    private R: Rapier,
+    readonly world: RAPIER_NS.World,
+  ) {
+    this.events = new R.EventQueue(true);
+    this.controller = world.createCharacterController(0.01);
+    // y points down in 2D, so "up" is -y.
+    this.controller.setUp({ x: 0, y: -1 });
+    this.controller.setSlideEnabled(true);
+    this.controller.enableSnapToGround(0.1);
+    this.controller.setMaxSlopeClimbAngle((50 * Math.PI) / 180);
+  }
+
+  static async create(gravity: [number, number] = [0, 980]): Promise<PhysicsWorld2D> {
+    const R = (await import("@dimforge/rapier2d-compat")).default;
+    await R.init();
+    return new PhysicsWorld2D(R, new R.World({ x: gravity[0] / P, y: gravity[1] / P }));
+  }
+
+  addTree(root: Node): void {
+    const visit = (n: Node) => {
+      if (n instanceof PhysicsBody2D || n instanceof Area2D) this.addBody(n);
+      for (const c of n.children) visit(c);
+    };
+    visit(root);
+  }
+
+  private addBody(node: PhysicsBody2D | Area2D): void {
+    const R = this.R;
+    const t = worldTransform(node);
+    let desc: RAPIER_NS.RigidBodyDesc;
+    if (node instanceof RigidBody2D) {
+      desc = R.RigidBodyDesc.dynamic().setGravityScale(node.gravityScale);
+      if (node.lockRotation) desc.lockRotations();
+    } else if (node instanceof CharacterBody2D || node instanceof Area2D) {
+      desc = R.RigidBodyDesc.kinematicPositionBased();
+    } else {
+      desc = R.RigidBodyDesc.fixed();
+    }
+    desc.setTranslation(t.x / P, t.y / P).setRotation(t.rot);
+    const body = this.world.createRigidBody(desc);
+
+    const shapes = shapesOf(node);
+    if (shapes.length === 0) console.warn(`"${node.name}" has no CollisionShape2D child, so nothing can touch it.`);
+    const colliders: RAPIER_NS.Collider[] = [];
+    for (const s of shapes) {
+      const st = worldTransform(s);
+      const { kind, size } = s.shape;
+      const w = Math.abs(size[0] * st.sx) / P;
+      const h = Math.abs(size[1] * st.sy) / P;
+      let cd: RAPIER_NS.ColliderDesc;
+      if (kind === "circle") cd = R.ColliderDesc.ball(w / 2);
+      else if (kind === "capsule") cd = R.ColliderDesc.capsule(Math.max(0, (h - w) / 2), w / 2);
+      else cd = R.ColliderDesc.cuboid(w / 2, h / 2);
+      // Shape placement relative to its body.
+      const dx = st.x - t.x;
+      const dy = st.y - t.y;
+      const c = Math.cos(-t.rot);
+      const sn = Math.sin(-t.rot);
+      cd.setTranslation((dx * c - dy * sn) / P, (dx * sn + dy * c) / P).setRotation(st.rot - t.rot);
+      if (node instanceof RigidBody2D) cd.setMass(Math.max(node.mass, 0.0001) / shapes.length);
+      if (node instanceof Area2D) {
+        cd.setSensor(true);
+        cd.setActiveEvents(R.ActiveEvents.COLLISION_EVENTS);
+        cd.setActiveCollisionTypes(R.ActiveCollisionTypes.ALL);
+      }
+      const col = this.world.createCollider(cd, body);
+      this.colliderOwner.set(col.handle, node);
+      colliders.push(col);
+    }
+
+    if (node instanceof Area2D) {
+      this.entries.push({ node, body });
+      return;
+    }
+    const controller = this.controller;
+    node.physicsHandle = {
+      getLinearVelocity: () => {
+        const v = body.linvel();
+        return { x: v.x * P, y: v.y * P };
+      },
+      setLinearVelocity: (x, y) => body.setLinvel({ x: x / P, y: y / P }, true),
+      applyImpulse: (x, y) => body.applyImpulse({ x: x / P, y: y / P }, true),
+      teleport: (x, y, rot) => {
+        body.setTranslation({ x: x / P, y: y / P }, true);
+        body.setRotation(rot, true);
+        body.setLinvel({ x: 0, y: 0 }, true);
+        body.setAngvel(0, true);
+      },
+    };
+    if (node instanceof CharacterBody2D && colliders[0]) {
+      const col = colliders[0];
+      node.physicsHandle.moveAndCollide = (dx, dy) => {
+        // Characters walk through Area2D zones (sensors) instead of bumping into them.
+        controller.computeColliderMovement(col, { x: dx / P, y: dy / P }, this.R.QueryFilterFlags.EXCLUDE_SENSORS);
+        const mv = controller.computedMovement();
+        const cur = body.translation();
+        const next = { x: cur.x + mv.x, y: cur.y + mv.y };
+        body.setNextKinematicTranslation(next);
+        // Also move the collider now so the next query in the same frame sees it.
+        body.setTranslation(next, true);
+        let wall = false;
+        let ceiling = false;
+        let floor = controller.computedGrounded();
+        for (let i = 0; i < controller.numComputedCollisions(); i++) {
+          const hit = controller.computedCollision(i);
+          if (!hit) continue;
+          const n = hit.normal1;
+          if (Math.abs(n.x) > 0.7) wall = true;
+          if (n.y > 0.7) ceiling = true;
+          if (n.y < -0.7) floor = true;
+        }
+        this.writeBack(node, body);
+        return { floor, wall, ceiling };
+      };
+    }
+    if (node instanceof RigidBody2D) {
+      const v = node.linearVelocity;
+      if (v.x || v.y) body.setLinvel({ x: v.x / P, y: v.y / P }, true);
+      for (const [x, y] of node.takePending()) body.applyImpulse({ x: x / P, y: y / P }, true);
+    }
+    this.entries.push({ node, body });
+  }
+
+  /** Put a node where its physics body is. */
+  private writeBack(node: Node2D, body: RAPIER_NS.RigidBody) {
+    const t = body.translation();
+    const obj = node.object3d;
+    const world = new THREE.Matrix4().compose(
+      pos.set(t.x * P, t.y * P, 0),
+      quat.setFromAxisAngle(new THREE.Vector3(0, 0, 1), body.rotation()),
+      scl.set(1, 1, 1),
+    );
+    if (obj.parent) {
+      obj.parent.updateWorldMatrix(true, false);
+      world.premultiply(m.copy(obj.parent.matrixWorld).invert());
+    }
+    world.decompose(pos, quat, scl);
+    obj.position.x = pos.x;
+    obj.position.y = pos.y;
+    obj.rotation.z = new THREE.Euler().setFromQuaternion(quat).z || 0;
+  }
+
+  step(dt: number): void {
+    // Areas follow their nodes (scripts may move them).
+    for (const { node, body } of this.entries) {
+      if (node instanceof Area2D) {
+        const t = worldTransform(node);
+        body.setNextKinematicTranslation({ x: t.x / P, y: t.y / P });
+      }
+    }
+    this.world.timestep = dt;
+    this.world.step(this.events);
+    for (const { node, body } of this.entries) {
+      if (node instanceof RigidBody2D) this.writeBack(node, body);
+    }
+    this.events.drainCollisionEvents((h1, h2, started) => {
+      const a = this.colliderOwner.get(h1);
+      const b = this.colliderOwner.get(h2);
+      if (!a || !b) return;
+      for (const [area, other] of [
+        [a, b],
+        [b, a],
+      ] as const) {
+        if (area instanceof Area2D && !(other instanceof Area2D)) {
+          (started ? area.bodyEntered : area.bodyExited).emit(other);
+        }
+      }
+    });
+  }
+
+  dispose(): void {
+    for (const { node } of this.entries) if (node instanceof PhysicsBody2D) node.physicsHandle = null;
+    this.entries = [];
+    this.world.free();
+  }
+}

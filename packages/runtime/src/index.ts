@@ -29,3 +29,6 @@ export { Camera2D, camera2dView } from "./nodes2d/Camera2D";
 export { loadTexture, setTextureLoader, setTextureFilter } from "./textures";
 export { computeDisplay, type DisplaySettings, type DisplayLayout } from "./display";
 export { SpriteBatcher, collectSprites, planBatches, MAX_TEXTURES, MAX_SPRITES, type Batch } from "./render2d/SpriteBatcher";
+export { PhysicsBody2D, StaticBody2D, RigidBody2D, CharacterBody2D, Area2D, type Body2DHandle } from "./nodes2d/PhysicsBody2D";
+export { CollisionShape2D, type Shape2D, type Shape2DKind } from "./nodes2d/CollisionShape2D";
+export { PhysicsWorld2D, sceneHas2DPhysics, PIXELS_PER_METER } from "./physics2d/PhysicsWorld2D";
