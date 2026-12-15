@@ -30,6 +30,11 @@ export function makeInstance(path: string, scenes: Record<string, SceneJSON>, na
 
 const TRANSFORM_PROPS = ["position", "rotation", "scale"];
 
+/** What clicking a node in the viewport should select: parts of a prefab select the prefab copy. */
+export function pickTarget(node: Node): Node {
+  return node.owner ?? node;
+}
+
 export type EditorState = {
   root: Node;
   selected: Node | null;

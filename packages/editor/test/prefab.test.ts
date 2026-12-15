@@ -75,3 +75,14 @@ describe("prefabs in the editor", () => {
     expect(inst.parent).toBeNull();
   });
 });
+
+describe("viewport picking inside prefabs", () => {
+  it("clicking a part of a prefab picks the prefab copy, not the hidden part", async () => {
+    const { pickTarget } = await import("../src/state/editorStore");
+    const root = new Node3D();
+    const store = createEditorStore(root);
+    const inst = store.addInstance("scenes/crate.scene.json", scenes, root);
+    expect(pickTarget(inst.getNode("Box")!)).toBe(inst);
+    expect(pickTarget(inst)).toBe(inst);
+  });
+});

@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
 import { Viewport, Node3D, type Node } from "@engine/runtime";
-import type { EditorStore } from "../state/editorStore";
+import { pickTarget, type EditorStore } from "../state/editorStore";
 import type { ProjectActions } from "../App";
 import { getDraggedPath, isDraggingPath } from "../dnd";
 import { EditorIcons } from "../editorIcons";
@@ -69,7 +69,8 @@ export function ViewportPanel({ store, project }: { store: EditorStore; project?
     const syncSelection = () => {
       const { root, selected } = store.getState();
       viewport.root = root;
-      if (selected instanceof Node3D && selected.parent !== null) {
+      // Parts of a prefab can't be moved here (edit the original), so no gizmo for them.
+      if (selected instanceof Node3D && selected.parent !== null && !selected.owner) {
         gizmo.attach(selected.object3d);
         outline.setFromObject(selected.object3d);
         outline.visible = true;
@@ -103,7 +104,7 @@ export function ViewportPanel({ store, project }: { store: EditorStore; project?
         .intersectObjects(viewport.scene.children, true)
         .map((h) => nodeOf(h.object))
         .find((n) => n !== null);
-      store.select(hit ?? null);
+      store.select(hit ? pickTarget(hit) : null);
     };
     canvas.addEventListener("pointerdown", onDown);
     canvas.addEventListener("pointerup", onUp);
