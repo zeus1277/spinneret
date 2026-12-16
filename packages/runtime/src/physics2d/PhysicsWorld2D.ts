@@ -4,6 +4,8 @@ import { Node } from "../Node";
 import { Node2D } from "../nodes2d/Node2D";
 import { Area2D, CharacterBody2D, PhysicsBody2D, RigidBody2D } from "../nodes2d/PhysicsBody2D";
 import { CollisionShape2D } from "../nodes2d/CollisionShape2D";
+import { TileMapLayer } from "../tiles/TileMapLayer";
+import { mergeRects } from "../tiles/mergeRects";
 
 type Rapier = typeof RAPIER_NS;
 
@@ -12,7 +14,7 @@ export const PIXELS_PER_METER = 50;
 const P = PIXELS_PER_METER;
 
 export function sceneHas2DPhysics(root: Node): boolean {
-  if (root instanceof PhysicsBody2D || root instanceof Area2D) return true;
+  if (root instanceof PhysicsBody2D || root instanceof Area2D || root instanceof TileMapLayer) return true;
   return root.children.some(sceneHas2DPhysics);
 }
 
@@ -47,6 +49,8 @@ type Entry = { node: Node2D; body: RAPIER_NS.RigidBody };
 /** The 2D physics simulation for one running scene. */
 export class PhysicsWorld2D {
   private entries: Entry[] = [];
+  /** Tilemaps and the version of their cells their collision body was built from. */
+  private tilemaps: { node: TileMapLayer; body: RAPIER_NS.RigidBody | null; version: number }[] = [];
   private colliderOwner = new Map<number, Node2D>();
   private events: RAPIER_NS.EventQueue;
   private controller: RAPIER_NS.KinematicCharacterController;
@@ -76,6 +80,7 @@ export class PhysicsWorld2D {
     this.root ??= root;
     const visit = (n: Node) => {
       if (n instanceof PhysicsBody2D || n instanceof Area2D) this.addBody(n);
+      if (n instanceof TileMapLayer) this.tilemaps.push({ node: n, body: this.buildTiles(n), version: n.version });
       for (const c of n.children) visit(c);
     };
     visit(root);
@@ -153,6 +158,8 @@ export class PhysicsWorld2D {
         const cur = body.translation();
         const next = { x: cur.x + mv.x, y: cur.y + mv.y };
         body.setNextKinematicTranslation(next);
+        // Pick up tiles placed this frame before moving.
+        this.syncTilemaps();
         // Also move the collider now so the next query in the same frame sees it.
         body.setTranslation(next, true);
         let wall = false;
@@ -176,6 +183,42 @@ export class PhysicsWorld2D {
       for (const [x, y] of node.takePending()) body.applyImpulse({ x: x / P, y: y / P }, true);
     }
     this.entries.push({ node, body });
+  }
+
+  /** One fixed body for a tilemap's solid tiles, merged into as few boxes as possible. */
+  private buildTiles(map: TileMapLayer): RAPIER_NS.RigidBody | null {
+    const solid = map.getUsedCells().filter(([x, y]) => map.isSolid(x, y));
+    if (!solid.length) return null;
+    const R = this.R;
+    const t = worldTransform(map);
+    const body = this.world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(t.x / P, t.y / P).setRotation(t.rot));
+    const [tw, th] = map.tileSize;
+    const sx = Math.abs(t.sx);
+    const sy = Math.abs(t.sy);
+    for (const r of mergeRects(solid)) {
+      const w = r.w * tw * sx;
+      const h = r.h * th * sy;
+      const cd = R.ColliderDesc.cuboid(w / 2 / P, h / 2 / P).setTranslation((r.x * tw * sx + w / 2) / P, (r.y * th * sy + h / 2) / P);
+      const col = this.world.createCollider(cd, body);
+      this.colliderOwner.set(col.handle, map);
+    }
+    return body;
+  }
+
+  /** Rebuild tile collisions for tilemaps whose cells changed (or whose tileset just loaded). */
+  private syncTilemaps(): void {
+    const root = this.root;
+    for (const tm of this.tilemaps) {
+      const gone = root && !tm.node.isInside(root);
+      if (!gone && tm.node.version === tm.version) continue;
+      if (tm.body) {
+        for (let i = 0; i < tm.body.numColliders(); i++) this.colliderOwner.delete(tm.body.collider(i).handle);
+        this.world.removeRigidBody(tm.body);
+      }
+      tm.body = gone ? null : this.buildTiles(tm.node);
+      tm.version = tm.node.version;
+    }
+    if (root) this.tilemaps = this.tilemaps.filter((tm) => tm.node.isInside(root));
   }
 
   /** Put a node where its physics body is. */
@@ -212,6 +255,7 @@ export class PhysicsWorld2D {
 
   step(dt: number): void {
     this.dropRemoved();
+    this.syncTilemaps();
     // Areas follow their nodes (scripts may move them).
     for (const { node, body } of this.entries) {
       if (node instanceof Area2D) {

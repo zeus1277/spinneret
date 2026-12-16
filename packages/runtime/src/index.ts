@@ -35,3 +35,4 @@ export { PhysicsWorld2D, sceneHas2DPhysics, PIXELS_PER_METER } from "./physics2d
 export { AnimatedSprite2D, type SpriteFramesData } from "./nodes2d/AnimatedSprite2D";
 export { TileMapLayer, CHUNK as TILE_CHUNK } from "./tiles/TileMapLayer";
 export { loadTileSet, tileUV, type TileSetData, type LoadedTileSet } from "./tiles/TileSet";
+export { mergeRects, type CellRect } from "./tiles/mergeRects";
