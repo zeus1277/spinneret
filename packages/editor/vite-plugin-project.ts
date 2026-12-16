@@ -164,7 +164,7 @@ export function createProjectHandler(projectRoot: string, opts: { repoRoot?: str
         const full = safeResolve(root, url.searchParams.get("path"));
         if (!full) return send(403, "Path is outside the project");
         if (!fs.existsSync(full) || !fs.statSync(full).isFile()) return send(404, "Not found");
-        res.writeHead(200, { "Content-Type": MIME[path.extname(full).toLowerCase()] ?? "application/octet-stream" });
+        res.writeHead(200, { "Content-Type": MIME[path.extname(full).toLowerCase()] ?? "application/octet-stream", "Cache-Control": "no-store" });
         return res.end(fs.readFileSync(full));
       }
       if (url.pathname === "/__project/upload" && req.method === "POST") {

@@ -1,0 +1,90 @@
+{
+  "texture": "assets/tiles.png",
+  "tileSize": [
+    16,
+    16
+  ],
+  "tiles": {
+    "0": {
+      "solid": true
+    },
+    "1": {
+      "solid": true
+    },
+    "2": {
+      "solid": true
+    },
+    "3": {
+      "solid": true
+    },
+    "8": {
+      "solid": true
+    },
+    "9": {
+      "solid": true
+    },
+    "10": {
+      "solid": true
+    },
+    "11": {
+      "solid": true
+    },
+    "16": {
+      "solid": true
+    },
+    "17": {
+      "solid": true
+    },
+    "18": {
+      "solid": true
+    },
+    "19": {
+      "solid": true
+    },
+    "24": {
+      "solid": true
+    },
+    "25": {
+      "solid": true
+    },
+    "26": {
+      "solid": true
+    },
+    "27": {
+      "solid": true
+    },
+    "12": {
+      "solid": true
+    },
+    "13": {
+      "solid": true
+    },
+    "14": {
+      "solid": true
+    }
+  },
+  "terrains": [
+    {
+      "name": "Grass",
+      "color": "#5fb045",
+      "tiles": {
+        "0": 0,
+        "1": 1,
+        "2": 2,
+        "3": 3,
+        "4": 8,
+        "5": 9,
+        "6": 10,
+        "7": 11,
+        "8": 16,
+        "9": 17,
+        "10": 18,
+        "11": 19,
+        "12": 24,
+        "13": 25,
+        "14": 26,
+        "15": 27
+      }
+    }
+  ]
+}

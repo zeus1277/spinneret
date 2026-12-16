@@ -186,4 +186,12 @@ describe("drawing", () => {
     await l.reload();
     expect(l.isSolid(0, 0)).toBe(true);
   });
+
+  it("globalToMap finds the cell under a world point, even when the layer is moved", () => {
+    const l = new TileMapLayer();
+    l.position.set(100, 50);
+    l.object3d.updateMatrixWorld(true);
+    expect(l.globalToMap({ x: 120, y: 60 })).toEqual({ x: 1, y: 0 });
+    expect(l.globalToMap({ x: 99, y: 49 })).toEqual({ x: -1, y: -1 });
+  });
 });

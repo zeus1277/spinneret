@@ -75,6 +75,8 @@ describe("binary files and uploads", () => {
     const r = await fetch(`${base}/__project/raw?path=assets/blob.bin`);
     expect(r.status).toBe(200);
     expect(new Uint8Array(await r.arrayBuffer())).toEqual(bytes);
+    // Edited files (tilesets, sprites) must never come back stale from the browser cache.
+    expect(r.headers.get("cache-control")).toBe("no-store");
   });
 
   it("raw sets a model content type and blocks traversal", async () => {

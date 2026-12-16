@@ -80,6 +80,7 @@ export function View2DPanel({ store, project, active }: Props) {
 
   // Tile painting: which tool and brush, shared between the dock (React) and the mouse handlers.
   const [tileMap, setTileMap] = useState<TileMapLayer | null>(null);
+  const [tileSetPath, setTileSetPath] = useState("");
   const [tool, setToolState] = useState<TileTool>("paint");
   const [brush, setBrushState] = useState<Brush>({ kind: "tile", tile: 0 });
   const paintRef = useRef({ tool, brush });
@@ -98,6 +99,8 @@ export function View2DPanel({ store, project, active }: Props) {
     const sync = () => {
       const s = store.getState().selected;
       setTileMap(s instanceof TileMapLayer ? s : null);
+      // Re-render the dock when the layer's tileset is changed in the Inspector.
+      setTileSetPath(s instanceof TileMapLayer ? s.tileSet : "");
     };
     sync();
     return store.subscribe(sync);
@@ -563,6 +566,7 @@ export function View2DPanel({ store, project, active }: Props) {
       <canvas className="view2d-overlay" ref={overlayRef} />
       {tileMap && (
         <TileMapDock
+          key={tileSetPath}
           map={tileMap}
           tool={tool}
           brush={brush}

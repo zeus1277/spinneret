@@ -148,6 +148,12 @@ export class TileMapLayer extends Node2D {
     const [tw, th] = this.tileSize;
     return { x: Math.floor(p.x / tw), y: Math.floor(p.y / th) };
   }
+  /** The cell under a point in world (global) coordinates. */
+  globalToMap(p: { x: number; y: number }) {
+    this.object3d.updateWorldMatrix(true, false);
+    const v = new THREE.Vector3(p.x, p.y, 0).applyMatrix4(new THREE.Matrix4().copy(this.object3d.matrixWorld).invert());
+    return this.localToMap(v);
+  }
   mapToLocal(c: { x: number; y: number }) {
     const [tw, th] = this.tileSize;
     return { x: c.x * tw + tw / 2, y: c.y * th + th / 2 };

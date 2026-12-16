@@ -60,6 +60,27 @@ sprite.play("run");                         // switching to the one already play
 sprite.animationFinished.connect((name) => ...);  // for animations that don't loop
 ```
 
+## Tilemaps
+
+Levels are painted from a **tileset**: one image of square tiles plus a `.tileset.json` that says which tiles are solid and how terrains join up.
+
+1. **Make a tileset.** Select a `.png` of tiles in FileSystem and click **🧱＋** (it asks for the tile size, e.g. `16x16`). The tileset opens in a tab:
+   - Click a tile to select it, double-click (or tick **Solid**) to make it collide — solid tiles get a red mark.
+   - **Terrains** (＋) let one brush paint grass, stone, water… with the right edges and corners chosen for you. If your sheet uses the common 4×4 block layout, select its top-left tile and click **Fill from 4×4 block**. Otherwise, for each tile tick **in <terrain>** and toggle which sides (**N E S W**) it connects on.
+   - **Save** (Cmd/Ctrl+S). Open maps update right away.
+2. **Paint.** Drag the `.tileset.json` into the 2D view (or add a **TileMapLayer** and set its **Tile Set**). With the layer selected, a dock shows the palette, the terrains and the tools: paint **D**, rectangle **R**, bucket fill **B**, erase **E** (or Shift+right-click), pick **I**, select **Esc**. Each stroke is one undo step.
+3. **Play.** Solid tiles become physics colliders automatically (neighbouring tiles are merged into a few big boxes), so CharacterBody2D can stand on them. Use several layers for background, level and decoration.
+
+From a script:
+
+```ts
+const level = this.getNode<TileMapLayer>("../Level")!;
+const cell = level.globalToMap(this.globalPosition); // which cell am I standing in?
+level.eraseCell(cell.x, cell.y + 1);   // break the block below
+level.setTerrain(4, 9, 0);             // paint terrain 0 (neighbours re-tile)
+level.isSolid(4, 9);                   // true
+```
+
 ## Prefabs (reusable scenes)
 
 Select a node and press **📦** in the Scene panel to save it (and everything under it) as its own scene file. The node becomes a 🔗 copy of that file. Drag any `.scene.json` from FileSystem onto the Scene panel to drop in another copy. Edit the original (double-click 🔗) and every copy picks up the change next time the scene opens.
