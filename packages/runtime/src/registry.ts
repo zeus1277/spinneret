@@ -13,6 +13,7 @@ import { Node2D } from "./nodes2d/Node2D";
 import { Sprite2D } from "./nodes2d/Sprite2D";
 import { Camera2D } from "./nodes2d/Camera2D";
 import { AnimatedSprite2D } from "./nodes2d/AnimatedSprite2D";
+import { TileMapLayer } from "./tiles/TileMapLayer";
 import { StaticBody2D, RigidBody2D, CharacterBody2D, Area2D } from "./nodes2d/PhysicsBody2D";
 import { CollisionShape2D } from "./nodes2d/CollisionShape2D";
 
@@ -38,6 +39,6 @@ export function listNodeTypes(): string[] {
   return [...types.keys()];
 }
 
-for (const t of [Node, Node3D, MeshInstance3D, Camera3D, DirectionalLight3D, OmniLight3D, ModelInstance3D, StaticBody3D, RigidBody3D, CollisionShape3D, Control, Label, Button, Panel, ProgressBar, AudioPlayer, AudioPlayer3D, Node2D, Sprite2D, AnimatedSprite2D, Camera2D, StaticBody2D, RigidBody2D, CharacterBody2D, Area2D, CollisionShape2D]) {
+for (const t of [Node, Node3D, MeshInstance3D, Camera3D, DirectionalLight3D, OmniLight3D, ModelInstance3D, StaticBody3D, RigidBody3D, CollisionShape3D, Control, Label, Button, Panel, ProgressBar, AudioPlayer, AudioPlayer3D, Node2D, Sprite2D, AnimatedSprite2D, TileMapLayer, Camera2D, StaticBody2D, RigidBody2D, CharacterBody2D, Area2D, CollisionShape2D]) {
   registerNodeType(t as NodeClass);
 }

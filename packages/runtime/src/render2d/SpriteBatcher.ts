@@ -2,6 +2,9 @@ import * as THREE from "three";
 import { Node } from "../Node";
 import { Node2D } from "../nodes2d/Node2D";
 import { Sprite2D } from "../nodes2d/Sprite2D";
+import { TileMapLayer } from "../tiles/TileMapLayer";
+
+export type Drawable = Sprite2D | TileMapLayer;
 
 export const MAX_TEXTURES = 8;
 export const MAX_SPRITES = 4096;
@@ -12,13 +15,19 @@ export const MAX_SPRITES = 4096;
  * children by height on screen.
  */
 export function collectSprites(root: Node): Sprite2D[] {
-  const out: { s: Sprite2D; z: number; i: number }[] = [];
+  return collectDrawables(root).filter((d): d is Sprite2D => d instanceof Sprite2D);
+}
+
+/** Sprites and tilemaps together, in the order they're drawn. */
+export function collectDrawables(root: Node): Drawable[] {
+  const out: { s: Drawable; z: number; i: number }[] = [];
   let order = 0;
   const visit = (n: Node, z: number) => {
     if (n instanceof Node2D) {
       if (!n.visible) return;
       z += n.zIndex;
       if (n instanceof Sprite2D && n.textureObject) out.push({ s: n, z, i: order++ });
+      if (n instanceof TileMapLayer) out.push({ s: n, z, i: order++ });
     }
     let kids = n.children;
     if (n instanceof Node2D && n.ySort) {
@@ -124,22 +133,36 @@ export class SpriteBatcher {
   private meshes: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[] = [];
 
   update(root: Node): void {
-    const sprites = collectSprites(root);
-    const plan = planBatches(sprites);
-    plan.forEach((batch, b) => {
-      let mesh = this.meshes[b];
-      if (!mesh) {
-        mesh = makeMesh();
-        this.meshes.push(mesh);
-        this.group.add(mesh);
+    let order = 0;
+    let used = 0;
+    let run: Sprite2D[] = [];
+    // Sprites between two tilemaps are batched together; tilemaps get their own slot in the order.
+    const flush = () => {
+      for (const batch of planBatches(run)) {
+        let mesh = this.meshes[used];
+        if (!mesh) {
+          mesh = makeMesh();
+          this.meshes.push(mesh);
+          this.group.add(mesh);
+        }
+        used++;
+        mesh.visible = true;
+        mesh.renderOrder = order++;
+        const texs = mesh.material.uniforms.textures.value as THREE.Texture[];
+        for (let t = 0; t < MAX_TEXTURES; t++) texs[t] = batch.textures[t] ?? blank;
+        this.fill(mesh.geometry, run, batch);
       }
-      mesh.visible = true;
-      mesh.renderOrder = b;
-      const texs = mesh.material.uniforms.textures.value as THREE.Texture[];
-      for (let t = 0; t < MAX_TEXTURES; t++) texs[t] = batch.textures[t] ?? blank;
-      this.fill(mesh.geometry, sprites, batch);
-    });
-    for (let b = plan.length; b < this.meshes.length; b++) this.meshes[b].visible = false;
+      run = [];
+    };
+    for (const d of collectDrawables(root)) {
+      if (d instanceof TileMapLayer) {
+        flush();
+        d.updateMeshes();
+        d.setRenderOrder(order++);
+      } else run.push(d);
+    }
+    flush();
+    for (let b = used; b < this.meshes.length; b++) this.meshes[b].visible = false;
   }
 
   private fill(g: THREE.BufferGeometry, sprites: Sprite2D[], batch: Batch) {
