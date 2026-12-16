@@ -46,6 +46,17 @@ export class TileMapLayer extends Node2D {
     path = path ?? "";
     if (path === this._tileSet) return;
     this._tileSet = path;
+    this.load();
+  }
+
+  /** Re-read the tileset (after it was edited and saved). */
+  reload(): Promise<void> {
+    this.load();
+    return this.loaded;
+  }
+
+  private load() {
+    const path = this._tileSet;
     this.loadedTileSet = null;
     this.markAllDirty();
     if (!path) {

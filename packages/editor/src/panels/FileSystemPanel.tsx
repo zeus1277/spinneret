@@ -6,6 +6,7 @@ import { buildTree, baseName, parentOf, type TreeNode } from "../files/tree";
 function iconFor(f: string) {
   if (f.endsWith(".scene.json")) return "🎬";
   if (f.endsWith(".sprite.json")) return "🎞";
+  if (f.endsWith(".tileset.json")) return "🧱";
   if (f.endsWith(".pixel")) return "🎨";
   if (f.endsWith(".ts")) return "📜";
   if (/\.(glb|gltf)$/i.test(f)) return "🧊";
@@ -16,7 +17,8 @@ function iconFor(f: string) {
 
 function titleFor(f: string) {
   if (f.endsWith(".scene.json")) return "Double-click to open · drag into the scene to add a copy";
-  if (/\.(glb|gltf|png|jpe?g|webp|mp3|ogg|wav)$/i.test(f) || f.endsWith(".sprite.json")) return "Drag into the scene to add it";
+  if (/\.(glb|gltf|png|jpe?g|webp|mp3|ogg|wav)$/i.test(f) || f.endsWith(".sprite.json") || f.endsWith(".tileset.json"))
+    return "Drag into the scene to add it · double-click to edit";
   return f;
 }
 
@@ -81,6 +83,17 @@ export function FileSystemPanel({ files, project }: Props) {
     const w = m ? Math.min(512, Math.max(1, +m[1])) : 16;
     const h = m ? Math.min(512, Math.max(1, +m[2])) : 16;
     project.newSprite(selectedFolder() || "assets", name, w, h).catch(fail);
+  };
+
+  const newTileSet = () => {
+    if (!project) return;
+    if (!selected || !/\.(png|jpe?g|webp)$/i.test(selected)) {
+      alert("Select the image with your tiles first, then click 🧱＋.");
+      return;
+    }
+    const size = prompt("Tile size in pixels (width x height):", "16x16") ?? "";
+    const m = size.match(/(\d+)\s*[x×,]\s*(\d+)/);
+    project.newTileSet(selected, m ? +m[1] : 16, m ? +m[2] : 16).catch(fail);
   };
 
   const rename = () => {
@@ -160,6 +173,9 @@ export function FileSystemPanel({ files, project }: Props) {
         </button>
         <button title="New pixel-art sprite (in the selected folder)" disabled={!project} onClick={newSprite}>
           🎨＋
+        </button>
+        <button title="New tileset from the selected image" disabled={!project} onClick={newTileSet}>
+          🧱＋
         </button>
         <button title="Rename (F2)" disabled={!project || !selected} onClick={rename}>
           ✎

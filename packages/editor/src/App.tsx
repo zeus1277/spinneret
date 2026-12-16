@@ -14,6 +14,7 @@ import type { Tabs } from "./state/tabs";
 // The code editor is big; load it only when a script is first opened.
 const ScriptEditor = lazy(() => import("./scripting/ScriptEditor"));
 const PixelEditor = lazy(() => import("./pixel/PixelEditor"));
+const TileSetEditor = lazy(() => import("./tiles/TileSetEditor"));
 
 export type ProjectActions = {
   name: string;
@@ -38,6 +39,9 @@ export type ProjectActions = {
   afterImageSaved(pngPath: string): Promise<void>;
   /** Make a blank .pixel sprite and open it. */
   newSprite(folder: string, name: string, width: number, height: number): Promise<string>;
+  /** Make a .tileset.json from an image and open it. */
+  newTileSet(imagePath: string, tileW: number, tileH: number): Promise<string>;
+  afterTileSetSaved(path: string): Promise<void>;
   readText(path: string): Promise<string>;
   writeText(path: string, text: string): Promise<void>;
   /** Make scripts/<Name>.ts from a template, attach it to the node and open it. */
@@ -63,7 +67,7 @@ function TabBar({ tabs, onClose }: { tabs: Tabs; onClose(path: string): void }) 
       </div>
       {t.tabs.map((path) => (
         <div key={path} className={"tab" + (t.active === path ? " active" : "")} onClick={() => tabs.activate(path)} title={path}>
-          {path.endsWith(".pixel") ? "🎨" : "📜"} {path.split("/").pop()}
+          {path.endsWith(".pixel") ? "🎨" : path.endsWith(".tileset.json") ? "🧱" : "📜"} {path.split("/").pop()}
           {t.dirty.has(path) ? " •" : ""}
           <span
             className="close"
@@ -196,7 +200,25 @@ export function App({ store, tabs, project }: AppProps) {
                   </Suspense>
                 </div>
               ))}
-          {!sceneActive && !active.endsWith(".pixel") && project && (
+          {project &&
+            openTabs
+              .filter((p) => p.endsWith(".tileset.json"))
+              .map((p) => (
+                <div key={p} className="center-page" style={{ display: active === p ? "block" : "none" }}>
+                  <Suspense fallback={<div className="hint">Loading…</div>}>
+                    <TileSetEditor
+                      path={p}
+                      tabs={tabs}
+                      active={active === p}
+                      readText={project.readText}
+                      writeText={project.writeText}
+                      imageUrl={(img) => `/__project/raw?path=${encodeURIComponent(img)}`}
+                      onSaved={(saved) => project.afterTileSetSaved(saved)}
+                    />
+                  </Suspense>
+                </div>
+              ))}
+          {!sceneActive && !active.endsWith(".pixel") && !active.endsWith(".tileset.json") && project && (
             <div className="center-page">
               <Suspense fallback={<div className="hint">Loading code editor…</div>}>
                 <ScriptEditor path={active} tabs={tabs} readText={project.readText} writeText={project.writeText} />

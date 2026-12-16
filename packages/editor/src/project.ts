@@ -13,6 +13,7 @@ import {
   AudioPlayer,
   Sprite2D,
   AnimatedSprite2D,
+  TileMapLayer,
 } from "@engine/runtime";
 import type { EditorStore } from "./state/editorStore";
 import type { Tabs } from "./state/tabs";
@@ -21,6 +22,7 @@ import { scriptTemplate, toClassName } from "./scripting/templates";
 import { rewriteRefs } from "./files/refs";
 import { createDoc, importRGBA, serialize as serializePixels } from "./pixel/model";
 import { pngToRGBA } from "./pixel/io";
+import { newTileSet as makeTileSet } from "./tiles/tilesetEdit";
 import type { ProjectActions } from "./App";
 import { createDefaultScene } from "./defaultScene";
 
@@ -179,6 +181,12 @@ export async function openProject(
     async dropFile(path: string, parent?: Node): Promise<Node | undefined> {
       const base = path.split("/").pop()!.replace(/\.[^.]+$/, "");
       if (path.endsWith(".scene.json")) return this.instanceScene(path, parent);
+      if (path.endsWith(".tileset.json")) {
+        const map = new TileMapLayer();
+        map.name = "TileMapLayer";
+        map.tileSet = path;
+        return store.insertNode(map, parent);
+      }
       if (path.endsWith(".sprite.json")) {
         const anim = new AnimatedSprite2D();
         anim.name = base.replace(/\.sprite$/, "");
@@ -242,6 +250,22 @@ export async function openProject(
       await visit(store.getState().root);
       store.touched();
     },
+    async newTileSet(imagePath: string, tileW: number, tileH: number) {
+      const base = imagePath.replace(/\.[^.]+$/, "").split("/").pop()!;
+      const folder = imagePath.includes("/") ? imagePath.slice(0, imagePath.lastIndexOf("/")) : "";
+      const path = uniquePath(folder || "assets", base, ".tileset.json", files);
+      await writeText(path, JSON.stringify(makeTileSet(imagePath, tileW, tileH), null, 2) + "\n");
+      tabs.open(path);
+      return path;
+    },
+    async afterTileSetSaved(path: string) {
+      const visit = (n: Node) => {
+        if (n instanceof TileMapLayer && n.tileSet === path) n.reload();
+        n.children.forEach(visit);
+      };
+      visit(store.getState().root);
+      store.touched();
+    },
     async newSprite(folder: string, name: string, width: number, height: number) {
       const clean = name.replace(/[^A-Za-z0-9 _-]/g, "").trim() || "sprite";
       const path = uniquePath(folder || "assets", clean, ".pixel", files);
@@ -298,7 +322,7 @@ export async function openProject(
       tabs.open(path);
     },
     async openFile(path: string) {
-      if (path.endsWith(".ts") || path.endsWith(".pixel")) {
+      if (path.endsWith(".ts") || path.endsWith(".pixel") || path.endsWith(".tileset.json")) {
         tabs.open(path);
         return;
       }

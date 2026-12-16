@@ -178,3 +178,13 @@ button.brand { background: none; border: 0; padding: 0 4px; font-size: 16px; }
 .px-thumb.on { border-color: var(--accent); }
 .px-thumb img { max-width: 48px; max-height: 48px; image-rendering: pixelated; width: 48px; height: 48px; object-fit: contain; }
 .px-thumb span { position: absolute; left: 3px; top: 1px; font-size: 10px; color: var(--muted); }
+/* TileSet editor */
+.tileset-editor { display: grid; grid-template-columns: 1fr 280px; height: 100%; }
+.ts-sheet { overflow: auto; padding: 16px; background: #1c202b; }
+.ts-terrain { padding: 6px 10px; display: flex; flex-direction: column; gap: 6px; }
+.ts-sides { display: flex; gap: 4px; align-items: center; }
+.ts-sides button.on { background: var(--select); border-color: var(--accent); }
+.tileset-editor input[type="color"] { width: 22px; height: 18px; padding: 0; vertical-align: middle; }
+.tileset-editor { grid-template-columns: minmax(0, 1fr) 300px; }
+.ts-side { overflow: auto; background: var(--panel); border-left: 1px solid var(--line); }
+.ts-canvas { image-rendering: pixelated; cursor: pointer; box-shadow: 0 0 0 1px #000, 0 4px 18px #0008; display: block; }

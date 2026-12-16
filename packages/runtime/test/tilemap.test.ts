@@ -177,4 +177,13 @@ describe("drawing", () => {
     expect(err).toHaveBeenCalledTimes(1);
     err.mockRestore();
   });
+
+  it("reload() re-reads the tileset after it was edited", async () => {
+    const l = await layer();
+    l.setTerrain(0, 0, 0);
+    setJSONLoader(async () => ({ ...structuredClone(TILESET), tiles: { "0": { solid: true } } }));
+    expect(l.isSolid(0, 0)).toBe(false);
+    await l.reload();
+    expect(l.isSolid(0, 0)).toBe(true);
+  });
 });
