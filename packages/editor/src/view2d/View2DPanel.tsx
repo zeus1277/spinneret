@@ -371,7 +371,8 @@ export function View2DPanel({ store, project, active }: Props) {
       overlay.setPointerCapture(e.pointerId);
       const p = local(e);
       const v = view();
-      if (e.button === 1 || e.button === 2 || spaceDown) {
+      const erasing = e.button === 2 && e.shiftKey && paintingMap();
+      if ((e.button === 1 || e.button === 2 || spaceDown) && !erasing) {
         drag = { kind: "pan", sx: p.x, sy: p.y, cx: v.centerX, cy: v.centerY };
         return;
       }
