@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import {
   Area2D,
@@ -6,6 +6,7 @@ import {
   CollisionShape2D,
   Node2D,
   Sprite2D,
+  TileMapLayer,
   Viewport,
   camera2dView,
   type Node,
@@ -13,7 +14,9 @@ import {
 import { pickTarget, type EditorStore } from "../state/editorStore";
 import type { ProjectActions } from "../App";
 import { getDraggedPath, isDraggingPath } from "../dnd";
-import { screenToWorld, worldToScreen, zoomAt, pickTopmost, snapAngle, nodes2dInDrawOrder, type View2D } from "./math";
+import { screenToWorld, worldToScreen, zoomAt, pickTopmost, snapAngle, nodes2dInDrawOrder, mapLocal, type View2D } from "./math";
+import { TileMapDock, TOOLS, type TileTool } from "../tiles/TileMapDock";
+import { applyBrush, beginStroke, fillCells, rectCells, type Brush, type Cell } from "../tiles/paint";
 
 type Props = { store: EditorStore; project?: ProjectActions; active: boolean };
 
@@ -48,6 +51,15 @@ function corners(n: Node2D, rect: { x: number; y: number; w: number; h: number }
 
 function boxOf(n: Node2D) {
   if (n instanceof Sprite2D) return n.localRect();
+  if (n instanceof TileMapLayer) {
+    const used = n.getUsedCells();
+    if (!used.length) return { x: -6, y: -6, w: 12, h: 12 };
+    const [tw, th] = n.tileSize;
+    const xs = used.map((c) => c[0]);
+    const ys = used.map((c) => c[1]);
+    const x0 = Math.min(...xs), y0 = Math.min(...ys);
+    return { x: x0 * tw, y: y0 * th, w: (Math.max(...xs) - x0 + 1) * tw, h: (Math.max(...ys) - y0 + 1) * th };
+  }
   if (n instanceof CollisionShape2D) {
     const [w, h] = n.shape.size;
     return { x: -w / 2, y: -h / 2, w, h };
@@ -65,6 +77,31 @@ export function View2DPanel({ store, project, active }: Props) {
   const viewRef = useRef<View2D>({ centerX: 160, centerY: 90, zoom: 2 });
   const projectRef = useRef(project);
   projectRef.current = project;
+
+  // Tile painting: which tool and brush, shared between the dock (React) and the mouse handlers.
+  const [tileMap, setTileMap] = useState<TileMapLayer | null>(null);
+  const [tool, setToolState] = useState<TileTool>("paint");
+  const [brush, setBrushState] = useState<Brush>({ kind: "tile", tile: 0 });
+  const paintRef = useRef({ tool, brush });
+  paintRef.current = { tool, brush };
+  const setTool = (t: TileTool) => {
+    paintRef.current.tool = t;
+    setToolState(t);
+  };
+  const setBrush = (b: Brush) => {
+    paintRef.current.brush = b;
+    setBrushState(b);
+  };
+  const toolRef = useRef({ setTool, setBrush });
+  toolRef.current = { setTool, setBrush };
+  useEffect(() => {
+    const sync = () => {
+      const s = store.getState().selected;
+      setTileMap(s instanceof TileMapLayer ? s : null);
+    };
+    sync();
+    return store.subscribe(sync);
+  }, [store]);
 
   useEffect(() => {
     const host = hostRef.current!;
@@ -166,6 +203,63 @@ export function View2DPanel({ store, project, active }: Props) {
       ctx.stroke();
     };
 
+    let drag: Drag | null = null;
+
+    // ---------- tile painting helpers ----------
+    const paintingMap = () => {
+      const s = store.getState().selected;
+      return s instanceof TileMapLayer && paintRef.current.tool !== "select" ? s : null;
+    };
+    const cellAt = (map: TileMapLayer, sx: number, sy: number) => {
+      const w = toWorld(sx, sy);
+      return map.localToMap(mapLocal(map, w.x, w.y));
+    };
+    const cellBox = (map: TileMapLayer, cells: Cell[]) => {
+      const [tw, th] = map.tileSize;
+      const xs = cells.map((c) => c[0]);
+      const ys = cells.map((c) => c[1]);
+      const x0 = Math.min(...xs), y0 = Math.min(...ys);
+      return corners(map, { x: x0 * tw, y: y0 * th, w: (Math.max(...xs) - x0 + 1) * tw, h: (Math.max(...ys) - y0 + 1) * th });
+    };
+    let hover: { x: number; y: number } | null = null;
+
+    const drawTileOverlay = (map: TileMapLayer) => {
+      const [tw, th] = map.tileSize;
+      // Faint cell grid when cells are big enough on screen.
+      if (tw * view().zoom >= 8) {
+        const a = cellAt(map, 0, 0), b = cellAt(map, W, H);
+        ctx.strokeStyle = "#ffffff14";
+        ctx.beginPath();
+        for (let x = Math.min(a.x, b.x); x <= Math.max(a.x, b.x) + 1; x++) {
+          const p = corners(map, { x: x * tw, y: 0, w: 0, h: 0 })[0];
+          const sx = toScreen(p.x, p.y).x;
+          ctx.moveTo(sx, 0);
+          ctx.lineTo(sx, H);
+        }
+        for (let y = Math.min(a.y, b.y); y <= Math.max(a.y, b.y) + 1; y++) {
+          const p = corners(map, { x: 0, y: y * th, w: 0, h: 0 })[0];
+          const sy = toScreen(p.x, p.y).y;
+          ctx.moveTo(0, sy);
+          ctx.lineTo(W, sy);
+        }
+        ctx.stroke();
+      }
+      if (!hover) return;
+      const cells: Cell[] = drag?.kind === "rect" ? rectCells(drag.start, hover) : [[hover.x, hover.y]];
+      const t = paintRef.current.tool;
+      const color = t === "erase" ? "#ff6b6b" : t === "pick" ? "#4fe3d4" : COLORS.select;
+      const box = cellBox(map, cells);
+      ctx.fillStyle = color + "33";
+      ctx.beginPath();
+      box.forEach((p, i) => {
+        const q = toScreen(p.x, p.y);
+        i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y);
+      });
+      ctx.closePath();
+      ctx.fill();
+      poly(box, color);
+    };
+
     const draw = () => {
       ctx.clearRect(0, 0, W, H);
       drawGrid();
@@ -218,9 +312,11 @@ export function View2DPanel({ store, project, active }: Props) {
           ctx.stroke();
         }
       }
+      const pm = paintingMap();
+      if (pm) drawTileOverlay(pm);
       if (selected instanceof Node2D && selected !== root) {
-        poly(corners(selected, boxOf(selected)), COLORS.select);
-        if (!selected.owner) {
+        poly(corners(selected, boxOf(selected)), COLORS.select, pm ? [4, 4] : []);
+        if (!selected.owner && !pm) {
           const h = handlesFor(selected);
           ctx.fillStyle = COLORS.select;
           ctx.fillRect(h.scale.x - 4, h.scale.y - 4, 8, 8);
@@ -258,8 +354,9 @@ export function View2DPanel({ store, project, active }: Props) {
       | { kind: "pan"; sx: number; sy: number; cx: number; cy: number }
       | { kind: "move"; node: Node2D; start: { x: number; y: number }; grab: { x: number; y: number } }
       | { kind: "scale"; node: Node2D; startScale: [number, number]; startDist: number }
-      | { kind: "rotate"; node: Node2D; startDeg: number; startAngle: number };
-    let drag: Drag | null = null;
+      | { kind: "rotate"; node: Node2D; startDeg: number; startAngle: number }
+      | { kind: "paint"; map: TileMapLayer; stroke: ReturnType<typeof beginStroke>; last: { x: number; y: number }; brush: Brush }
+      | { kind: "rect"; map: TileMapLayer; start: { x: number; y: number }; brush: Brush };
     let spaceDown = false;
 
     const local = (e: PointerEvent | WheelEvent | DragEvent) => {
@@ -273,6 +370,34 @@ export function View2DPanel({ store, project, active }: Props) {
       const v = view();
       if (e.button === 1 || e.button === 2 || spaceDown) {
         drag = { kind: "pan", sx: p.x, sy: p.y, cx: v.centerX, cy: v.centerY };
+        return;
+      }
+      const pm = paintingMap();
+      if (pm && (e.button === 0 || (e.button === 2 && e.shiftKey))) {
+        const c = cellAt(pm, p.x, p.y);
+        const t = paintRef.current.tool;
+        const brush: Brush = t === "erase" || e.button === 2 ? { kind: "erase" } : paintRef.current.brush;
+        if (t === "pick") {
+          const terrain = pm.getTerrain(c.x, c.y);
+          const tile = pm.getCell(c.x, c.y);
+          if (terrain >= 0) toolRef.current.setBrush({ kind: "terrain", terrain });
+          else if (tile >= 0) toolRef.current.setBrush({ kind: "tile", tile });
+          toolRef.current.setTool("paint");
+        } else if (t === "fill") {
+          const used = pm.getUsedCells();
+          const a = cellAt(pm, 0, 0), b = cellAt(pm, W, H);
+          const xs = [a.x, b.x, ...used.map((u) => u[0])], ys = [a.y, b.y, ...used.map((u) => u[1])];
+          const bounds = { minX: Math.min(...xs) - 1, minY: Math.min(...ys) - 1, maxX: Math.max(...xs) + 1, maxY: Math.max(...ys) + 1 };
+          const stroke = beginStroke(pm);
+          applyBrush(pm, fillCells(pm, c, bounds), brush);
+          stroke.end(store);
+        } else if (t === "rect") {
+          drag = { kind: "rect", map: pm, start: c, brush };
+        } else {
+          const stroke = beginStroke(pm);
+          applyBrush(pm, [[c.x, c.y]], brush);
+          drag = { kind: "paint", map: pm, stroke, last: c, brush };
+        }
         return;
       }
       if (e.button !== 0) return;
@@ -307,8 +432,22 @@ export function View2DPanel({ store, project, active }: Props) {
     };
 
     const onMove = (e: PointerEvent) => {
-      if (!drag) return;
       const p = local(e);
+      const pm = paintingMap();
+      hover = pm ? cellAt(pm, p.x, p.y) : null;
+      if (!drag) return;
+      if (drag.kind === "rect") return;
+      if (drag.kind === "paint") {
+        // Fill in every cell between the last one and this one so fast strokes leave no gaps.
+        const c = cellAt(drag.map, p.x, p.y);
+        const n = Math.max(Math.abs(c.x - drag.last.x), Math.abs(c.y - drag.last.y));
+        const cells: Cell[] = [];
+        for (let i = 1; i <= n; i++)
+          cells.push([Math.round(drag.last.x + ((c.x - drag.last.x) * i) / n), Math.round(drag.last.y + ((c.y - drag.last.y) * i) / n)]);
+        applyBrush(drag.map, cells, drag.brush);
+        drag.last = c;
+        return;
+      }
       if (drag.kind === "pan") {
         const v = view();
         viewRef.current = { ...v, centerX: drag.cx - (p.x - drag.sx) / v.zoom, centerY: drag.cy - (p.y - drag.sy) / v.zoom };
@@ -334,9 +473,15 @@ export function View2DPanel({ store, project, active }: Props) {
     };
 
     const onUp = () => {
-      if (drag && drag.kind !== "pan") store.endEdit(drag.node);
+      if (drag?.kind === "paint") drag.stroke.end(store);
+      else if (drag?.kind === "rect") {
+        const stroke = beginStroke(drag.map);
+        if (hover) applyBrush(drag.map, rectCells(drag.start, hover), drag.brush);
+        stroke.end(store);
+      } else if (drag && drag.kind !== "pan") store.endEdit(drag.node);
       drag = null;
     };
+    const onLeave = () => (hover = null);
 
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
@@ -351,6 +496,13 @@ export function View2DPanel({ store, project, active }: Props) {
       if (e.code === "Space") spaceDown = e.type === "keydown";
       if (e.type !== "keydown") return;
       const { selected, root } = store.getState();
+      if (selected instanceof TileMapLayer && !e.metaKey && !e.ctrlKey) {
+        const t = TOOLS.find((x) => x.key === e.key || x.key === e.key.toLowerCase());
+        if (t) {
+          toolRef.current.setTool(t.id);
+          return;
+        }
+      }
       if ((e.key === "Delete" || e.key === "Backspace") && selected) store.deleteNode(selected);
       if (e.key.toLowerCase() === "f" && selected instanceof Node2D) {
         const g = selected.globalPosition;
@@ -380,13 +532,15 @@ export function View2DPanel({ store, project, active }: Props) {
       const parent = selected instanceof Node2D && !selected.owner ? selected : root;
       const placed = await proj.dropFile(path, parent);
       const node = placed ?? store.getState().selected;
-      if (node instanceof Node2D) node.globalPosition = { x: Math.round(w.x), y: Math.round(w.y) };
+      if (node instanceof TileMapLayer) toolRef.current.setTool("paint");
+      else if (node instanceof Node2D) node.globalPosition = { x: Math.round(w.x), y: Math.round(w.y) };
       store.touched();
     };
 
     overlay.addEventListener("pointerdown", onDown);
     overlay.addEventListener("pointermove", onMove);
     overlay.addEventListener("pointerup", onUp);
+    overlay.addEventListener("pointerleave", onLeave);
     overlay.addEventListener("wheel", onWheel, { passive: false });
     overlay.addEventListener("contextmenu", (e) => e.preventDefault());
     overlay.addEventListener("dragover", onDragOver);
@@ -407,7 +561,17 @@ export function View2DPanel({ store, project, active }: Props) {
     <div className="view2d" ref={hostRef}>
       <canvas ref={canvasRef} />
       <canvas className="view2d-overlay" ref={overlayRef} />
-      <div className="viewport-hint">
+      {tileMap && (
+        <TileMapDock
+          map={tileMap}
+          tool={tool}
+          brush={brush}
+          onTool={setTool}
+          onBrush={setBrush}
+          imageUrl={(p) => `/__project/raw?path=${encodeURIComponent(p)}`}
+        />
+      )}
+      <div className="viewport-hint" style={tileMap ? { display: "none" } : undefined}>
         drag to move · corner ▪ scales · ● rotates (Shift snaps) · right/middle-drag or Space+drag pans · scroll zooms · F focus · arrows nudge
       </div>
     </div>

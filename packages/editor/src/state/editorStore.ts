@@ -159,6 +159,11 @@ export function createEditorStore(initialRoot: Node) {
       emit({ selected: node }, false);
     },
 
+    /** Record a change that was already made live (e.g. a paint stroke) as one undo step. */
+    recordStep(step: { undo(): void; redo(): void }) {
+      record(step);
+    },
+
     undo() {
       const step = undoStack.pop();
       if (!step) return;

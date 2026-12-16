@@ -188,3 +188,13 @@ button.brand { background: none; border: 0; padding: 0 4px; font-size: 16px; }
 .tileset-editor { grid-template-columns: minmax(0, 1fr) 300px; }
 .ts-side { overflow: auto; background: var(--panel); border-left: 1px solid var(--line); }
 .ts-canvas { image-rendering: pixelated; cursor: pointer; box-shadow: 0 0 0 1px #000, 0 4px 18px #0008; display: block; }
+/* TileMap dock (2D view) */
+.tilemap-dock { position: absolute; left: 8px; right: 8px; bottom: 8px; max-height: 42%; display: flex; gap: 10px; align-items: flex-start;
+  background: #1f2330ee; border: 1px solid var(--line); border-radius: 8px; padding: 8px; overflow: auto; z-index: 3; }
+.tm-tools { display: flex; flex-direction: column; gap: 4px; }
+.tm-tools button { width: 30px; height: 28px; font-size: 15px; }
+.tm-tools button.on, .tm-terrains button.on { background: var(--select); border-color: var(--accent); }
+.tm-terrains { display: flex; flex-direction: column; gap: 4px; min-width: 110px; }
+.tm-terrains .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: middle; }
+.tm-palette canvas { image-rendering: pixelated; cursor: pointer; display: block; box-shadow: 0 0 0 1px #000; }
+.tilemap-dock canvas { position: static; inset: auto; width: auto; height: auto; }

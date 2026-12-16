@@ -88,3 +88,17 @@ describe("2D edits are undoable", () => {
     expect(n.position.toArray()).toEqual([30, 40]);
   });
 });
+
+describe("picking tilemaps", () => {
+  it("clicking a painted cell picks the TileMapLayer; empty cells don't", async () => {
+    const { TileMapLayer, Node2D } = await import("@engine/runtime");
+    const { pickTopmost } = await import("../src/view2d/math");
+    const root = new Node2D();
+    const map = new TileMapLayer();
+    root.addChild(map);
+    map.setCell(1, 0, 3); // 16px tiles → covers x 16..32, y 0..16
+    root.object3d.updateMatrixWorld(true);
+    expect(pickTopmost(root, 20, 8, 1)).toBe(map);
+    expect(pickTopmost(root, 40, 8, 1)).toBeNull();
+  });
+});

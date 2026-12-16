@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CollisionShape2D, Node2D, Sprite2D, type Node } from "@engine/runtime";
+import { CollisionShape2D, Node2D, Sprite2D, TileMapLayer, type Node } from "@engine/runtime";
 
 /** Where the 2D editor camera looks: world point at the center of the view, and pixels per world unit. */
 export type View2D = { centerX: number; centerY: number; zoom: number };
@@ -61,11 +61,24 @@ export function pickTopmost(root: Node, x: number, y: number, zoom: number): Nod
   for (const n of list) {
     if (n instanceof Sprite2D && n.containsPoint(x, y)) return n;
     if (n instanceof CollisionShape2D && shapeContains(n, x, y)) return n;
+    if (n instanceof TileMapLayer) {
+      const c = n.localToMap(mapLocal(n, x, y));
+      if (n.getCell(c.x, c.y) >= 0 || n.getTerrain(c.x, c.y) >= 0) return n;
+    }
   }
   for (const n of list) {
-    if (n === root || n instanceof Sprite2D || n instanceof CollisionShape2D) continue;
+    if (n === root || n instanceof Sprite2D || n instanceof CollisionShape2D || n instanceof TileMapLayer) continue;
     const g = n.globalPosition;
     if (Math.hypot(g.x - x, g.y - y) <= markerRadius) return n;
   }
   return null;
+}
+
+const mapInv = new THREE.Matrix4();
+const mapPt = new THREE.Vector3();
+/** A world point in a node's local space (for tilemaps: then localToMap gives the cell). */
+export function mapLocal(n: Node2D, x: number, y: number) {
+  n.object3d.updateWorldMatrix(true, false);
+  mapPt.set(x, y, 0).applyMatrix4(mapInv.copy(n.object3d.matrixWorld).invert());
+  return { x: mapPt.x, y: mapPt.y };
 }

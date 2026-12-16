@@ -32,6 +32,10 @@ type EditorProps = { def: PropDef; value: unknown; onChange(v: unknown): void; f
 
 function PropEditor({ def, value, onChange, files, node }: EditorProps & { node: Node }) {
   switch (def.kind) {
+    case "cells": {
+      const n = Array.isArray(value) ? value.length : 0;
+      return <span className="hint small">{n ? `${n} tiles painted` : "empty"} — paint in the 2D view</span>;
+    }
     case "animation": {
       const names = (node as unknown as { animationNames?: () => string[] }).animationNames?.() ?? [];
       const v = String(value ?? "");
