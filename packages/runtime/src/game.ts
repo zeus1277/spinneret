@@ -116,6 +116,16 @@ export const Game = {
   get currentScenePath(): string {
     return running?.currentScenePath ?? "";
   },
+  /** Every node in the running game that's in a group, in tree order. */
+  getNodesInGroup<T extends Node = Node>(group: string): T[] {
+    const out: T[] = [];
+    const visit = (n: Node) => {
+      if (n.isInGroup(group)) out.push(n as T);
+      n.children.forEach(visit);
+    };
+    if (running) visit(running.root);
+    return out;
+  },
   /** Pause the game: "pausable" nodes and physics stop; "always" / "whenPaused" nodes keep running. */
   get paused(): boolean {
     return running?.tree.paused ?? false;

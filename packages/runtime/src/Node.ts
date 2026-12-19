@@ -107,6 +107,41 @@ export class Node {
   /** Properties shown in the Inspector and saved in scene files. */
   static props: PropDef[] = [];
 
+  private _groups = new Set<string>();
+
+  /** Groups this node is in, as a comma-separated list ("enemies, flying"). Find them with Game.getNodesInGroup. */
+  get groups(): string {
+    return [...this._groups].join(", ");
+  }
+  set groups(list: string) {
+    this._groups = new Set(
+      String(list ?? "")
+        .split(",")
+        .map((g) => g.trim())
+        .filter(Boolean),
+    );
+  }
+  addToGroup(group: string): void {
+    this._groups.add(group.trim());
+  }
+  removeFromGroup(group: string): void {
+    this._groups.delete(group.trim());
+  }
+  isInGroup(group: string): boolean {
+    return this._groups.has(group.trim());
+  }
+
+  /** The first node below this one with that name (searching all the way down unless recursive is false). */
+  findChild<T extends Node = Node>(name: string, recursive = true): T | null {
+    for (const c of this.children) if (c.name === name) return c as T;
+    if (recursive)
+      for (const c of this.children) {
+        const found = c.findChild<T>(name, true);
+        if (found) return found;
+      }
+    return null;
+  }
+
   /** Pausable (default) nodes stop while the game is paused; "always" keeps going; "whenPaused" runs only while paused. */
   processMode: ProcessMode = "inherit";
 

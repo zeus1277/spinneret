@@ -2,22 +2,30 @@
 
 ## How do I wait a few seconds before doing something?
 <!-- keywords: delay, timer, after seconds, wait, later, settimeout -->
-Count down with `delta`. That way it pauses with the game:
+Add a **Timer** child, set **Wait Time** and tick **One Shot**, then:
 
 ```ts
-private wait = 2; // seconds
-
-_process(delta: number) {
-  if (this.wait > 0 && (this.wait -= delta) <= 0) {
-    console.log("2 seconds later!");
-  }
+_ready() {
+  const timer = this.getNode<Timer>("Timer")!;
+  timer.timeout.connect(() => console.log("2 seconds later!"));
+  timer.start(2);
 }
 ```
 
-**Not yet:** there's no Timer node. `await new Promise((r) => setTimeout(r, 2000))` also works, but it keeps counting while paused.
+Timers stop while the game is paused. Without a Timer node, count down with `delta`:
+
+```ts
+private wait = 2;
+
+_process(delta: number) {
+  if (this.wait > 0 && (this.wait -= delta) <= 0) console.log("2 seconds later!");
+}
+```
 
 ## How do I do something every few seconds?
 <!-- keywords: repeat, interval, every second, loop timer -->
+A **Timer** with **One Shot** off repeats: set **Wait Time** 3 and **Autostart**, then connect `timeout`. Or count yourself:
+
 ```ts
 private t = 0;
 

@@ -30,6 +30,7 @@ export const ICONS: Record<string, string> = {
   AnimationPlayer: "🎬",
   AnimationTree: "🔀",
   Particles2D: "✨",
+  Timer: "⏲",
   Particles3D: "✨",
   Camera2D: "🎦",
   StaticBody2D: "🧱",

@@ -35,6 +35,7 @@ export const REFERENCE: RefEntry[] = [
     props: {
       processMode:
         "What it does while the game is paused (`Game.paused`): **inherit** follows its parent, **pausable** stops, **always** keeps running, **whenPaused** only runs while paused (pause menus).",
+      groups: 'Groups this node belongs to, comma-separated ("enemies, flying"). Find all of them with `Game.getNodesInGroup("enemies")`.',
     },
     methods: [
       { name: "_ready", signature: "_ready(): void", doc: "Called once when the node and its children are in the running scene. Set things up here." },
@@ -51,6 +52,10 @@ export const REFERENCE: RefEntry[] = [
       { name: "name", doc: "The node's name, used in paths." },
       { name: "parent / children", doc: "The node above this one (or null) and the nodes under it." },
       { name: "getPath", signature: "getPath(): string", doc: 'Where it is in the tree, like "/root/Main/Player".' },
+      { name: "findChild", signature: "findChild<T>(name: string, recursive = true): T | null", doc: "The first node below this one with that name, however deep." },
+      { name: "addToGroup", signature: "addToGroup(group: string): void", doc: "Put this node in a group." },
+      { name: "removeFromGroup", signature: "removeFromGroup(group: string): void", doc: "Take it out of a group." },
+      { name: "isInGroup", signature: "isInGroup(group: string): boolean", doc: "Whether it's in a group." },
     ],
     example: `import { Node } from "@engine/runtime";
 
@@ -438,6 +443,25 @@ _physicsProcess() {
 }`,
   },
 
+  {
+    name: "Timer",
+    extends: "Node",
+    kind: "node",
+    summary: "Counts down and fires `timeout`. Use it for delays, cooldowns, spawn waves and repeating events. It stops while the game is paused.",
+    props: { waitTime: "Seconds until it fires.", oneShot: "Fire once and stop (otherwise it repeats).", autostart: "Start counting when the game starts." },
+    methods: [
+      { name: "start", signature: "start(seconds?: number): void", doc: "Start (or restart) counting, optionally with a new wait time." },
+      { name: "stop", signature: "stop(): void", doc: "Stop counting." },
+      { name: "isStopped", signature: "isStopped(): boolean", doc: "Not counting." },
+      { name: "timeLeft", doc: "Seconds until it fires (0 when stopped)." },
+    ],
+    signals: [{ name: "timeout", signature: "Signal<[]>", doc: "The time ran out." }],
+    example: `// A Timer child named "SpawnTimer" (Wait Time 3, Autostart on)
+_ready() {
+  this.getNode<Timer>("SpawnTimer")!.timeout.connect(() => this.spawnEnemy());
+}`,
+  },
+
   // ---------------------------------------------------------------- animation
   {
     name: "AnimationPlayer",
@@ -550,6 +574,7 @@ tree.set("moving", Math.abs(this.velocity.x) > 1);`,
       { name: "autoload", signature: "Game.autoload<T>(name: string): T | null", doc: "An autoload by name (set them in ⚙ Project → Autoload)." },
       { name: "currentScene", signature: "Game.currentScene: Node | null", doc: "The scene that's running." },
       { name: "paused", signature: "Game.paused: boolean", doc: "Pause or unpause (see Node.processMode)." },
+      { name: "getNodesInGroup", signature: "Game.getNodesInGroup<T>(group: string): T[]", doc: "Every node in the running game that's in a group." },
     ],
     example: `import { Game, Node2D } from "@engine/runtime";
 

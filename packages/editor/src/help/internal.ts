@@ -11,6 +11,7 @@ export const INTERNAL: Record<string, string> = {
   setPropValue: "editor: Inspector",
   propsOf: "editor: Inspector",
   PROCESS_MODE_PROP: "editor: Inspector",
+  GROUPS_PROP: "editor: Inspector",
   createNode: "editor: Add Node",
   getNodeType: "editor: Add Node",
   listNodeTypes: "editor: Add Node",
@@ -78,4 +79,4 @@ export const INTERNAL: Record<string, string> = {
  * Help sections whose heading matches one of these must no longer say "Not yet" — the feature exists now.
  * Add to this list whenever a "Not yet" feature lands.
  */
-export const LANDED: RegExp[] = [];
+export const LANDED: RegExp[] = [/wait a few seconds/i];

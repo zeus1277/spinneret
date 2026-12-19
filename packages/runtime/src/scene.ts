@@ -29,10 +29,12 @@ const unknownData = new WeakMap<Node, { type: string; props: Record<string, unkn
 /** Every node has this one, whatever its type (kept out of each class's list so subclasses needn't repeat it). */
 export const PROCESS_MODE_PROP: PropDef = { name: "processMode", kind: "enum", options: ["inherit", "pausable", "always", "whenPaused"] };
 
-/** The properties a node shows in the Inspector and saves: its class's list, then processMode. */
+export const GROUPS_PROP: PropDef = { name: "groups", kind: "string" };
+
+/** The properties a node shows in the Inspector and saves: its class's list, then processMode and groups. */
 export function propsOf(node: Node): PropDef[] {
   const own = (node.constructor as typeof Node).props;
-  return own.some((d) => d.name === "processMode") ? own : [...own, PROCESS_MODE_PROP];
+  return own.some((d) => d.name === "processMode") ? own : [...own, PROCESS_MODE_PROP, GROUPS_PROP];
 }
 
 /** Read a property in its saved/edited form (vectors as [x,y,z], rotation in degrees). */
@@ -77,6 +79,7 @@ function nodeToJSON(node: Node): NodeJSON {
       const v = getPropValue(node, def);
       // Only save processMode when it's not the default, to keep scene files tidy.
       if (def === PROCESS_MODE_PROP && v === "inherit") continue;
+      if (def === GROUPS_PROP && !v) continue;
       props[def.name] = v;
     }
   const out: NodeJSON = { type: unknown?.type ?? node.typeName, name: node.name, props, children: [] };

@@ -184,6 +184,8 @@ _process(delta: number) {
 
 ## How do I spawn enemies over time?
 <!-- keywords: waves, spawner, spawn point, endless enemies -->
+The easiest way is a repeating **Timer** child (Wait Time 3, Autostart on) whose `timeout` spawns one. Or count it in code:
+
 ```ts
 import { Node2D, Game } from "@engine/runtime";
 
@@ -220,3 +222,17 @@ Game.currentScene?.addChild(fx);
 const a = this.globalPosition, b = other.globalPosition;
 const distance = Math.hypot(b.x - a.x, b.y - a.y);
 ```
+
+## How do I do something to every enemy at once?
+<!-- keywords: groups, all enemies, find all, every coin, clear screen, smart bomb -->
+Put each enemy in a group: type `enemies` in its **Groups** field (in the Inspector), or call `this.addToGroup("enemies")` in its script. Then:
+
+```ts
+for (const enemy of Game.getNodesInGroup("enemies")) enemy.queueFree();
+```
+
+Groups work for anything: `coins`, `doors`, `hazards`. To check which group something belongs to, use `body.isInGroup("enemies")`.
+
+## How do I find a node by name without knowing its path?
+<!-- keywords: find node, search tree, findchild, get node anywhere -->
+`this.findChild("Sprite")` searches everything below this node. To search the whole running game, use `Game.currentScene?.findChild("Boss")`.

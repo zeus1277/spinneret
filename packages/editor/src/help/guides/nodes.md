@@ -28,6 +28,10 @@ this.getNode("HUD/Score");       // deeper
 this.getNode("/root/Global");    // an autoload, from anywhere
 ```
 
+## Groups
+
+Tag nodes with **Groups** (in the Inspector, or `addToGroup("enemies")`), then reach all of them with `Game.getNodesInGroup("enemies")`. To find one node by name anywhere below, use `this.findChild("Boss")`.
+
 ## Scenes and prefabs
 
 A **scene** is a tree of nodes saved as a `.scene.json`. Any part of a scene can be saved as its own scene with the 📦 button and reused. Drag it into another scene to make copies. Edit the original and every copy updates.
