@@ -104,6 +104,10 @@ export class AnimatedSprite2D extends Sprite2D {
     return this._playing;
   }
 
+  isPlaying(): boolean {
+    return this._playing;
+  }
+
   animationNames(): string[] {
     return Object.keys(this.data?.animations ?? {});
   }
@@ -118,6 +122,14 @@ export class AnimatedSprite2D extends Sprite2D {
       this.showFrame();
     } else if (this._playing) {
       return;
+    } else {
+      // Replaying a one-shot that already finished starts it over.
+      const a = this.anim(this._animation);
+      if (a && !a.loop && this.index >= a.frames.length - 1) {
+        this.index = 0;
+        this.time = 0;
+        this.showFrame();
+      }
     }
     this._playing = true;
   }

@@ -20,6 +20,7 @@ export function resolveResourceUrl(path: string): string {
 const gltfLoader: ModelLoader = async (url) => {
   const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
   const gltf = await new GLTFLoader().loadAsync(url);
+  gltf.scene.animations = gltf.animations; // keep Blender actions so ModelInstance3D can play them
   return gltf.scene;
 };
 

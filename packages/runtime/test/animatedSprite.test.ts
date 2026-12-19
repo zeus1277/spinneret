@@ -131,4 +131,15 @@ describe("AnimatedSprite2D", () => {
     expect(back.animation).toBe("run");
     expect(back.frame).toBe(1);
   });
+
+  it("playing a finished one-shot again restarts it", async () => {
+    const s = await make({ animation: "jump" });
+    s.play("jump");
+    s._engineProcess(0.1);
+    s._engineProcess(0.1); // finished on frame 2
+    expect(s.isPlaying()).toBe(false);
+    s.play("jump");
+    expect(s.frame).toBe(3);
+    expect(s.isPlaying()).toBe(true);
+  });
 });

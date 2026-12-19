@@ -38,3 +38,4 @@ export { loadTileSet, tileUV, type TileSetData, type LoadedTileSet } from "./til
 export { mergeRects, type CellRect } from "./tiles/mergeRects";
 export { AnimationPlayer } from "./animation/AnimationPlayer";
 export { sampleTrack, lerpValue, type Ease, type Key, type Track, type AnimationData, type AnimationLibrary } from "./animation/Animation";
+export { isPlayable, type Playable } from "./animation/Playable";
