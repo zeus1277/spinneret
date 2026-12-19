@@ -251,6 +251,11 @@ export class TileMapLayer extends Node2D {
   }
 
   /** The batcher sets this so tilemaps and sprites draw in the right order. */
+  /** The sprite batcher calls this before drawing. */
+  prepareDraw(): void {
+    this.updateMeshes();
+  }
+
   setRenderOrder(order: number): void {
     for (const m of this.chunks.values()) m.renderOrder = order;
   }

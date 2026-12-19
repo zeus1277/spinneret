@@ -2,9 +2,17 @@ import * as THREE from "three";
 import { Node } from "../Node";
 import { Node2D } from "../nodes2d/Node2D";
 import { Sprite2D } from "../nodes2d/Sprite2D";
-import { TileMapLayer } from "../tiles/TileMapLayer";
 
-export type Drawable = Sprite2D | TileMapLayer;
+/** Something in the 2D pass that draws itself (tilemaps, particles) but takes its turn in the sprite order. */
+export interface CustomDrawable2D extends Node2D {
+  prepareDraw(): void;
+  setRenderOrder(order: number): void;
+}
+export function isCustomDrawable(n: Node): n is CustomDrawable2D {
+  const d = n as Partial<CustomDrawable2D>;
+  return n instanceof Node2D && typeof d.prepareDraw === "function" && typeof d.setRenderOrder === "function";
+}
+export type Drawable = Sprite2D | CustomDrawable2D;
 
 export const MAX_TEXTURES = 8;
 export const MAX_SPRITES = 4096;
@@ -27,7 +35,7 @@ export function collectDrawables(root: Node): Drawable[] {
       if (!n.visible) return;
       z += n.zIndex;
       if (n instanceof Sprite2D && n.textureObject) out.push({ s: n, z, i: order++ });
-      if (n instanceof TileMapLayer) out.push({ s: n, z, i: order++ });
+      if (isCustomDrawable(n)) out.push({ s: n, z, i: order++ });
     }
     let kids = n.children;
     if (n instanceof Node2D && n.ySort) {
@@ -155,11 +163,12 @@ export class SpriteBatcher {
       run = [];
     };
     for (const d of collectDrawables(root)) {
-      if (d instanceof TileMapLayer) {
+      if (d instanceof Sprite2D) run.push(d);
+      else {
         flush();
-        d.updateMeshes();
+        d.prepareDraw();
         d.setRenderOrder(order++);
-      } else run.push(d);
+      }
     }
     flush();
     for (let b = used; b < this.meshes.length; b++) this.meshes[b].visible = false;

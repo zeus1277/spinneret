@@ -29,6 +29,8 @@ export const ICONS: Record<string, string> = {
   TileMapLayer: "▦",
   AnimationPlayer: "🎬",
   AnimationTree: "🔀",
+  Particles2D: "✨",
+  Particles3D: "✨",
   Camera2D: "🎦",
   StaticBody2D: "🧱",
   RigidBody2D: "🪨",
