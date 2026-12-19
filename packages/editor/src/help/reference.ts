@@ -1,0 +1,612 @@
+/**
+ * The Script Reference shown in Help: every node type and scripting API.
+ * A test checks that every node type, and every property the Inspector shows, is described here.
+ */
+export type RefMember = { name: string; signature?: string; doc: string };
+export type RefEntry = {
+  name: string;
+  /** Parent entry whose properties and methods also apply. */
+  extends?: string;
+  kind: "node" | "api";
+  summary: string;
+  /** Inspector properties (same names scripts use). */
+  props?: Record<string, string>;
+  methods?: RefMember[];
+  signals?: RefMember[];
+  example?: string;
+};
+
+const TRANSFORM_2D = {
+  position: "Where it is, in pixels, relative to its parent. `this.position.x += 10`.",
+  rotationDegrees: "Turn, in degrees (clockwise, because y points down). Scripts can also use `rotation` in radians.",
+  scale: "Size multiplier on x and y. `[2, 2]` is twice as big; a negative x flips it.",
+  zIndex: "Draw order: higher numbers draw on top. Children add their parent's zIndex.",
+  ySort: "Draw this node's children by their height on screen (lower ones in front), for top-down games.",
+  visible: "Hide or show this node and everything under it.",
+};
+
+export const REFERENCE: RefEntry[] = [
+  // ---------------------------------------------------------------- base
+  {
+    name: "Node",
+    kind: "node",
+    summary:
+      "The building block of every scene. Nodes form a tree; each has a name, a parent and children. A script is a class that extends a node type, with lifecycle methods the engine calls for you.",
+    props: {
+      processMode:
+        "What it does while the game is paused (`Game.paused`): **inherit** follows its parent, **pausable** stops, **always** keeps running, **whenPaused** only runs while paused (pause menus).",
+    },
+    methods: [
+      { name: "_ready", signature: "_ready(): void", doc: "Called once when the node and its children are in the running scene. Set things up here." },
+      { name: "_process", signature: "_process(delta: number): void", doc: "Called every frame. `delta` is the seconds since the last frame; multiply speeds by it." },
+      {
+        name: "_physicsProcess",
+        signature: "_physicsProcess(delta: number): void",
+        doc: "Called 60 times a second, in step with physics. Move bodies and read jump presses here.",
+      },
+      { name: "getNode", signature: "getNode<T>(path: string): T | null", doc: 'Find another node: `"Sprite"` (child), `"../Coins"` (sibling), `"/root/Global"` (from the top).' },
+      { name: "addChild", signature: "addChild(child: Node, index?: number): void", doc: "Put a node under this one. In a running game it gets `_ready` on the next frame." },
+      { name: "removeChild", signature: "removeChild(child: Node): void", doc: "Take a child out of the tree (you can add it somewhere else)." },
+      { name: "queueFree", signature: "queueFree(): void", doc: "Remove this node at the end of the frame. Safe to call from its own script." },
+      { name: "name", doc: "The node's name, used in paths." },
+      { name: "parent / children", doc: "The node above this one (or null) and the nodes under it." },
+      { name: "getPath", signature: "getPath(): string", doc: 'Where it is in the tree, like "/root/Main/Player".' },
+    ],
+    example: `import { Node } from "@engine/runtime";
+
+export default class Timer extends Node {
+  time = 0;
+
+  _ready() {
+    console.log("Hello from", this.name);
+  }
+
+  _process(delta: number) {
+    this.time += delta;
+  }
+}`,
+  },
+  {
+    name: "Node2D",
+    extends: "Node",
+    kind: "node",
+    summary: "A node with a 2D position, rotation and scale. Everything you see in 2D is built on it. 1 unit = 1 pixel, and y points down.",
+    props: TRANSFORM_2D,
+    methods: [
+      { name: "globalPosition", doc: "Position in the world (not relative to the parent). Read it, or set it to move the node there." },
+      { name: "rotation", doc: "Rotation in radians (same as rotationDegrees, for math)." },
+      { name: "isVisibleInTree", signature: "isVisibleInTree(): boolean", doc: "True if this node and all its parents are visible." },
+    ],
+    example: `// Spin a node and move it right
+_process(delta: number) {
+  this.rotationDegrees += 90 * delta;
+  this.position.x += 30 * delta;
+}`,
+  },
+  {
+    name: "Node3D",
+    extends: "Node",
+    kind: "node",
+    summary: "A node with a 3D position, rotation and scale (three.js under the hood). 1 unit is about 1 metre, y is up.",
+    props: {
+      position: "Where it is, relative to its parent: `this.position.y = 2`.",
+      rotation: "Turn in degrees around x, y and z (scripts get a three.js Euler in radians).",
+      scale: "Size multiplier on each axis.",
+    },
+    methods: [{ name: "object3d", doc: "The underlying three.js object, for anything the engine doesn't wrap." }],
+  },
+
+  // ---------------------------------------------------------------- 2D drawing
+  {
+    name: "Sprite2D",
+    extends: "Node2D",
+    kind: "node",
+    summary: "Shows an image. With hframes / vframes it shows one frame of a sprite sheet.",
+    props: {
+      texture: "The image file (.png, .jpg, .webp).",
+      centered: "Draw the image centred on the node's position (otherwise its top-left corner is there).",
+      flipH: "Mirror left–right (e.g. when the character turns around).",
+      flipV: "Mirror upside down.",
+      hframes: "How many frames across the sprite sheet.",
+      vframes: "How many frames down the sprite sheet.",
+      frame: "Which frame to show (0 = top-left, counting across, then down).",
+      modulate: "Tint colour multiplied with the image (white = unchanged).",
+    },
+    methods: [{ name: "containsPoint", signature: "containsPoint(x: number, y: number): boolean", doc: "True if the world point is inside the drawn image." }],
+  },
+  {
+    name: "AnimatedSprite2D",
+    extends: "Node2D",
+    kind: "node",
+    summary:
+      "Plays animations from a .sprite.json made in the pixel editor (tag frames as idle, run…). For switching animations by rules, add an AnimationTree.",
+    props: {
+      spriteFrames: "The .sprite.json with the sheet and its animations.",
+      animation: "Which animation to show / play.",
+      autoplay: "Start playing when the game starts.",
+      speedScale: "Playback speed (2 = twice as fast).",
+      centered: "Draw centred on the node's position.",
+      flipH: "Mirror left–right.",
+      flipV: "Mirror upside down.",
+      modulate: "Tint colour.",
+    },
+    methods: [
+      { name: "play", signature: "play(name?: string): void", doc: "Play an animation. Playing the one already running doesn't restart it; a finished one-shot starts over." },
+      { name: "stop", signature: "stop(): void", doc: "Stop on the current frame." },
+      { name: "isPlaying", signature: "isPlaying(): boolean", doc: "Whether it's playing." },
+      { name: "animationNames", signature: "animationNames(): string[]", doc: "The animations in the sprite sheet." },
+    ],
+    signals: [{ name: "animationFinished", signature: "Signal<[name: string]>", doc: "A non-looping animation reached its last frame." }],
+    example: `const sprite = this.getNode<AnimatedSprite2D>("Sprite")!;
+sprite.play("run");
+sprite.flipH = this.velocity.x < 0;`,
+  },
+  {
+    name: "Camera2D",
+    extends: "Node2D",
+    kind: "node",
+    summary: "What the 2D game shows. Put it under the player to follow them. Only the camera with Current on is used.",
+    props: {
+      current: "Use this camera.",
+      zoom: "Bigger = closer (2 shows half as much).",
+      smoothing: "0 = snaps to its target; higher values glide (e.g. 5).",
+      limitLeft: "The camera never shows left of this x (leave very large to switch off).",
+      limitTop: "Never shows above this y.",
+      limitRight: "Never shows right of this x.",
+      limitBottom: "Never shows below this y.",
+    },
+  },
+  {
+    name: "TileMapLayer",
+    extends: "Node2D",
+    kind: "node",
+    summary: "A grid of tiles from a tileset, painted in the 2D view. Solid tiles collide automatically. Use several layers for background, level and decoration.",
+    props: {
+      tileSet: "The .tileset.json (make one with 🧱＋ in FileSystem).",
+      cells: "The painted tiles (paint them in the 2D view; scripts use setCell / eraseCell).",
+    },
+    methods: [
+      { name: "setCell", signature: "setCell(x: number, y: number, tile: number): void", doc: "Put a tile (by its index in the tileset) at a cell." },
+      { name: "setTerrain", signature: "setTerrain(x: number, y: number, terrain: number): void", doc: "Paint terrain; it and its neighbours pick matching edge tiles." },
+      { name: "eraseCell", signature: "eraseCell(x: number, y: number): void", doc: "Remove the tile at a cell." },
+      { name: "getCell", signature: "getCell(x: number, y: number): number", doc: "Tile index at a cell, or -1 if empty." },
+      { name: "isSolid", signature: "isSolid(x: number, y: number): boolean", doc: "Whether that cell's tile collides." },
+      { name: "globalToMap", signature: "globalToMap(p: {x, y}): {x, y}", doc: "Which cell a world point is in." },
+      { name: "mapToLocal", signature: "mapToLocal(c: {x, y}): {x, y}", doc: "The top-left of a cell, in the layer's own space." },
+      { name: "getUsedCells", signature: "getUsedCells(): [number, number][]", doc: "Every cell that has a tile." },
+      { name: "clear", signature: "clear(): void", doc: "Remove every tile." },
+    ],
+    example: `const level = this.getNode<TileMapLayer>("../Level")!;
+const cell = level.globalToMap(this.globalPosition);
+level.eraseCell(cell.x, cell.y + 1); // break the block below`,
+  },
+  {
+    name: "Particles2D",
+    extends: "Node2D",
+    kind: "node",
+    summary: "Sparks, dust, smoke, confetti: many small particles from one emitter. Previews live in the editor.",
+    props: {
+      emitting: "Whether new particles are made.",
+      amount: "How many particles per lifetime.",
+      lifetime: "Seconds each particle lives.",
+      oneShot: "Emit one burst, then stop and send `finished`.",
+      explosiveness: "0 = spread out evenly, 1 = all at once.",
+      direction: "Which way particles go (x, y). [0, -1] is up.",
+      spread: "Degrees around the direction they may head off in (360 = every way).",
+      speedMin: "Slowest starting speed (pixels/second).",
+      speedMax: "Fastest starting speed.",
+      gravity: "Constant pull (x, y), e.g. [0, 98] falls down.",
+      damping: "Slows particles down over time.",
+      radius: "Particles start anywhere within this distance of the emitter.",
+      size: "Particle size in pixels.",
+      scaleStart: "Size multiplier when born.",
+      scaleEnd: "Size multiplier when it dies.",
+      colorStart: "Colour when born.",
+      colorEnd: "Colour when it dies.",
+      fadeOut: "Fade to transparent over its life.",
+      blend: "**add** makes glows (colours add up); **normal** for solid bits.",
+      angleMin: "Lowest starting rotation (degrees).",
+      angleMax: "Highest starting rotation.",
+      spinMin: "Slowest spin (degrees/second).",
+      spinMax: "Fastest spin.",
+      hframes: "Flipbook frames across the texture.",
+      vframes: "Flipbook frames down the texture.",
+      animate: "Play the flipbook once over each particle's life (otherwise each picks a frame).",
+      texture: "Image for each particle (a soft dot if empty).",
+      localCoords: "Particles move with the emitter instead of staying in the world.",
+    },
+    methods: [{ name: "restart", signature: "restart(): void", doc: "Start over (and turn emitting on). Use it to fire a one-shot again." }],
+    signals: [{ name: "finished", signature: "Signal<[]>", doc: "A one-shot has finished and every particle is gone." }],
+    example: `// A burst that removes itself (attach to a one-shot Particles2D)
+_ready() {
+  this.finished.connect(() => this.queueFree());
+}`,
+  },
+
+  // ---------------------------------------------------------------- 2D physics
+  {
+    name: "CollisionShape2D",
+    extends: "Node2D",
+    kind: "node",
+    summary: "The shape of a physics body or area. Put one (or more) under a StaticBody2D, RigidBody2D, CharacterBody2D or Area2D.",
+    props: { shape: "Rectangle, circle or capsule, and its size in pixels." },
+  },
+  {
+    name: "StaticBody2D",
+    extends: "Node2D",
+    kind: "node",
+    summary: "Something solid that doesn't move by itself: floors, walls, platforms. Give it a CollisionShape2D.",
+  },
+  {
+    name: "RigidBody2D",
+    extends: "Node2D",
+    kind: "node",
+    summary: "Moved by physics: falls, bounces, gets pushed. Give it a CollisionShape2D.",
+    props: {
+      mass: "How heavy it is (heavier things push lighter ones).",
+      gravityScale: "1 = normal gravity, 0 = floats, 2 = falls twice as fast.",
+      lockRotation: "Never tip over or spin.",
+    },
+    methods: [
+      { name: "linearVelocity", doc: "Its speed and direction in pixels/second ({x, y}); set it to launch the body." },
+      { name: "applyImpulse", signature: "applyImpulse(i: [x, y]): void", doc: "Give it a push." },
+      { name: "teleport", signature: "teleport(position: [x, y], rotationDegrees?: number): void", doc: "Move it instantly (don't set position on a rigid body)." },
+    ],
+  },
+  {
+    name: "CharacterBody2D",
+    extends: "Node2D",
+    kind: "node",
+    summary: "A body you move from a script (players, enemies). It slides along walls and floors instead of going through them.",
+    methods: [
+      { name: "velocity", doc: "Speed in pixels/second ({x, y}). Set it, then call moveAndSlide." },
+      { name: "moveAndSlide", signature: "moveAndSlide(delta: number): void", doc: "Move by velocity × delta, stopping at walls and sliding along them." },
+      { name: "isOnFloor", signature: "isOnFloor(): boolean", doc: "Standing on something (after the last moveAndSlide)." },
+      { name: "isOnWall", signature: "isOnWall(): boolean", doc: "Touching a wall." },
+      { name: "isOnCeiling", signature: "isOnCeiling(): boolean", doc: "Bumped its head." },
+    ],
+    example: `import { CharacterBody2D, Input } from "@engine/runtime";
+
+export default class Player extends CharacterBody2D {
+  speed = 95;
+  gravity = 720;
+
+  _physicsProcess(delta: number) {
+    this.velocity.y += this.gravity * delta;
+    this.velocity.x = Input.getAxis("move_left", "move_right") * this.speed;
+    if (Input.isActionJustPressed("jump") && this.isOnFloor()) this.velocity.y = -265;
+    this.moveAndSlide(delta);
+  }
+}`,
+  },
+  {
+    name: "Area2D",
+    extends: "Node2D",
+    kind: "node",
+    summary: "An invisible zone that notices bodies going in and out: coins, checkpoints, danger zones. Give it a CollisionShape2D.",
+    signals: [
+      { name: "bodyEntered", signature: "Signal<[body: Node]>", doc: "A body came into the area." },
+      { name: "bodyExited", signature: "Signal<[body: Node]>", doc: "A body left the area." },
+    ],
+    example: `_ready() {
+  this.bodyEntered.connect((body) => {
+    if (body.name === "Player") this.queueFree();
+  });
+}`,
+  },
+
+  // ---------------------------------------------------------------- 3D
+  {
+    name: "MeshInstance3D",
+    extends: "Node3D",
+    kind: "node",
+    summary: "A simple 3D shape: box, sphere or plane.",
+    props: {
+      mesh: "Which shape, and its size.",
+      color: "Its colour.",
+      castShadow: "Casts shadows (from lights with Shadows on).",
+      receiveShadow: "Shows shadows falling on it.",
+    },
+  },
+  {
+    name: "ModelInstance3D",
+    extends: "Node3D",
+    kind: "node",
+    summary: "Shows a 3D model file (.glb / .gltf, e.g. exported from Blender) and plays its animations.",
+    props: {
+      model: "The model file.",
+      animation: "Which animation (Blender action) to play.",
+      autoplay: "Play it when the game starts.",
+      loop: "Repeat the animation.",
+      speedScale: "Playback speed.",
+      castShadow: "The model's meshes cast shadows.",
+      receiveShadow: "The model's meshes show shadows on them.",
+    },
+    methods: [
+      { name: "play", signature: "play(name?: string, fade = 0.2): void", doc: "Play an animation, cross-fading from the current one over `fade` seconds." },
+      { name: "stop", signature: "stop(): void", doc: "Stop the animation." },
+      { name: "animationNames", signature: "animationNames(): string[]", doc: "The animations in the file." },
+    ],
+    signals: [{ name: "animationFinished", signature: "Signal<[name: string]>", doc: "A non-looping animation ended." }],
+  },
+  {
+    name: "Camera3D",
+    extends: "Node3D",
+    kind: "node",
+    summary: "What the 3D game shows. Only the one with Current on is used.",
+    props: { fov: "Field of view in degrees (bigger = wider).", current: "Use this camera." },
+  },
+  {
+    name: "DirectionalLight3D",
+    extends: "Node3D",
+    kind: "node",
+    summary: "Sunlight: shines in one direction everywhere. Rotate the node to aim it.",
+    props: { color: "Light colour.", intensity: "Brightness.", shadows: "Cast shadows." },
+  },
+  {
+    name: "OmniLight3D",
+    extends: "Node3D",
+    kind: "node",
+    summary: "A light bulb: shines in every direction up to its range.",
+    props: { color: "Light colour.", intensity: "Brightness.", shadows: "Cast shadows.", range: "How far the light reaches." },
+  },
+  {
+    name: "WorldEnvironment",
+    extends: "Node",
+    kind: "node",
+    summary: "How the 3D world looks: sky or background colour, ambient light, fog, tone mapping and bloom (glow). One per scene.",
+    props: {
+      background: "**sky** = a gradient sky; **color** = a plain colour.",
+      color: "Background colour (when background is color).",
+      skyTop: "Sky colour straight up.",
+      skyHorizon: "Sky colour at the horizon.",
+      skyBottom: "Colour below the horizon.",
+      ambientColor: "Soft light that reaches everything.",
+      ambientEnergy: "How strong that light is.",
+      fog: "Fade far things into the fog colour.",
+      fogColor: "Fog colour.",
+      fogNear: "Distance where fog starts.",
+      fogFar: "Distance where things are fully fogged.",
+      toneMapping: "How bright colours are squeezed to the screen: none, aces (filmic) or agx.",
+      exposure: "Overall brightness with tone mapping.",
+      bloom: "Make bright things glow.",
+      bloomStrength: "How strong the glow is.",
+      bloomThreshold: "Only things brighter than this (0–1) glow.",
+      bloomRadius: "How far the glow spreads.",
+    },
+  },
+  {
+    name: "Particles3D",
+    extends: "Node3D",
+    kind: "node",
+    summary: "Particles in 3D: camera-facing sprites (sparks, smoke, magic). Same settings as Particles2D, sizes in world units.",
+    props: {
+      emitting: "Whether new particles are made.",
+      amount: "Particles per lifetime.",
+      lifetime: "Seconds each particle lives.",
+      oneShot: "Emit one burst, then stop.",
+      explosiveness: "0 = evenly, 1 = all at once.",
+      direction: "Which way particles go (x, y, z).",
+      spread: "Degrees around the direction.",
+      speedMin: "Slowest starting speed.",
+      speedMax: "Fastest starting speed.",
+      gravity: "Constant pull (x, y, z).",
+      damping: "Slows particles down.",
+      radius: "Start anywhere within this distance.",
+      size: "Particle size in world units.",
+      scaleStart: "Size when born.",
+      scaleEnd: "Size when it dies.",
+      colorStart: "Colour when born.",
+      colorEnd: "Colour when it dies.",
+      fadeOut: "Fade out over its life.",
+      blend: "add = glow, normal = solid.",
+      angleMin: "Lowest starting rotation.",
+      angleMax: "Highest starting rotation.",
+      spinMin: "Slowest spin.",
+      spinMax: "Fastest spin.",
+      hframes: "Flipbook frames across.",
+      vframes: "Flipbook frames down.",
+      animate: "Play the flipbook over each particle's life.",
+      texture: "Image for each particle.",
+      localCoords: "Move with the emitter.",
+    },
+    methods: [{ name: "restart", signature: "restart(): void", doc: "Start over." }],
+    signals: [{ name: "finished", signature: "Signal<[]>", doc: "A one-shot finished." }],
+  },
+  {
+    name: "CollisionShape3D",
+    extends: "Node3D",
+    kind: "node",
+    summary: "The shape of a 3D physics body: box, sphere or capsule.",
+    props: { shape: "Which shape and its size." },
+  },
+  { name: "StaticBody3D", extends: "Node3D", kind: "node", summary: "Something solid that doesn't move: floors, walls. Give it a CollisionShape3D." },
+  {
+    name: "RigidBody3D",
+    extends: "Node3D",
+    kind: "node",
+    summary: "Moved by 3D physics: falls, rolls, gets pushed.",
+    props: { mass: "How heavy it is.", gravityScale: "Gravity multiplier." },
+    methods: [
+      { name: "linearVelocity", doc: "Speed and direction (a three.js Vector3)." },
+      { name: "applyImpulse", signature: "applyImpulse(i: [x, y, z]): void", doc: "Give it a push." },
+      { name: "teleport", signature: "teleport(position: [x, y, z]): void", doc: "Move it instantly." },
+    ],
+    example: `// Jump when Space is pressed
+_physicsProcess() {
+  if (Input.isActionJustPressed("jump")) this.applyImpulse([0, 5, 0]);
+}`,
+  },
+
+  // ---------------------------------------------------------------- animation
+  {
+    name: "AnimationPlayer",
+    extends: "Node",
+    kind: "node",
+    summary:
+      "Plays keyframed animations of any property (position, color, frame, visible…). Select it to open the Animation panel; key properties with 🔑 in the Inspector.",
+    props: {
+      animations: "The animations (edit them in the Animation panel).",
+      autoplay: "Animation to start when the game starts.",
+      speedScale: "Playback speed.",
+    },
+    methods: [
+      { name: "play", signature: "play(name?: string): void", doc: "Play from the start (or resume the current one)." },
+      { name: "stop", signature: "stop(reset = false): void", doc: "Stop; with reset, go back to the first frame." },
+      { name: "pause", signature: "pause(): void", doc: "Pause where it is." },
+      { name: "seek", signature: "seek(time: number, apply = false): void", doc: "Jump to a time (seconds)." },
+      { name: "isPlaying", signature: "isPlaying(): boolean", doc: "Whether it's playing." },
+      { name: "currentAnimation / currentTime", doc: "What's playing and where." },
+    ],
+    signals: [{ name: "animationFinished", signature: "Signal<[name: string]>", doc: "A non-looping animation reached its end." }],
+    example: `const anim = this.getNode<AnimationPlayer>("AnimationPlayer")!;
+anim.play("open");
+anim.animationFinished.connect(() => console.log("door open"));`,
+  },
+  {
+    name: "AnimationTree",
+    extends: "Node",
+    kind: "node",
+    summary:
+      "A state machine that picks which animation plays. Select it to edit the graph: states (idle, run, jump), and transitions with conditions. Your script only sets parameters.",
+    props: {
+      target: "What plays the animations: an AnimationPlayer, AnimatedSprite2D or ModelInstance3D (a path like ../Sprite).",
+      machine: "The states and transitions (edit them in the State Machine panel).",
+      active: "Run the state machine.",
+    },
+    methods: [
+      { name: "set", signature: "set(param: string, value: boolean): void", doc: 'Set a parameter used by conditions, e.g. `set("moving", true)`.' },
+      { name: "get", signature: "get(param: string): boolean", doc: "Read a parameter." },
+      { name: "travel", signature: "travel(state: string): void", doc: "Jump straight to a state." },
+      { name: "currentState", doc: "The state playing now." },
+    ],
+    signals: [{ name: "stateChanged", signature: "Signal<[from: string, to: string]>", doc: "The state changed." }],
+    example: `const tree = this.getNode<AnimationTree>("AnimationTree")!;
+tree.set("onFloor", this.isOnFloor());
+tree.set("moving", Math.abs(this.velocity.x) > 1);`,
+  },
+
+  // ---------------------------------------------------------------- audio
+  {
+    name: "AudioPlayer",
+    extends: "Node",
+    kind: "node",
+    summary: "Plays a sound (.wav, .mp3, .ogg). Browsers start sound after the player's first click or key press.",
+    props: { stream: "The sound file.", volume: "0 = silent, 1 = full.", loop: "Repeat (for music).", autoplay: "Start when the game starts." },
+    methods: [
+      { name: "play", signature: "play(): void", doc: "Play from the start." },
+      { name: "stop", signature: "stop(): void", doc: "Stop." },
+      { name: "playing", doc: "Whether it's playing." },
+    ],
+    example: `this.getNode<AudioPlayer>("JumpSound")?.play();`,
+  },
+  {
+    name: "AudioPlayer3D",
+    extends: "Node3D",
+    kind: "node",
+    summary: "A sound that comes from a place in the 3D world: louder when the camera is near.",
+    props: { stream: "The sound file.", volume: "0–1.", loop: "Repeat.", autoplay: "Start when the game starts." },
+    methods: [
+      { name: "play", signature: "play(): void", doc: "Play." },
+      { name: "stop", signature: "stop(): void", doc: "Stop." },
+    ],
+  },
+
+  // ---------------------------------------------------------------- UI
+  {
+    name: "Control",
+    extends: "Node",
+    kind: "node",
+    summary: "Base of all UI. UI is drawn on top of the game and stays put when the camera moves.",
+    props: {
+      anchor: "Which corner or edge of the screen it sticks to (top-left, center, bottom, …).",
+      offset: "Distance from that anchor, in pixels.",
+      size: "Width and height (0 = fit the content).",
+      visible: "Show or hide it.",
+    },
+  },
+  { name: "Label", extends: "Control", kind: "node", summary: "Text on screen.", props: { text: "What it says.", fontSize: "Text size.", color: "Text colour." }, example: `this.getNode<Label>("Score")!.text = \`Coins: \${coins}\`;` },
+  {
+    name: "Button",
+    extends: "Control",
+    kind: "node",
+    summary: "A clickable button.",
+    props: { text: "Button text.", fontSize: "Text size." },
+    signals: [{ name: "pressed", signature: "Signal<[]>", doc: "It was clicked." }],
+    example: `this.getNode<Button>("Play")!.pressed.connect(() => Game.changeScene("scenes/level1.scene.json"));`,
+  },
+  { name: "Panel", extends: "Control", kind: "node", summary: "A coloured box, e.g. behind a score.", props: { color: "Fill colour.", opacity: "0 = see-through, 1 = solid." } },
+  { name: "ProgressBar", extends: "Control", kind: "node", summary: "A bar that fills up: health, loading, height.", props: { value: "How full.", max: "Value when it's full.", color: "Fill colour." } },
+
+  // ---------------------------------------------------------------- APIs
+  {
+    name: "Game",
+    kind: "api",
+    summary: "The running game: switch scenes, spawn scenes, reach autoloads, pause.",
+    methods: [
+      { name: "changeScene", signature: "Game.changeScene(path: string): Promise<void>", doc: "Swap the current scene for another (autoloads stay)." },
+      { name: "reloadScene", signature: "Game.reloadScene(): Promise<void>", doc: "Start the current scene over." },
+      { name: "instantiate", signature: "Game.instantiate(path: string): Promise<Node>", doc: "Make a copy of a scene (with its scripts) to add with addChild." },
+      { name: "autoload", signature: "Game.autoload<T>(name: string): T | null", doc: "An autoload by name (set them in ⚙ Project → Autoload)." },
+      { name: "currentScene", signature: "Game.currentScene: Node | null", doc: "The scene that's running." },
+      { name: "paused", signature: "Game.paused: boolean", doc: "Pause or unpause (see Node.processMode)." },
+    ],
+    example: `import { Game, Node2D } from "@engine/runtime";
+
+// Spawn an explosion where this node is
+const fx = (await Game.instantiate("scenes/boom.scene.json")) as Node2D;
+const { x, y } = this.globalPosition;
+fx.position.set(x, y);
+Game.currentScene?.addChild(fx);`,
+  },
+  {
+    name: "Input",
+    kind: "api",
+    summary: "Read the keyboard, mouse and gamepads through named actions (⚙ Project → Input Map), so players can use any of them.",
+    methods: [
+      { name: "isActionPressed", signature: "Input.isActionPressed(action: string): boolean", doc: "Held down right now." },
+      { name: "isActionJustPressed", signature: "Input.isActionJustPressed(action: string): boolean", doc: "Pressed this frame (or this physics step, inside _physicsProcess). Use for jumping and shooting." },
+      { name: "isActionJustReleased", signature: "Input.isActionJustReleased(action: string): boolean", doc: "Let go this frame." },
+      { name: "getAxis", signature: "Input.getAxis(negative: string, positive: string): number", doc: "-1 to 1 from two actions, e.g. move_left / move_right (analog on sticks)." },
+      { name: "getActionStrength", signature: "Input.getActionStrength(action: string): number", doc: "0 to 1 (analog for sticks and triggers)." },
+      { name: "isKeyPressed", signature: "Input.isKeyPressed(code: string): boolean", doc: 'A specific key by code, e.g. "KeyW". Prefer actions.' },
+      { name: "mousePosition / mouseDelta", doc: "Where the mouse is, and how far it moved this frame." },
+    ],
+    example: `if (Input.isActionJustPressed("jump")) this.velocity.y = -265;
+const x = Input.getAxis("move_left", "move_right");`,
+  },
+  {
+    name: "SaveData",
+    kind: "api",
+    summary: "Keep progress between plays (best scores, unlocked levels, settings). Values are saved as JSON for this game only.",
+    methods: [
+      { name: "set", signature: "SaveData.set(key: string, value: unknown): void", doc: "Save a value." },
+      { name: "get", signature: "SaveData.get<T>(key: string, fallback: T): T", doc: "Read a value, or the fallback if there's none." },
+      { name: "has", signature: "SaveData.has(key: string): boolean", doc: "Whether something is saved under that key." },
+      { name: "remove", signature: "SaveData.remove(key: string): void", doc: "Forget one value." },
+      { name: "clear", signature: "SaveData.clear(): void", doc: "Forget everything this game saved." },
+    ],
+    example: `const best = SaveData.get("best", 0);
+if (score > best) SaveData.set("best", score);`,
+  },
+  {
+    name: "Signal",
+    kind: "api",
+    summary: "Something that happened, that other code can listen for (like Godot signals): Button.pressed, Area2D.bodyEntered, animationFinished. Make your own too.",
+    methods: [
+      { name: "connect", signature: "signal.connect(fn): () => void", doc: "Listen. Returns a function that stops listening." },
+      { name: "disconnect", signature: "signal.disconnect(fn): void", doc: "Stop listening." },
+      { name: "emit", signature: "signal.emit(...args): void", doc: "Tell every listener." },
+    ],
+    example: `import { Node, Signal } from "@engine/runtime";
+
+export default class Health extends Node {
+  readonly died = new Signal<[]>();
+  hp = 3;
+
+  hurt() {
+    if (--this.hp <= 0) this.died.emit();
+  }
+}`,
+  },
+];
