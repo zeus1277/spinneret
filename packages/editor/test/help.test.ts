@@ -123,3 +123,24 @@ describe("code examples use the real engine", () => {
     for (const id of ["ref-Game", "ref-Node", "guide-ui", "guide-scenes"]) expect(pages_hit).toContain(id);
   });
 });
+
+describe("Help keeps up with the script library", () => {
+  it("every runtime export is documented, or listed as engine plumbing", async () => {
+    const runtime = await import("@engine/runtime");
+    const { INTERNAL } = await import("../src/help/internal");
+    const documented = new Set(REFERENCE.map((e) => e.name));
+    const missing = Object.keys(runtime).filter((k) => !documented.has(k) && !(k in INTERNAL));
+    expect(missing).toEqual([]);
+    // …and the plumbing list doesn't hold names that no longer exist.
+    expect(Object.keys(INTERNAL).filter((k) => !(k in runtime))).toEqual([]);
+  });
+
+  it("features that have landed aren't still described as 'Not yet'", async () => {
+    const { indexSections } = await import("../src/help/search");
+    const { LANDED } = await import("../src/help/internal");
+    const stale = indexSections(helpPages())
+      .filter((s) => /\*\*Not yet/.test(s.text) && LANDED.some((re) => re.test(s.heading)))
+      .map((s) => `${s.pageId}: ${s.heading}`);
+    expect(stale).toEqual([]);
+  });
+});
