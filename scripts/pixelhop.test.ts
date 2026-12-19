@@ -1,0 +1,117 @@
+/**
+ * Plays the Pixel Hop example from its real scenes and scripts: title → level → collect every coin →
+ * best time saved → back to the title. Textures and sounds are stubbed; physics is real.
+ */
+import { describe, it, expect, afterAll } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import * as THREE from "three";
+import {
+  createGameRuntime,
+  Game,
+  SaveData,
+  PhysicsWorld2D,
+  sceneHas2DPhysics,
+  setTextureLoader,
+  setJSONLoader,
+  Area2D,
+  Button,
+  Label,
+  type Node,
+  type ScriptModule,
+} from "@engine/runtime";
+
+const PROJECT = path.resolve(__dirname, "../examples/platformer-2d");
+const read = (p: string) => JSON.parse(fs.readFileSync(path.join(PROJECT, p), "utf8"));
+
+afterAll(() => {
+  setTextureLoader(null);
+  setJSONLoader(null);
+  SaveData.setStorage(null);
+});
+
+/** Keep the game running (in real time) until `ok()` is true. */
+async function until(rt: { tree: { tick(d: number): void } }, ok: () => boolean, ms = 8000) {
+  const end = Date.now() + ms;
+  while (!ok() && Date.now() < end) {
+    rt.tree.tick(1 / 60);
+    await new Promise((r) => setTimeout(r, 5));
+  }
+}
+
+async function tick(rt: { tree: { tick(d: number): void } }, seconds: number) {
+  for (let t = 0; t < seconds; t += 1 / 60) {
+    rt.tree.tick(1 / 60);
+    await Promise.resolve(); // let scene changes and spawns finish between frames
+  }
+  await new Promise((r) => setTimeout(r, 0));
+}
+
+describe("Pixel Hop, start to finish", () => {
+  it("title → level → all coins → best time saved → back to the title", async () => {
+    setTextureLoader(async () => {
+      const t = new THREE.Texture();
+      (t as unknown as { image: unknown }).image = { width: 64, height: 16 };
+      return t;
+    });
+    setJSONLoader(async (p) => read(p));
+    const memory = new Map<string, string>();
+    SaveData.setStorage({
+      getItem: (k) => memory.get(k) ?? null,
+      setItem: (k, v) => void memory.set(k, v),
+      removeItem: (k) => void memory.delete(k),
+      key: (i) => [...memory.keys()][i] ?? null,
+      get length() {
+        return memory.size;
+      },
+    });
+    const project = read("project.json");
+    SaveData.setNamespace(project.name);
+
+    let physics2d: PhysicsWorld2D | undefined;
+    const rt = await createGameRuntime({
+      fetchJSON: async (p) => (fs.existsSync(path.join(PROJECT, p)) ? read(p) : null),
+      loadScript: async (p) => (await import(path.join(PROJECT, p))) as ScriptModule,
+      autoload: project.autoload,
+      ensurePhysics: async (nodes: Node) => {
+        if (!physics2d && sceneHas2DPhysics(nodes)) {
+          physics2d = await PhysicsWorld2D.create();
+          rt.tree.physics2d = physics2d;
+          physics2d.addTree(rt.root);
+        }
+      },
+    });
+    await rt.changeScene(project.mainScene);
+    rt.tree.start();
+    await tick(rt, 0.2);
+    expect(rt.currentScene?.name).toBe("Title");
+    expect(rt.currentScene?.getNode<Label>("Best")?.text).toMatch(/as fast as you can/);
+
+    // Press Play.
+    rt.currentScene!.getNode<Button>("Play")!.pressed.emit();
+    await until(rt, () => rt.currentScene?.name === "Main");
+    await tick(rt, 0.1);
+    expect(rt.currentScene?.name).toBe("Main");
+    const player = rt.currentScene!.getNode("Player")!;
+    expect(Game.autoload("Global")).toBeTruthy();
+
+    // Touch every coin.
+    const coins = rt.currentScene!.getNode("Coins")!.children.filter((c): c is Area2D => c instanceof Area2D);
+    expect(coins).toHaveLength(6);
+    await tick(rt, 1);
+    for (const c of coins) c.bodyEntered.emit(player as never);
+    await tick(rt, 0.3);
+    expect(rt.currentScene!.getNode("Coins")!.children).toHaveLength(0);
+    expect(rt.currentScene!.getNode<Label>("HUD/Score")?.text).toMatch(/All coins in [\d.]+s — new best/);
+
+    // After a moment it's back to the title, which shows the saved best time.
+    await tick(rt, 3);
+    await until(rt, () => rt.currentScene?.name === "Title");
+    await tick(rt, 0.1);
+    expect(rt.currentScene?.name).toBe("Title");
+    const best = SaveData.get("best", 0);
+    expect(best).toBeGreaterThan(1);
+    expect(rt.currentScene?.getNode<Label>("Best")?.text).toBe(`Best time: ${best.toFixed(1)}s`);
+    expect(rt.tree.errors).toEqual([]);
+  }, 20000);
+});

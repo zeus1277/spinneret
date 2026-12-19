@@ -166,3 +166,18 @@ describe("audio", () => {
     expect(back.autoplay).toBe(true);
   });
 });
+
+describe("audio without a browser", () => {
+  it("is silent instead of crashing when there's no Web Audio", async () => {
+    const { setAudioBackend, getAudioBackend } = await import("../src/audio/audio");
+    setAudioBackend(null);
+    const b = getAudioBackend();
+    const v = b.createVoice({ positional: false });
+    expect(() => {
+      v.play();
+      v.stop();
+    }).not.toThrow();
+    expect(b.isRunning()).toBe(false);
+    setAudioBackend(null);
+  });
+});

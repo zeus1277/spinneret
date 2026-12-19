@@ -54,6 +54,30 @@ function threeBackend(): AudioBackend {
   };
 }
 
+/** Used where there's no Web Audio (tests, servers): everything works, nothing is heard. */
+function silentBackend(): AudioBackend {
+  return {
+    load: async () => null,
+    createVoice: () => {
+      let playing = false;
+      return {
+        setBuffer() {},
+        play: () => void (playing = false),
+        stop: () => void (playing = false),
+        setVolume() {},
+        setLoop() {},
+        isPlaying: () => playing,
+        dispose() {},
+      };
+    },
+    resume: async () => {},
+    isRunning: () => false,
+  };
+}
+
+const hasWebAudio = () =>
+  typeof window !== "undefined" && typeof (window.AudioContext ?? (window as unknown as { webkitAudioContext?: unknown }).webkitAudioContext) !== "undefined";
+
 let backend: AudioBackend | null = null;
 
 /** Swap the audio backend (tests, custom engines). Pass null to use the default. */
@@ -62,7 +86,7 @@ export function setAudioBackend(b: AudioBackend | null): void {
 }
 
 export function getAudioBackend(): AudioBackend {
-  backend ??= threeBackend();
+  backend ??= hasWebAudio() ? threeBackend() : silentBackend();
   return backend;
 }
 
