@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
-import type { Node, PropDef, MeshShape } from "@engine/runtime";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { AnimationPlayer, getPropValue, type Node, type PropDef, type MeshShape } from "@engine/runtime";
+import type { AnimEdit } from "../anim/animEdit";
+import { insertKey, trackPath } from "../anim/ops";
 import type { EditorStore } from "../state/editorStore";
 import { useEditorState } from "../useStore";
 import type { ProjectActions } from "../App";
@@ -30,8 +32,16 @@ function NumberInput({ value, onChange, label }: { value: number; onChange(v: nu
 
 type EditorProps = { def: PropDef; value: unknown; onChange(v: unknown): void; files: string[] };
 
-function PropEditor({ def, value, onChange, files, node }: EditorProps & { node: Node }) {
+export function PropEditor({ def, value, onChange, files, node }: EditorProps & { node: Node }) {
   switch (def.kind) {
+    case "animations": {
+      const n = Object.keys((value as object) ?? {}).length;
+      return <span className="hint small">{n} animation{n === 1 ? "" : "s"} — edit in the Animation panel below</span>;
+    }
+    case "statemachine": {
+      const n = ((value as { states?: unknown[] })?.states ?? []).length;
+      return <span className="hint small">{n} state{n === 1 ? "" : "s"} — edit in the State Machine panel below</span>;
+    }
     case "cells": {
       const n = Array.isArray(value) ? value.length : 0;
       return <span className="hint small">{n ? `${n} tiles painted` : "empty"} — paint in the 2D view</span>;
@@ -175,9 +185,15 @@ function labelOf(name: string) {
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 
-export function InspectorPanel({ store, files, project }: { store: EditorStore; files: string[]; project?: ProjectActions }) {
+/** Property kinds the Animation panel can key. */
+const KEYABLE = new Set<PropDef["kind"]>(["number", "vector2", "vector3", "color", "boolean", "enum", "string", "animation", "file"]);
+const noAnim = { subscribe: () => () => {}, getState: () => null };
+
+export function InspectorPanel({ store, files, project, anim }: { store: EditorStore; files: string[]; project?: ProjectActions; anim?: AnimEdit }) {
   const scripts = files.filter((f) => f.endsWith(".ts"));
   const { selected } = useEditorState(store);
+  const animState = useSyncExternalStore((anim ?? noAnim).subscribe, (anim ?? noAnim).getState);
+  const keying = animState?.player && animState.anim && animState.player.animations[animState.anim] ? animState : null;
   if (!selected) {
     return (
       <section className="panel inspector">
@@ -205,7 +221,7 @@ export function InspectorPanel({ store, files, project }: { store: EditorStore; 
           <input key={node.getPath()} defaultValue={node.name} onBlur={(e) => store.rename(node, e.target.value)} />
         </div>
         {defs.map((def) => (
-          <div className="prop" key={def.name}>
+          <div className={"prop" + (keying ? " keyable" : "")} key={def.name}>
             <span>{labelOf(def.name)}</span>
             <PropEditor
               node={node}
@@ -214,6 +230,19 @@ export function InspectorPanel({ store, files, project }: { store: EditorStore; 
               value={store.getProp(node, def.name)}
               onChange={(v) => store.setProp(node, def.name, v)}
             />
+            {keying && KEYABLE.has(def.kind) && !(node instanceof AnimationPlayer) && (
+              <button
+                className="key-btn"
+                title={`Add a key for ${labelOf(def.name)} at ${keying.time.toFixed(2)}s in “${keying.anim}”`}
+                onClick={() => {
+                  const player = keying.player!;
+                  const v = structuredClone(getPropValue(node, def));
+                  store.setProp(player, "animations", insertKey(player.animations, keying.anim, trackPath(player, node), def.name, keying.time, v));
+                }}
+              >
+                🔑
+              </button>
+            )}
           </div>
         ))}
         <div className="prop">

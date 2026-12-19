@@ -71,6 +71,8 @@ export async function openProject(
   store: EditorStore,
   tabs: Tabs,
   onChange: (p: ProjectActions) => void,
+  /** Runs serialization with editor-only previews (the Animation panel's pose) taken off. */
+  unpreviewed: <T>(fn: () => T) => T = (fn) => fn(),
 ): Promise<void> {
   useDevServerResources();
   const info = await getJSON<Info>("/__project/info");
@@ -128,7 +130,7 @@ export async function openProject(
   };
 
   const save = async () => {
-    const body = JSON.stringify(serializeScene(store.getState().root), null, 2);
+    const body = JSON.stringify(unpreviewed(() => serializeScene(store.getState().root)), null, 2);
     const r = await fetch(fileUrl(scenePath), { method: "PUT", body });
     if (!r.ok) throw new Error(`Save failed: ${await r.text()}`);
     store.markSaved();
@@ -171,7 +173,7 @@ export async function openProject(
     },
     async saveBranchAsScene(node: Node) {
       const path = uniquePath("scenes", node.name, ".scene.json", files);
-      const json = store.branchToScene(node);
+      const json = unpreviewed(() => store.branchToScene(node));
       const r = await fetch(fileUrl(path), { method: "PUT", body: JSON.stringify(json, null, 2) });
       if (!r.ok) throw new Error(`Couldn't save ${path}: ${await r.text()}`);
       await reloadTree();
@@ -289,7 +291,7 @@ export async function openProject(
       const moved = (p: string) => (p === from ? to : p.startsWith(from + "/") ? to + p.slice(from.length) : p);
       // The open scene's own paths (textures, scripts, prefabs) change too: rewrite it in memory.
       const { dirty } = store.getState();
-      const json = rewriteRefs(JSON.stringify(serializeScene(store.getState().root)), from, to);
+      const json = rewriteRefs(JSON.stringify(unpreviewed(() => serializeScene(store.getState().root))), from, to);
       const { scene, scenes } = { scene: JSON.parse(json), scenes: await prefabsFor(JSON.parse(json)) };
       scenePath = moved(scenePath);
       store.setRoot(deserializeScene(scene, { scenes }));

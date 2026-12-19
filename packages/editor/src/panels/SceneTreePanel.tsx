@@ -27,6 +27,8 @@ export const ICONS: Record<string, string> = {
   Sprite2D: "🖼",
   AnimatedSprite2D: "🎞",
   TileMapLayer: "▦",
+  AnimationPlayer: "🎬",
+  AnimationTree: "🔀",
   Camera2D: "🎦",
   StaticBody2D: "🧱",
   RigidBody2D: "🪨",
@@ -103,6 +105,7 @@ function Row({ node, depth, store, project }: RowProps) {
 export function SceneTreePanel({ store, project }: { store: EditorStore; project?: ProjectActions }) {
   const { root, selected } = useEditorState(store);
   const [adding, setAdding] = useState(false);
+  const [typeFilter, setTypeFilter] = useState("");
   const canEditSelected = !!selected && selected !== root && !selected.owner;
 
   return (
@@ -131,19 +134,38 @@ export function SceneTreePanel({ store, project }: { store: EditorStore; project
       {adding && (
         <div className="add-menu">
           <div className="hint">Add as child of {(selected ?? root).name}:</div>
-          {listNodeTypes().map((t) => (
+          <input
+            autoFocus
+            className="add-search"
+            placeholder="Search node types…"
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value)}
+            onKeyDown={(e) => {
+              const first = listNodeTypes().find((t) => t.toLowerCase().includes(typeFilter.toLowerCase()));
+              if (e.key === "Enter" && first) {
+                store.addNode(first);
+                setAdding(false);
+                setTypeFilter("");
+              }
+              if (e.key === "Escape") setAdding(false);
+            }}
+          />
+          <div className="add-list">
+          {listNodeTypes().filter((t) => t.toLowerCase().includes(typeFilter.toLowerCase())).map((t) => (
             <div
               key={t}
               className="tree-row"
               onClick={() => {
                 store.addNode(t);
                 setAdding(false);
+                setTypeFilter("");
               }}
             >
               <span className="icon">{ICONS[t] ?? "○"}</span>
               {t}
             </div>
           ))}
+          </div>
         </div>
       )}
       <div

@@ -67,6 +67,8 @@ button.play:hover:not(:disabled) { background: #3a8448; }
 .tree-row .icon { display: inline-block; width: 20px; }
 .script-badge { margin-left: 6px; font-size: 11px; }
 .add-menu { background: var(--panel-2); border-bottom: 1px solid var(--line); }
+.add-list { max-height: 260px; overflow: auto; }
+.add-search { width: calc(100% - 16px); margin: 4px 8px; }
 .viewport { position: relative; width: 100%; height: 100%; }
 .viewport canvas { display: block; width: 100%; height: 100%; }
 .viewport-hint {
@@ -198,3 +200,32 @@ button.brand { background: none; border: 0; padding: 0 4px; font-size: 16px; }
 .tm-terrains .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: middle; }
 .tm-palette canvas { image-rendering: pixelated; cursor: pointer; display: block; box-shadow: 0 0 0 1px #000; }
 .tilemap-dock canvas { position: static; inset: auto; width: auto; height: auto; }
+/* Animation panel */
+.center { display: flex; flex-direction: column; }
+.center-body { flex: 1; min-height: 0; }
+.anim-dock { height: 240px; flex: none; display: flex; flex-direction: column; border-top: 1px solid var(--line); background: var(--panel); outline: none; }
+.anim-bar { display: flex; gap: 6px; align-items: center; padding: 4px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; overflow-x: auto; }
+.anim-bar .sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; }
+.anim-bar input[type="number"] { width: 56px; }
+.anim-bar button.on { background: var(--select); border-color: var(--accent); }
+.anim-time { font-variant-numeric: tabular-nums; min-width: 44px; color: var(--accent); }
+.anim-empty { padding: 16px; }
+.anim-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 250px; }
+.anim-grid { display: grid; grid-template-columns: 170px minmax(0, 1fr); overflow: auto; }
+.anim-names { border-right: 1px solid var(--line); }
+.anim-ruler-spacer, .anim-ruler { height: 22px; border-bottom: 1px solid var(--line); }
+.anim-track-name { height: 24px; display: flex; align-items: center; justify-content: space-between; padding: 0 8px; font-size: 12px; border-bottom: 1px solid #ffffff0a; }
+.anim-track-name.missing { color: #ff7b7b; text-decoration: line-through; }
+.anim-hint { padding: 8px; }
+.anim-lanes { position: relative; margin: 0 12px; }
+.anim-ruler { position: relative; cursor: ew-resize; }
+.anim-ruler .tick { position: absolute; top: 12px; height: 10px; border-left: 1px solid #ffffff30; font-size: 10px; padding-left: 2px; color: var(--muted); line-height: 1; }
+.anim-ruler .tick.major { top: 2px; height: 20px; border-left-color: #ffffff60; }
+.anim-lane { position: relative; height: 24px; border-bottom: 1px solid #ffffff0a; cursor: ew-resize; }
+.anim-key { position: absolute; top: 7px; width: 10px; height: 10px; margin-left: -5px; background: #f5b971; transform: rotate(45deg); cursor: grab; box-shadow: 0 0 0 1px #000; }
+.anim-key.selected { background: #fff; box-shadow: 0 0 0 2px var(--accent); }
+.anim-playhead { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px solid #4fe3d4; pointer-events: none; }
+.anim-key-editor { border-left: 1px solid var(--line); overflow: auto; padding: 0 0 8px; }
+.anim-key-editor > .hint { padding: 10px; }
+.prop.keyable { grid-template-columns: 80px minmax(0, 1fr) 26px; }
+.key-btn { padding: 0 3px; font-size: 12px; }

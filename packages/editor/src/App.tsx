@@ -10,6 +10,9 @@ import { ViewportPanel } from "./panels/ViewportPanel";
 import { InspectorPanel } from "./panels/InspectorPanel";
 import { FileSystemPanel } from "./panels/FileSystemPanel";
 import type { Tabs } from "./state/tabs";
+import { AnimationPlayer } from "@engine/runtime";
+import type { AnimEdit } from "./anim/animEdit";
+import { AnimationDock } from "./anim/AnimationDock";
 
 // The code editor is big; load it only when a script is first opened.
 const ScriptEditor = lazy(() => import("./scripting/ScriptEditor"));
@@ -87,10 +90,15 @@ function TabBar({ tabs, onClose }: { tabs: Tabs; onClose(path: string): void }) 
 
 export const isSceneTab = (id: string) => id === "3d" || id === "2d";
 
-type AppProps = { store: EditorStore; tabs: Tabs; project?: ProjectActions };
+type AppProps = { store: EditorStore; tabs: Tabs; project?: ProjectActions; anim: AnimEdit };
 
-export function App({ store, tabs, project }: AppProps) {
-  const { dirty, canUndo, canRedo } = useEditorState(store);
+export function App({ store, tabs, project, anim }: AppProps) {
+  const { dirty, canUndo, canRedo, selected } = useEditorState(store);
+  const animState = useSyncExternalStore(anim.subscribe, anim.getState);
+  // Selecting an AnimationPlayer opens (and pins) the Animation panel.
+  useEffect(() => {
+    if (selected instanceof AnimationPlayer) anim.open(selected);
+  }, [selected]);
   const { active, tabs: openTabs } = useSyncExternalStore(tabs.subscribe, tabs.getState);
   const sceneActive = active === "3d" || active === "2d";
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -226,6 +234,7 @@ export function App({ store, tabs, project }: AppProps) {
             </div>
           )}
         </div>
+        {sceneActive && animState.player && <AnimationDock store={store} anim={anim} files={project?.files ?? []} />}
       </main>
       {settingsOpen && project && (
         <ProjectSettings
@@ -235,7 +244,7 @@ export function App({ store, tabs, project }: AppProps) {
         />
       )}
       <aside className="right">
-        <InspectorPanel store={store} files={project?.files ?? []} project={project} />
+        <InspectorPanel store={store} files={project?.files ?? []} project={project} anim={anim} />
       </aside>
     </div>
   );
