@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type RAPIER_NS from "@dimforge/rapier2d-compat";
 import { Node } from "../Node";
 import { Node2D } from "../nodes2d/Node2D";
-import { Area2D, CharacterBody2D, PhysicsBody2D, RigidBody2D } from "../nodes2d/PhysicsBody2D";
+import { Area2D, CharacterBody2D, PhysicsBody2D, RigidBody2D, StaticBody2D } from "../nodes2d/PhysicsBody2D";
 import { CollisionShape2D } from "../nodes2d/CollisionShape2D";
 import { TileMapLayer } from "../tiles/TileMapLayer";
 import { mergeRects } from "../tiles/mergeRects";
@@ -274,11 +274,18 @@ export class PhysicsWorld2D {
     this.dropRemoved();
     if (this.root) this.discover(this.root);
     this.syncTilemaps();
-    // Areas follow their nodes (scripts may move them).
+    // Areas and static bodies follow their nodes (scripts and AnimationPlayers may move them).
     for (const { node, body } of this.entries) {
       if (node instanceof Area2D) {
         const t = worldTransform(node);
         body.setNextKinematicTranslation({ x: t.x / P, y: t.y / P });
+      } else if (node instanceof StaticBody2D) {
+        const t = worldTransform(node);
+        const now = body.translation();
+        if (Math.abs(now.x - t.x / P) > 1e-6 || Math.abs(now.y - t.y / P) > 1e-6 || Math.abs(body.rotation() - t.rot) > 1e-6) {
+          body.setTranslation({ x: t.x / P, y: t.y / P }, true);
+          body.setRotation(t.rot, true);
+        }
       }
     }
     this.world.timestep = dt;

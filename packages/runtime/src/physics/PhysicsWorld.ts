@@ -154,6 +154,17 @@ export class PhysicsWorld {
       });
       this.discover(root);
     }
+    // Static bodies follow their nodes if a script or animation moved them.
+    for (const { node, body } of this.bodies) {
+      if (!(node instanceof StaticBody3D)) continue;
+      node.object3d.updateWorldMatrix(true, false);
+      node.object3d.matrixWorld.decompose(tmpPos, tmpQuat, tmpScale);
+      const t = body.translation();
+      if (Math.abs(t.x - tmpPos.x) + Math.abs(t.y - tmpPos.y) + Math.abs(t.z - tmpPos.z) > 1e-6) {
+        body.setTranslation({ x: tmpPos.x, y: tmpPos.y, z: tmpPos.z }, true);
+        body.setRotation({ x: tmpQuat.x, y: tmpQuat.y, z: tmpQuat.z, w: tmpQuat.w }, true);
+      }
+    }
     this.world.timestep = dt;
     this.world.step();
     for (const { node, body } of this.bodies) {

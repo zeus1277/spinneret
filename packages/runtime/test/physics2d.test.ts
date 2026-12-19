@@ -248,3 +248,21 @@ describe("2D physics with nodes added and removed while running", () => {
     expect(b.position.y).toBeLessThan(landing);
   });
 });
+
+describe("moving static bodies", () => {
+  it("a StaticBody2D moved by a script takes its collision with it", async () => {
+    const root = new Node2D();
+    const f = floor(100); // 100 px wide, under x = 0
+    root.addChild(f);
+    const b = new RigidBody2D();
+    b.position.set(300, 0);
+    b.addChild(shape("rect", 20, 20));
+    root.addChild(b);
+    const { run } = await world(root);
+    run(0.1);
+    f.position.x = 300; // slide the platform under the box
+    run(1.5);
+    expect(b.position.y).toBeLessThan(195);
+    expect(b.position.y).toBeGreaterThan(180);
+  });
+});
