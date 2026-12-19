@@ -229,3 +229,24 @@ button.brand { background: none; border: 0; padding: 0 4px; font-size: 16px; }
 .anim-key-editor > .hint { padding: 10px; }
 .prop.keyable { grid-template-columns: 80px minmax(0, 1fr) 26px; }
 .key-btn { padding: 0 3px; font-size: 12px; }
+/* State machine panel */
+.sm-dock { height: 280px; }
+.sm-canvas { width: 100%; height: 100%; display: block; background: #1c202b; cursor: grab; user-select: none; }
+.sm-state rect { fill: #2c3346; stroke: #5b6580; stroke-width: 1.5; cursor: pointer; }
+.sm-state.start rect { stroke: #5fb045; stroke-width: 2.5; }
+.sm-state.selected rect { stroke: var(--accent); stroke-width: 2.5; }
+.sm-state.missing rect { stroke: #ff7b7b; stroke-dasharray: 4 3; }
+.sm-state.any rect { fill: #262b3a; stroke-dasharray: 5 4; }
+.sm-state text { fill: #e6e9f2; font-size: 12px; pointer-events: none; }
+.sm-state text.anim { fill: var(--muted); font-size: 10px; }
+.sm-arrow line { stroke: #9aa4c2; stroke-width: 1.6; }
+.sm-arrow line.hit { stroke: transparent; stroke-width: 12; cursor: pointer; }
+.sm-arrow polygon { fill: #9aa4c2; }
+.sm-arrow text { fill: var(--muted); font-size: 10px; pointer-events: none; }
+.sm-arrow.idle line:not(.hit) { stroke-dasharray: 3 3; }
+.sm-arrow.selected line:not(.hit), .sm-arrow.selected polygon { stroke: var(--accent); fill: var(--accent); }
+.sm-arrow.selected text { fill: var(--accent); }
+.sm-link { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 5 4; pointer-events: none; }
+.sm-empty { fill: var(--muted); font-size: 13px; }
+.sm-help { padding: 10px; line-height: 1.6; }
+.anim-bar .warn { color: #ff7b7b; }

@@ -10,7 +10,8 @@ import { ViewportPanel } from "./panels/ViewportPanel";
 import { InspectorPanel } from "./panels/InspectorPanel";
 import { FileSystemPanel } from "./panels/FileSystemPanel";
 import type { Tabs } from "./state/tabs";
-import { AnimationPlayer } from "@engine/runtime";
+import { AnimationPlayer, AnimationTree } from "@engine/runtime";
+import { StateMachineDock } from "./anim/StateMachineDock";
 import type { AnimEdit } from "./anim/animEdit";
 import { AnimationDock } from "./anim/AnimationDock";
 
@@ -95,10 +96,20 @@ type AppProps = { store: EditorStore; tabs: Tabs; project?: ProjectActions; anim
 export function App({ store, tabs, project, anim }: AppProps) {
   const { dirty, canUndo, canRedo, selected } = useEditorState(store);
   const animState = useSyncExternalStore(anim.subscribe, anim.getState);
-  // Selecting an AnimationPlayer opens (and pins) the Animation panel.
+  // Selecting an AnimationPlayer opens (and pins) the Animation panel; an AnimationTree, the State Machine panel.
+  const [smTree, setSmTree] = useState<AnimationTree | null>(null);
   useEffect(() => {
-    if (selected instanceof AnimationPlayer) anim.open(selected);
+    if (selected instanceof AnimationPlayer) {
+      setSmTree(null);
+      anim.open(selected);
+    }
+    if (selected instanceof AnimationTree) {
+      anim.close();
+      setSmTree(selected);
+    }
   }, [selected]);
+  const { root } = useEditorState(store);
+  const smOpen = smTree && smTree.isInside(root) ? smTree : null;
   const { active, tabs: openTabs } = useSyncExternalStore(tabs.subscribe, tabs.getState);
   const sceneActive = active === "3d" || active === "2d";
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -235,6 +246,7 @@ export function App({ store, tabs, project, anim }: AppProps) {
           )}
         </div>
         {sceneActive && animState.player && <AnimationDock store={store} anim={anim} files={project?.files ?? []} />}
+        {sceneActive && smOpen && <StateMachineDock store={store} tree={smOpen} onClose={() => setSmTree(null)} />}
       </main>
       {settingsOpen && project && (
         <ProjectSettings
