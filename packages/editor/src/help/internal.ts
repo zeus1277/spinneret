@@ -4,6 +4,9 @@
  * Moving something out of here means documenting it.
  */
 export const INTERNAL: Record<string, string> = {
+  busGain: "audio players: bus × master volume",
+  onBusChange: "audio players: re-apply volume when a bus changes",
+  setTextRasterizer: "tests: replace how Label2D draws text",
   // F3 debug overlay & parallax drawing
   parallaxCopies: "sprite batcher: where repeating Parallax2D copies go",
   debugStats: "player: F3 overlay numbers",
@@ -85,4 +88,4 @@ export const INTERNAL: Record<string, string> = {
  * Help sections whose heading matches one of these must no longer say "Not yet" — the feature exists now.
  * Add to this list whenever a "Not yet" feature lands.
  */
-export const LANDED: RegExp[] = [/wait a few seconds/i, /one-way platforms/i, /moving platform/i, /use the mouse/i, /change the controls/i, /scrolls slower/i];
+export const LANDED: RegExp[] = [/wait a few seconds/i, /one-way platforms/i, /moving platform/i, /use the mouse/i, /change the controls/i, /scrolls slower/i, /float away/i];

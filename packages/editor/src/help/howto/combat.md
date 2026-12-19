@@ -112,7 +112,49 @@ export default class Chaser extends CharacterBody2D {
 }
 ```
 
-That's for top-down games. In a platformer, only chase on x and keep gravity.
+That's for top-down games. In a platformer, only chase on x and keep gravity. It walks straight at the player, so walls stop it: see the next recipe.
+
+## How do I make an enemy find its way around walls (pathfinding)?
+<!-- keywords: pathfinding, a star, astar, navigation, maze, route, walk around obstacles, top down ai -->
+Build an **AStarGrid2D** from the level's tilemap once, then ask it for a path now and then and walk along it:
+
+```ts
+import { CharacterBody2D, Node2D, TileMapLayer, AStarGrid2D } from "@engine/runtime";
+
+export default class Hunter extends CharacterBody2D {
+  speed = 60;
+  grid: AStarGrid2D | null = null;
+  path: { x: number; y: number }[] = [];
+  rethink = 0;
+
+  _ready() {
+    this.grid = AStarGrid2D.fromTileMap(this.getNode<TileMapLayer>("../Level")!);
+    this.grid.diagonal = true;
+  }
+
+  _physicsProcess(delta: number) {
+    const player = this.getNode<Node2D>("../Player");
+    if (!player || !this.grid) return;
+    if ((this.rethink -= delta) <= 0) {
+      this.rethink = 0.5; // a new path twice a second is plenty
+      this.path = this.grid.findPath(this.globalPosition, player.globalPosition).slice(1);
+    }
+    const next = this.path[0];
+    if (!next) {
+      this.velocity = { x: 0, y: 0 };
+    } else {
+      const dx = next.x - this.globalPosition.x;
+      const dy = next.y - this.globalPosition.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 2) this.path.shift();
+      this.velocity = { x: (dx / dist) * this.speed, y: (dy / dist) * this.speed };
+    }
+    this.moveAndSlide(delta);
+  }
+}
+```
+
+Keep the enemy's collision shape smaller than a tile so it fits through gaps. Walls added at runtime: `grid.setSolid(x, y)`.
 
 ## How do I stomp enemies by jumping on them?
 <!-- keywords: jump on head, mario stomp, bounce on enemy -->

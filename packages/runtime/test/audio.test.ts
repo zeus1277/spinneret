@@ -8,6 +8,7 @@ import {
   setAudioBackend,
   serializeScene,
   deserializeScene,
+  Audio,
   type AudioBackend,
 } from "../src/index";
 
@@ -35,6 +36,7 @@ function fakeBackend(running = true) {
         },
         setVolume: (v) => log.push(`volume:${v}`),
         setLoop: (l) => log.push(`loop:${l}`),
+        setPlaybackRate: (r) => log.push(`rate:${r.toFixed(2)}`),
         isPlaying: () => playing,
         dispose: () => log.push("dispose"),
       };
@@ -179,5 +181,65 @@ describe("audio without a browser", () => {
     }).not.toThrow();
     expect(b.isRunning()).toBe(false);
     setAudioBackend(null);
+  });
+});
+
+describe("audio buses and pitch", () => {
+  afterEach(() => Audio.resetBuses());
+
+  it("a player's volume is scaled by its bus and by master, live", async () => {
+    const { backend, log } = fakeBackend();
+    setAudioBackend(backend);
+    const music = new AudioPlayer();
+    music.stream = "assets/music.ogg";
+    music.bus = "music";
+    music.volume = 0.8;
+    music.play();
+    await flush();
+    expect(log).toContain("volume:0.8");
+    Audio.setBusVolume("music", 0.5);
+    expect(log.at(-1)).toBe("volume:0.4");
+    Audio.setBusVolume("master", 0.5);
+    expect(log.at(-1)).toBe("volume:0.2");
+    expect(Audio.getBusVolume("music")).toBe(0.5);
+    // Other buses aren't touched by the music slider.
+    const jump = new AudioPlayer();
+    jump.stream = "assets/jump.wav";
+    jump.play();
+    await flush();
+    expect(jump.bus).toBe("sfx");
+    expect(log.at(-2)).toBe("volume:0.5"); // 1 × sfx 1 × master 0.5, then play
+  });
+
+  it("bus is saved with the scene and unknown names are kept as their own bus", () => {
+    const a = new AudioPlayer();
+    a.bus = "voice";
+    Audio.setBusVolume("voice", 0.3);
+    expect(Audio.getBusVolume("voice")).toBe(0.3);
+    const copy = deserializeScene(serializeScene(a)) as AudioPlayer;
+    expect(copy.bus).toBe("voice");
+  });
+
+  it("pitch sets the playback speed; pitchRandom varies it a little each play", async () => {
+    const { backend, log } = fakeBackend();
+    setAudioBackend(backend);
+    const a = new AudioPlayer();
+    a.stream = "assets/coin.wav";
+    a.pitch = 1.5;
+    a.play();
+    await flush();
+    expect(log).toContain("rate:1.50");
+    a.pitch = 1;
+    a.pitchRandom = 0.2;
+    const rates = new Set<string>();
+    for (let i = 0; i < 20; i++) {
+      a.play();
+      await flush();
+      const r = Number(log.filter((l) => l.startsWith("rate:")).at(-1)!.slice(5));
+      expect(r).toBeGreaterThanOrEqual(0.8);
+      expect(r).toBeLessThanOrEqual(1.2);
+      rates.add(r.toFixed(2));
+    }
+    expect(rates.size).toBeGreaterThan(1);
   });
 });

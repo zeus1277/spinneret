@@ -8,6 +8,8 @@ export type Voice = {
   stop(): void;
   setVolume(v: number): void;
   setLoop(loop: boolean): void;
+  /** 1 = normal, 2 = an octave up and twice as fast. Optional for custom backends. */
+  setPlaybackRate?(rate: number): void;
   isPlaying(): boolean;
   dispose(): void;
 };
@@ -41,6 +43,7 @@ function threeBackend(): AudioBackend {
         stop: () => audio.isPlaying && audio.stop(),
         setVolume: (v) => audio.setVolume(v),
         setLoop: (loop) => audio.setLoop(loop),
+        setPlaybackRate: (r) => audio.setPlaybackRate(r),
         isPlaying: () => audio.isPlaying,
         dispose: () => {
           if (audio.isPlaying) audio.stop();
@@ -104,4 +107,37 @@ export function whenAudioReady(): Promise<void> {
       b.resume().then(resolve, resolve);
     });
   });
+}
+
+// ---- buses: groups of sounds with one volume each ("master" scales everything) ----
+
+const busVolumes = new Map<string, number>();
+const listeners = new Set<() => void>();
+
+/** Volume controls for groups of sounds. Players pick a bus ("music", "sfx", or your own name). */
+export const Audio = {
+  /** 0 = silent, 1 = normal. "master" changes every sound. */
+  setBusVolume(bus: string, volume: number): void {
+    busVolumes.set(bus, Math.max(0, Number(volume) || 0));
+    for (const l of listeners) l();
+  },
+  getBusVolume(bus: string): number {
+    return busVolumes.get(bus) ?? 1;
+  },
+  /** Every bus back to 1. */
+  resetBuses(): void {
+    busVolumes.clear();
+    for (const l of listeners) l();
+  },
+};
+
+/** How loud a bus makes things, master included. */
+export function busGain(bus: string): number {
+  return (bus === "master" ? 1 : Audio.getBusVolume(bus)) * Audio.getBusVolume("master");
+}
+
+/** Call `fn` whenever a bus volume changes. Returns a function that stops it. */
+export function onBusChange(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
 }

@@ -28,3 +28,6 @@ level.setTerrain(4, 9, 0);
 ```
 
 Solid tiles become collision automatically, and neighbouring tiles merge into a few big boxes so the game stays fast.
+
+## Pathfinding on a tilemap
+`AStarGrid2D.fromTileMap(layer)` turns the layer's solid tiles into walls for grid pathfinding: `grid.findPath(from, to)` gives the way around them ([AStarGrid2D](help:ref-AStarGrid2D)).

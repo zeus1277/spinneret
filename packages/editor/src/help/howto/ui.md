@@ -40,21 +40,33 @@ export default class Countdown extends Label {
 Because it uses `delta`, it stops while the game is paused.
 
 ## How do I make text pop up and float away (like "+10")?
-<!-- keywords: damage numbers, floating text, popup score -->
-UI stays put on screen. For text that floats in the world, use a small **Sprite2D** with a number image, or a **Label** you move by hand:
+<!-- keywords: damage numbers, floating text, popup score, world text, label2d -->
+Use a **Label2D**: it's text in the world, so it appears where the thing was hit. Tween it up and fade it out:
 
 ```ts
-import { Label } from "@engine/runtime";
+import { Node2D, Label2D } from "@engine/runtime";
 
-export default class Popup extends Label {
-  life = 0.8;
-
-  _process(delta: number) {
-    this.offset = [this.offset[0], this.offset[1] - 40 * delta];
-    if ((this.life -= delta) <= 0) this.queueFree();
-  }
+export function popText(where: Node2D, text: string) {
+  const label = new Label2D();
+  label.text = text;
+  label.fontSize = 10;
+  label.outlineSize = 2;
+  label.position.set(0, -12);
+  where.addChild(label);
+  label
+    .tween()
+    .to(label.position, { y: -36 }, 0.7, "outQuad")
+    .parallel()
+    .to(label, { opacity: 0 }, 0.7)
+    .call(() => label.queueFree());
 }
 ```
+
+Call it with `popText(enemy, "-3")`. To keep the text when the enemy is freed, add it to the enemy's parent at the enemy's position instead.
+
+## How do I put a name or sign in the level?
+<!-- keywords: sign, world label, name tag, text over head -->
+Add a **Label2D** and type into **Text**. Put it under a character to follow them (a name over their head). Turn up **Outline Size** so it reads over any background.
 
 ## How do I show a dialogue box?
 <!-- keywords: npc talk, conversation, text box, speech, message -->

@@ -128,13 +128,13 @@ export class TileMapLayer extends Node2D {
     this.map.clear();
     this.version++;
   }
-  /** Is this cell's tile marked solid in the tileset? */
   /** A one-way tile: only blocks from above (set in the TileSet editor). */
   isOneWay(x: number, y: number): boolean {
     const t = this.getCell(x, y);
     return t >= 0 && !!this.loadedTileSet?.data.tiles[String(t)]?.oneWay;
   }
 
+  /** Is this cell's tile marked solid in the tileset? */
   isSolid(x: number, y: number): boolean {
     const t = this.getCell(x, y);
     return t >= 0 && !!this.loadedTileSet?.data.tiles[String(t)]?.solid;
