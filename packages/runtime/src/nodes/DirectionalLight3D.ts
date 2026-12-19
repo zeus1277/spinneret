@@ -9,6 +9,7 @@ export class DirectionalLight3D extends Node3D {
     ...Node3D.props,
     { name: "color", kind: "color" },
     { name: "intensity", kind: "number" },
+    { name: "shadows", kind: "boolean" },
   ];
 
   readonly light: THREE.DirectionalLight;
@@ -33,5 +34,25 @@ export class DirectionalLight3D extends Node3D {
   }
   set intensity(v: number) {
     this.light.intensity = v;
+  }
+
+  /** Cast shadows from this light (meshes need Cast Shadow on, which is the default). */
+  get shadows(): boolean {
+    return this.light.castShadow;
+  }
+  set shadows(on: boolean) {
+    this.light.castShadow = !!on;
+    if (on) {
+      this.light.shadow.mapSize.set(2048, 2048);
+      this.light.shadow.bias = -0.0005;
+      this.light.shadow.normalBias = 0.02;
+      const cam = this.light.shadow.camera;
+      if (cam instanceof THREE.OrthographicCamera) {
+        cam.left = cam.bottom = -20;
+        cam.right = cam.top = 20;
+        cam.far = 100;
+        cam.updateProjectionMatrix();
+      }
+    }
   }
 }

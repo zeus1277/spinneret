@@ -8,6 +8,11 @@ import { Node2D } from "./nodes2d/Node2D";
 import { Camera2D, camera2dView } from "./nodes2d/Camera2D";
 import { computeDisplay, type DisplaySettings, type DisplayLayout } from "./display";
 import { SpriteBatcher } from "./render2d/SpriteBatcher";
+import { EnvironmentParts } from "./environment/EnvironmentParts";
+import { findEnvironment, type WorldEnvironment } from "./environment/WorldEnvironment";
+import type { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import type { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import type { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 
 /** The bits of THREE.WebGLRenderer the viewport uses (lets tests run without WebGL). */
 export type RendererLike = {
@@ -27,6 +32,9 @@ export type ViewportOptions = {
 function defaultRenderer(canvas: HTMLCanvasElement): RendererLike {
   const r = new THREE.WebGLRenderer({ canvas, antialias: true });
   r.setPixelRatio(Math.min(globalThis.devicePixelRatio ?? 1, 2));
+  // Only lights with Shadows on draw shadow maps, so this costs nothing until one does.
+  r.shadowMap.enabled = true;
+  r.shadowMap.type = THREE.PCFSoftShadowMap;
   return r;
 }
 
@@ -57,6 +65,10 @@ export class Viewport {
   readonly uiLayer: HTMLElement | null = null;
   private uiAttached = new Set<HTMLElement>();
   private aspect = 16 / 9;
+  private env: EnvironmentParts;
+  /** Bloom: set up the first time a WorldEnvironment turns it on. */
+  private post: { composer: EffectComposer; pass3d: RenderPass; pass2d: RenderPass; bloom: UnrealBloomPass } | null = null;
+  private postLoading = false;
 
   constructor(canvas: HTMLCanvasElement, root: Node, opts: ViewportOptions = {}) {
     this.root = root;
@@ -65,9 +77,8 @@ export class Viewport {
     this.renderer = (opts.createRenderer ?? defaultRenderer)(canvas);
     this.defaultCamera.position.set(0, 2, 5);
     this.defaultCamera.lookAt(0, 0, 0);
-    // A soft sky/ground light so scenes without lights aren't pitch black (like Godot's default environment).
-    this.scene.background = new THREE.Color("#4d5566");
-    this.scene.add(new THREE.HemisphereLight("#dfe8ff", "#3a3530", 0.6));
+    // A soft sky/ground light and grey background until a WorldEnvironment says otherwise (like Godot's default).
+    this.env = new EnvironmentParts(this.scene);
     this.scene2d.add(this.sprites.group);
 
     const host = canvas.parentElement;
@@ -178,9 +189,16 @@ export class Viewport {
       cam.aspect = this.aspect;
       cam.updateProjectionMatrix();
     }
-    if (this.draw3D) this.renderer.render(this.scene, cam);
+    const env = findEnvironment(this.root);
+    this.env.apply(env);
+    this.env.follow(cam);
+    this.applyToneMapping(env);
     if (this.draw2D) this.sprites.update(this.root);
-    if (this.draw2D && (this.attached2d.size || !this.draw3D)) {
+    const draw2d = this.draw2D && (this.attached2d.size > 0 || !this.draw3D);
+
+    if (env?.bloom && this.renderWithBloom(env, cam, draw2d)) return;
+    if (this.draw3D) this.renderer.render(this.scene, cam);
+    if (draw2d) {
       const before = this.renderer.autoClear;
       if (this.draw3D) {
         this.renderer.autoClear = false;
@@ -191,12 +209,66 @@ export class Viewport {
     }
   }
 
+  private applyToneMapping(env: WorldEnvironment | null) {
+    const r = this.renderer as Partial<THREE.WebGLRenderer>;
+    if (!("toneMapping" in r)) return;
+    const map = { none: THREE.NoToneMapping, aces: THREE.ACESFilmicToneMapping, agx: THREE.AgXToneMapping } as const;
+    r.toneMapping = map[env?.toneMapping ?? "none"];
+    r.toneMappingExposure = env?.exposure ?? 1;
+  }
+
+  /** Draw 3D, then 2D, then the glow on top. Returns false until the effect code has loaded. */
+  private renderWithBloom(env: WorldEnvironment, cam: THREE.Camera, draw2d: boolean): boolean {
+    if (!(this.renderer instanceof THREE.WebGLRenderer)) return false;
+    if (!this.post) {
+      if (!this.postLoading) {
+        this.postLoading = true;
+        void this.loadPost(this.renderer);
+      }
+      return false;
+    }
+    const { composer, pass3d, pass2d, bloom } = this.post;
+    pass3d.enabled = this.draw3D;
+    pass3d.camera = cam;
+    pass2d.enabled = draw2d;
+    pass2d.camera = this.update2DCamera();
+    pass2d.clear = !this.draw3D;
+    bloom.strength = env.bloomStrength;
+    bloom.threshold = env.bloomThreshold;
+    bloom.radius = env.bloomRadius;
+    composer.render();
+    return true;
+  }
+
+  private async loadPost(renderer: THREE.WebGLRenderer) {
+    const [{ EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }] = await Promise.all([
+      import("three/examples/jsm/postprocessing/EffectComposer.js"),
+      import("three/examples/jsm/postprocessing/RenderPass.js"),
+      import("three/examples/jsm/postprocessing/UnrealBloomPass.js"),
+      import("three/examples/jsm/postprocessing/OutputPass.js"),
+    ]);
+    const composer = new EffectComposer(renderer);
+    const pass3d = new RenderPass(this.scene, this.activeCamera());
+    const pass2d = new RenderPass(this.scene2d, this.camera2d);
+    pass2d.clear = false;
+    pass2d.clearDepth = true;
+    const size = new THREE.Vector2(this.layout.canvasW, this.layout.canvasH);
+    const bloom = new UnrealBloomPass(size, 0.6, 0.4, 0.8);
+    composer.addPass(pass3d);
+    composer.addPass(pass2d);
+    composer.addPass(bloom);
+    composer.addPass(new OutputPass());
+    composer.setSize(this.layout.canvasW, this.layout.canvasH);
+    this.post = { composer, pass3d, pass2d, bloom };
+  }
+
   /** Call with the size of the area the game is shown in. */
   resize(width: number, height: number): void {
     if (width <= 0 || height <= 0) return;
     const l = (this.layout = computeDisplay(width, height, this.display));
     this.aspect = l.canvasW / l.canvasH;
     this.renderer.setSize(l.canvasW, l.canvasH, false);
+    this.post?.composer.setSize(l.canvasW, l.canvasH);
     const style = (this.canvas as { style?: CSSStyleDeclaration }).style;
     if (style && this.display && this.display.stretch !== "none") {
       Object.assign(style, {
@@ -211,6 +283,7 @@ export class Viewport {
   }
 
   dispose(): void {
+    this.post?.composer.dispose();
     this.renderer.dispose();
     this.sprites.dispose();
     this.uiLayer?.remove();

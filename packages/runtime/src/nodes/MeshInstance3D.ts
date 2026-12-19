@@ -23,6 +23,8 @@ export class MeshInstance3D extends Node3D {
     ...Node3D.props,
     { name: "mesh", kind: "mesh", options: ["box", "sphere", "plane"] },
     { name: "color", kind: "color" },
+    { name: "castShadow", kind: "boolean" },
+    { name: "receiveShadow", kind: "boolean" },
   ];
 
   readonly meshObject: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
@@ -34,7 +36,22 @@ export class MeshInstance3D extends Node3D {
       new THREE.MeshStandardMaterial({ color: "#cccccc" }),
     );
     super(mesh);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
     this.meshObject = mesh;
+  }
+
+  get castShadow(): boolean {
+    return this.meshObject.castShadow;
+  }
+  set castShadow(on: boolean) {
+    this.meshObject.castShadow = !!on;
+  }
+  get receiveShadow(): boolean {
+    return this.meshObject.receiveShadow;
+  }
+  set receiveShadow(on: boolean) {
+    this.meshObject.receiveShadow = !!on;
   }
 
   get mesh(): MeshShape {

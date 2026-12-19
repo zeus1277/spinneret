@@ -14,7 +14,34 @@ export class ModelInstance3D extends Node3D {
     { name: "autoplay", kind: "boolean" },
     { name: "loop", kind: "boolean" },
     { name: "speedScale", kind: "number" },
+    { name: "castShadow", kind: "boolean" },
+    { name: "receiveShadow", kind: "boolean" },
   ];
+
+  private _cast = true;
+  private _receive = true;
+  get castShadow(): boolean {
+    return this._cast;
+  }
+  set castShadow(on: boolean) {
+    this._cast = !!on;
+    this.applyShadows();
+  }
+  get receiveShadow(): boolean {
+    return this._receive;
+  }
+  set receiveShadow(on: boolean) {
+    this._receive = !!on;
+    this.applyShadows();
+  }
+  private applyShadows() {
+    this.content?.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) {
+        o.castShadow = this._cast;
+        o.receiveShadow = this._receive;
+      }
+    });
+  }
 
   /** Which animation clip (Blender action) to play. */
   animation = "";
@@ -65,6 +92,7 @@ export class ModelInstance3D extends Node3D {
     this.content = obj;
     if (!obj) return;
     this.object3d.add(obj);
+    this.applyShadows();
     this.mixer = new THREE.AnimationMixer(obj);
     this.mixer.addEventListener("finished", (e) => {
       if (e.action !== this.action) return;
