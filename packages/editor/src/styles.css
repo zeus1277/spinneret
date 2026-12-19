@@ -282,3 +282,5 @@ button.brand { background: none; border: 0; padding: 0 4px; font-size: 16px; }
 .settings-tabs button.on { background: var(--select); border-color: var(--accent); }
 .autoload-path { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .modal-body .warn { color: #ff7b7b; }
+.output-src { flex: none; font-size: 10px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; align-self: center; }
+.asset-img.smooth { image-rendering: auto; object-fit: cover; }

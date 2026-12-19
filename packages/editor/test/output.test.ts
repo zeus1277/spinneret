@@ -62,3 +62,26 @@ describe("assets", () => {
     expect(filterAssets(files, { query: "assets", kind: "all" })).toEqual([]);
   });
 });
+
+describe("captureConsole", () => {
+  it("copies warnings and errors into the log and still calls the original", async () => {
+    const { captureConsole } = await import("../src/bottom/output");
+    const log = createOutputLog();
+    const target = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const undo = captureConsole(log, "editor", target as unknown as Console);
+    target.warn("careful", 1);
+    target.error(new Error("broke"));
+    target.log("chatter");
+    await Promise.resolve();
+    expect(log.entries().map((e) => [e.level, e.source])).toEqual([
+      ["warn", "editor"],
+      ["error", "editor"],
+    ]);
+    expect(log.entries()[0].text).toBe("careful 1");
+    expect(log.entries()[1].text).toContain("broke");
+    undo();
+    target.warn("after");
+    await Promise.resolve();
+    expect(log.entries()).toHaveLength(2);
+  });
+});

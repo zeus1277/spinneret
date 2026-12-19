@@ -6,7 +6,7 @@ import { createDefaultScene } from "./defaultScene";
 import { createTabs } from "./state/tabs";
 import { openProject } from "./project";
 import { createAnimEdit } from "./anim/animEdit";
-import { createOutputLog, OUTPUT_CHANNEL, type OutputMessage } from "./bottom/output";
+import { captureConsole, createOutputLog, OUTPUT_CHANNEL, type OutputMessage } from "./bottom/output";
 import { ProjectManager } from "./projects/ProjectManager";
 import "./styles.css";
 
@@ -14,6 +14,7 @@ const store = createEditorStore(createDefaultScene());
 const tabs = createTabs();
 const anim = createAnimEdit(store);
 const log = createOutputLog();
+captureConsole(log, "editor");
 // The Play tab sends its console output here.
 if (typeof BroadcastChannel !== "undefined") {
   new BroadcastChannel(OUTPUT_CHANNEL).onmessage = (e: MessageEvent<OutputMessage>) => log.add(e.data.level, e.data.text, "game");

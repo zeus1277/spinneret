@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ProjectActions } from "../App";
 import { setDraggedPath } from "../dnd";
 import { assetKind, filterAssets, type AssetKind } from "./assets";
+import { clearPreviews, renderPreview } from "./previews";
 
 const ICON: Record<AssetKind, string> = {
   image: "🖼",
@@ -31,6 +32,15 @@ const raw = (p: string) => `/__project/raw?path=${encodeURIComponent(p)}`;
 function Thumb({ path, project }: { path: string; project?: ProjectActions }) {
   const kind = assetKind(path);
   const [sheet, setSheet] = useState<{ texture: string; w: number; h: number } | null>(null);
+  const [picture, setPicture] = useState<string | null>(null);
+  useEffect(() => {
+    if (kind !== "model" && kind !== "scene") return;
+    let alive = true;
+    renderPreview(path, project?.display).then((url) => alive && setPicture(url));
+    return () => {
+      alive = false;
+    };
+  }, [path, project]);
   useEffect(() => {
     if ((kind !== "sprite" && kind !== "tileset") || !project) return;
     project
@@ -44,6 +54,7 @@ function Thumb({ path, project }: { path: string; project?: ProjectActions }) {
       .catch(() => {});
   }, [path]);
   if (kind === "image") return <img className="asset-img" src={raw(path)} draggable={false} />;
+  if (picture) return <img className="asset-img smooth" src={picture} draggable={false} />;
   if (sheet?.texture && sheet.w > 0)
     return (
       <div
@@ -61,6 +72,8 @@ export function AssetsPanel({ project }: { project?: ProjectActions }) {
   const [kind, setKind] = useState<AssetKind | "all">("all");
   const files = filterAssets(project?.files ?? [], { query, kind }).filter((f) => !f.startsWith(".") && f !== "project.json");
   const play = (p: string) => new Audio(raw(p)).play().catch(() => {});
+  // Files may have changed: redraw scene and model pictures.
+  useMemo(() => clearPreviews(), [project]); // before the tiles ask for pictures
 
   return (
     <div className="assets-panel">

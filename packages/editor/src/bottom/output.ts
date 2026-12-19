@@ -49,3 +49,30 @@ export function formatArgs(args: unknown[]): string {
     })
     .join(" ");
 }
+
+/**
+ * Copy the editor's own warnings and errors into the Output panel (plain logs stay in the browser console).
+ * Returns a function that undoes it.
+ */
+export function captureConsole(log: OutputLog, source: LogEntry["source"], target: Console = console): () => void {
+  const originals = { warn: target.warn, error: target.error };
+  for (const level of ["warn", "error"] as const) {
+    const original = originals[level];
+    target[level] = (...args: unknown[]) => {
+      original.apply(target, args);
+      // Deferred: a warning raised while React is drawing must not update the panel mid-draw (and loop).
+      const text = formatArgs(args);
+      queueMicrotask(() => {
+        try {
+          log.add(level, text, source);
+        } catch {
+          /* never let the panel hide the original message */
+        }
+      });
+    };
+  }
+  return () => {
+    target.warn = originals.warn;
+    target.error = originals.error;
+  };
+}

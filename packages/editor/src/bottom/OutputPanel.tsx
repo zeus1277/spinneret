@@ -32,6 +32,7 @@ export function OutputPanel({ log }: { log: OutputLog }) {
         {shown.map((e, i) => (
           <div key={i} className={"output-line " + e.level}>
             <span className="output-time">{new Date(e.time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>
+            {e.source === "editor" && <span className="output-src">editor</span>}
             <span className="output-text">{e.text}</span>
             {e.count > 1 && <span className="output-count">×{e.count}</span>}
           </div>
