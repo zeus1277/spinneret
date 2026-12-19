@@ -1,0 +1,189 @@
+# Level objects: coins, doors, platforms
+
+## How do I make coins the player can collect?
+<!-- keywords: pickup, collectible, gem, item, collect coin -->
+A coin is an **Area2D** with a sprite and a CollisionShape2D:
+
+```ts
+import { Area2D, Node } from "@engine/runtime";
+
+export default class Coin extends Area2D {
+  _ready() {
+    this.bodyEntered.connect((body) => {
+      if (body.name !== "Player") return;
+      this.getNode<Node & { addCoin(): void }>("../../HUD")?.addCoin();
+      this.queueFree();
+    });
+  }
+}
+```
+
+Save one coin as a scene (📦) and drag in copies. Pixel Hop's coins also play a sound and burst into sparkles.
+
+## How do I count the coins and show the total?
+<!-- keywords: score counter, coins collected, how many left -->
+Keep the count on the HUD, or in an autoload if it should last between levels:
+
+```ts
+import { Panel, Label } from "@engine/runtime";
+
+export default class Hud extends Panel {
+  coins = 0;
+  total = 0;
+
+  _ready() {
+    this.total = this.getNode("../Coins")?.children.length ?? 0;
+    this.refresh();
+  }
+
+  addCoin() {
+    this.coins++;
+    this.refresh();
+  }
+
+  refresh() {
+    const label = this.getNode<Label>("Score");
+    if (label) label.text = `Coins: ${this.coins} / ${this.total}`;
+  }
+}
+```
+
+## How do I make a key that opens a door?
+<!-- keywords: locked door, key item, unlock, inventory -->
+- The **key** is an Area2D that sets a flag in an autoload and frees itself: `Game.autoload<Global>("Global")!.hasKey = true;`.
+- The **door** is a **StaticBody2D** (so it blocks the way) with an **Area2D** child slightly bigger than it:
+
+```ts
+import { Area2D, Game, Node } from "@engine/runtime";
+
+export default class DoorSensor extends Area2D {
+  _ready() {
+    this.bodyEntered.connect((body) => {
+      const global = Game.autoload<Node & { hasKey: boolean }>("Global");
+      if (body.name === "Player" && global?.hasKey) this.parent?.queueFree(); // the door's StaticBody2D
+    });
+  }
+}
+```
+
+## How do I make a checkpoint?
+<!-- keywords: save point, respawn point, flag -->
+An Area2D that remembers where the player should come back to:
+
+```ts
+import { Area2D, Game, Node } from "@engine/runtime";
+
+export default class Checkpoint extends Area2D {
+  _ready() {
+    this.bodyEntered.connect((body) => {
+      if (body.name !== "Player") return;
+      const g = Game.autoload<Node & { respawn: { x: number; y: number } }>("Global");
+      if (g) g.respawn = { x: this.globalPosition.x, y: this.globalPosition.y };
+    });
+  }
+}
+```
+
+When the player dies, move them to `respawn`, or reload the scene and place them there in the player's `_ready`.
+
+## How do I make a moving platform?
+<!-- keywords: elevator, lift, sliding platform, moving floor -->
+Use a **StaticBody2D** (with its CollisionShape2D and a sprite) and move it. Its collision follows. The easiest way is an **AnimationPlayer** that animates its **position** back and forth (looping, ease in-out). Or use a script:
+
+```ts
+import { StaticBody2D } from "@engine/runtime";
+
+export default class Mover extends StaticBody2D {
+  distance = 64;
+  speed = 1;
+  private t = 0;
+  private startX = 0;
+
+  _ready() {
+    this.startX = this.position.x;
+  }
+
+  _physicsProcess(delta: number) {
+    this.t += delta * this.speed;
+    this.position.x = this.startX + Math.sin(this.t) * this.distance;
+  }
+}
+```
+
+**Not yet:** a character standing on it isn't carried along. To carry the player, add the platform's movement to the player's position while `isOnFloor()` and they're standing on it.
+
+## How do I make one-way platforms you can jump up through?
+<!-- keywords: jump through, pass through, semisolid, drop down -->
+**Not yet.** There's no one-way collision yet. Solid tiles and StaticBody2D block from every side. Use regular platforms for now.
+
+## How do I make blocks the player can break?
+<!-- keywords: destroy tile, breakable, smash, dig, mine -->
+With a [TileMapLayer](help:ref-TileMapLayer), remove the tile above the player's head when they bump it:
+
+```ts
+// in the player, after moveAndSlide
+if (this.isOnCeiling()) {
+  const level = this.getNode<TileMapLayer>("../Level");
+  if (level) {
+    const cell = level.globalToMap({ x: this.globalPosition.x, y: this.globalPosition.y - 12 });
+    level.eraseCell(cell.x, cell.y);
+  }
+}
+```
+
+The collision updates by itself.
+
+## How do I make a teleporter?
+<!-- keywords: portal, warp, pipe -->
+```ts
+import { Area2D, Node2D } from "@engine/runtime";
+
+export default class Teleporter extends Area2D {
+  _ready() {
+    this.bodyEntered.connect((body) => {
+      const exit = this.getNode<Node2D>("../Exit");
+      if (body.name === "Player" && exit) (body as Node2D).globalPosition = exit.globalPosition;
+    });
+  }
+}
+```
+
+## How do I trigger something when the player walks into an area?
+<!-- keywords: trigger zone, cutscene trigger, enter area, detect player -->
+Any **Area2D** with a CollisionShape2D will do:
+
+```ts
+_ready() {
+  this.bodyEntered.connect((body) => {
+    if (body.name === "Player") console.log("Player entered", this.name);
+  });
+  this.bodyExited.connect((body) => {
+    if (body.name === "Player") console.log("Player left", this.name);
+  });
+}
+```
+
+## How do I make crates the player can push?
+<!-- keywords: push box, physics object, sokoban -->
+Make the crate a **RigidBody2D** with a CollisionShape2D and **Lock Rotation** on. A CharacterBody2D walking into it pushes it. Make it lighter (**Mass**) to push it more easily.
+
+## How do I add a background that scrolls slower (parallax)?
+<!-- keywords: parallax, background layers, depth, scrolling background -->
+**Not yet built in.** A script can do it: move the background by a fraction of the camera's movement.
+
+```ts
+import { Sprite2D, Node2D } from "@engine/runtime";
+
+export default class Parallax extends Sprite2D {
+  factor = 0.5; // 0 = stuck to the screen, 1 = moves with the world
+
+  _process() {
+    const cam = this.getNode<Node2D>("../Player/Camera2D");
+    if (cam) this.position.x = cam.globalPosition.x * this.factor;
+  }
+}
+```
+
+## How do I draw the level from tiles?
+<!-- keywords: level design, paint level, tile map -->
+See the [Tilemaps guide](help:guide-tilemaps): make a tileset with 🧱＋, drag it into the 2D view, and paint with **D**, **R** and **B**.

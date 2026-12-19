@@ -11,6 +11,8 @@ export type Section = {
   keywords: string[];
   /** Property and member names: **bold** and `code` in the section. */
   names: string[];
+  /** Names this section defines: list items that start with **name** or `signature` (reference pages). */
+  defs: string[];
   text: string;
   lines: string[];
 };
@@ -86,7 +88,7 @@ export function indexSections(pages: HelpPage[]): Section[] {
     let cur: Section | null = null;
     let inCode = false;
     const start = (heading: string) => {
-      cur = { pageId: p.id, pageTitle: p.title, pageSection: p.section, heading, anchor: slug(heading), keywords: [], names: [], text: "", lines: [] };
+      cur = { pageId: p.id, pageTitle: p.title, pageSection: p.section, heading, anchor: slug(heading), keywords: [], names: [], defs: [], text: "", lines: [] };
       out.push(cur);
     };
     for (const line of p.body.split("\n")) {
@@ -104,6 +106,8 @@ export function indexSections(pages: HelpPage[]): Section[] {
         continue;
       }
       for (const m of line.matchAll(/\*\*([^*]+)\*\*|`([^`]+)`/g)) sec.names.push((m[1] ?? m[2]).toLowerCase());
+      const def = !inCode && line.match(/^\s*-\s+(?:\*\*([^*]+)\*\*|`([^`]+)`)/);
+      if (def) sec.defs.push((def[1] ?? def[2]).toLowerCase());
       if (inCode) for (const m of line.matchAll(/\b(?:Game|Input|SaveData)\.(\w+)/g)) sec.names.push(m[0].toLowerCase());
       sec.text += line + "\n";
       if (line.trim() && !/^```/.test(line)) sec.lines.push(line);
@@ -133,6 +137,8 @@ function scoreTerm(sec: Section, term: string): { score: number; hit: string | n
     const count = textWords.filter((x) => same(w, x)).length;
     if (count) s = Math.max(s, Math.min(15, 3 + count * 2));
     if (word(sec.pageTitle).some((x) => same(w, x))) s += 5;
+    // Asking for an exact API name (isActionJustPressed, processMode) should land on its reference entry.
+    if ((sec.pageSection === "Nodes" || sec.pageSection === "Scripting API") && weight === 1 && sec.defs.some((n) => same(w, word(n.replace(/^(game|input|savedata|signal)\./, ""))[0] ?? ""))) s += 40;
     if (s * weight > best) {
       best = s * weight;
       hit = w;

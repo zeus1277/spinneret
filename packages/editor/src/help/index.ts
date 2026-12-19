@@ -20,7 +20,23 @@ const GUIDE_ORDER: [file: string, id: string][] = [
   ["export", "guide-export"],
 ];
 
+/** "How do I…" recipe pages, in the order they're listed. */
+const HOWTO_ORDER: [file: string, id: string][] = [
+  ["flow", "howto-flow"],
+  ["player", "howto-player"],
+  ["camera", "howto-camera"],
+  ["combat", "howto-combat"],
+  ["world", "howto-world"],
+  ["ui", "howto-ui"],
+  ["audio", "howto-audio"],
+  ["saving", "howto-saving"],
+  ["timing", "howto-timing"],
+  ["input", "howto-input"],
+  ["threed", "howto-3d"],
+];
+
 const files = import.meta.glob("./guides/*.md", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const howtoFiles = import.meta.glob("./howto/*.md", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
 /** The reference entry as a page: summary, then properties, methods, signals and an example. */
 function referencePage(e: RefEntry): HelpPage {
@@ -55,8 +71,13 @@ export function helpPages(): HelpPage[] {
     const title = body.match(/^#\s+(.+)$/m)?.[1] ?? file;
     return { id, title, section: "Guides", body };
   });
+  const howtos: HelpPage[] = HOWTO_ORDER.map(([file, id]) => {
+    const body = howtoFiles[`./howto/${file}.md`] ?? `# ${file}\n\n(missing)`;
+    const title = body.match(/^#\s+(.+)$/m)?.[1] ?? file;
+    return { id, title, section: "How do I…", body };
+  });
   const refs = REFERENCE.map(referencePage);
-  cached = [...guides, ...refs.filter((p) => p.section === "Scripting API"), ...refs.filter((p) => p.section === "Nodes").sort((a, b) => a.title.localeCompare(b.title))];
+  cached = [...howtos, ...guides, ...refs.filter((p) => p.section === "Scripting API"), ...refs.filter((p) => p.section === "Nodes").sort((a, b) => a.title.localeCompare(b.title))];
   return cached;
 }
 

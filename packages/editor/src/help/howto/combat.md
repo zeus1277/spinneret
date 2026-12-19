@@ -1,0 +1,222 @@
+# Health, damage & enemies
+
+## How do I give the player health?
+<!-- keywords: hp, lives, hearts, hit points -->
+```ts
+import { CharacterBody2D, Signal, Game } from "@engine/runtime";
+
+export default class Player extends CharacterBody2D {
+  health = 3;
+  readonly healthChanged = new Signal<[number]>();
+
+  hurt(amount = 1) {
+    this.health -= amount;
+    this.healthChanged.emit(this.health);
+    if (this.health <= 0) void Game.changeScene("scenes/gameover.scene.json");
+  }
+}
+```
+
+Show it on screen with a [health bar](help:howto-ui).
+
+## How do I damage the player when they touch an enemy or spikes?
+<!-- keywords: hazard, spikes, lava, hurt zone, enemy touch, collision damage -->
+Give the enemy or spikes an **Area2D** (with a CollisionShape2D) and this script:
+
+```ts
+import { Area2D, Node } from "@engine/runtime";
+
+export default class Hurts extends Area2D {
+  damage = 1;
+
+  _ready() {
+    this.bodyEntered.connect((body) => (body as Node & { hurt?(n: number): void }).hurt?.(this.damage));
+  }
+}
+```
+
+## How do I make the player flash and be invincible after a hit?
+<!-- keywords: i-frames, invulnerable, blink, damage flash, red flash -->
+```ts
+private invincible = 0;
+
+hurt(amount = 1) {
+  if (this.invincible > 0) return;
+  this.health -= amount;
+  this.invincible = 1; // second
+}
+
+_process(delta: number) {
+  const sprite = this.getNode<AnimatedSprite2D>("Sprite");
+  if (this.invincible > 0) {
+    this.invincible -= delta;
+    if (sprite) sprite.visible = Math.floor(this.invincible * 20) % 2 === 0; // blink
+  } else if (sprite) sprite.visible = true;
+}
+```
+
+For a red flash instead, set `sprite.modulate = "#ff6666"` and back to `"#ffffff"` after a moment.
+
+## How do I knock the player back when hit?
+<!-- keywords: knockback, push back, bounce off -->
+In `hurt()`, push the player away from the danger, then let normal movement take over:
+
+```ts
+private knockback = 0;
+
+hurt(amount: number, fromX: number) {
+  this.velocity = { x: Math.sign(this.position.x - fromX) * 200, y: -150 };
+  this.knockback = 0.2; // skip the input-driven velocity for 0.2 s
+}
+
+// in _physicsProcess: only steer when not being knocked back
+if ((this.knockback -= delta) <= 0) this.velocity.x = Input.getAxis("move_left", "move_right") * this.speed;
+```
+
+## How do I make an enemy walk back and forth?
+<!-- keywords: patrol, goomba, walking enemy, turn around at walls -->
+```ts
+import { CharacterBody2D } from "@engine/runtime";
+
+export default class Patrol extends CharacterBody2D {
+  speed = 40;
+  dir = 1;
+
+  _physicsProcess(delta: number) {
+    this.velocity.y += 720 * delta;
+    this.velocity.x = this.speed * this.dir;
+    this.moveAndSlide(delta);
+    if (this.isOnWall()) this.dir *= -1;
+  }
+}
+```
+
+## How do I make an enemy chase the player?
+<!-- keywords: follow player, ai, hunt, seek -->
+```ts
+import { CharacterBody2D, Node2D } from "@engine/runtime";
+
+export default class Chaser extends CharacterBody2D {
+  speed = 50;
+  sight = 150; // pixels
+
+  _physicsProcess(delta: number) {
+    const player = this.getNode<Node2D>("../Player");
+    if (!player) return;
+    const dx = player.globalPosition.x - this.globalPosition.x;
+    const dy = player.globalPosition.y - this.globalPosition.y;
+    const dist = Math.hypot(dx, dy);
+    this.velocity = dist < this.sight && dist > 1 ? { x: (dx / dist) * this.speed, y: (dy / dist) * this.speed } : { x: 0, y: 0 };
+    this.moveAndSlide(delta);
+  }
+}
+```
+
+That's for top-down games. In a platformer, only chase on x and keep gravity.
+
+## How do I stomp enemies by jumping on them?
+<!-- keywords: jump on head, mario stomp, bounce on enemy -->
+Put a small **Area2D** on top of the enemy (its "head"):
+
+```ts
+_ready() {
+  this.bodyEntered.connect((body) => {
+    if (body.name !== "Player") return;
+    (body as CharacterBody2D).velocity.y = -200; // bounce
+    this.parent?.queueFree(); // the enemy this head belongs to
+  });
+}
+```
+
+## How do I shoot bullets?
+<!-- keywords: projectile, fire, gun, shoot, bullet -->
+1. Make `scenes/bullet.scene.json`: an **Area2D** with a sprite and a CollisionShape2D, and this script:
+
+```ts
+import { Area2D, Node } from "@engine/runtime";
+
+export default class Bullet extends Area2D {
+  speed = 300;
+  dir = 1;
+  life = 2;
+
+  _ready() {
+    this.bodyEntered.connect((body) => {
+      (body as Node & { hurt?(n: number): void }).hurt?.(1);
+      this.queueFree();
+    });
+  }
+
+  _process(delta: number) {
+    this.position.x += this.speed * this.dir * delta;
+    if ((this.life -= delta) <= 0) this.queueFree();
+  }
+}
+```
+
+2. Fire it from the player:
+
+```ts
+if (Input.isActionJustPressed("shoot")) void this.fire();
+
+async fire() {
+  const b = (await Game.instantiate("scenes/bullet.scene.json")) as Bullet;
+  const { x, y } = this.globalPosition;
+  b.position.set(x + 10 * this.facing, y);
+  b.dir = this.facing;
+  Game.currentScene?.addChild(b);
+}
+```
+
+## How do I limit how fast the player can shoot?
+<!-- keywords: fire rate, cooldown, rate of fire -->
+```ts
+private cooldown = 0;
+
+_process(delta: number) {
+  this.cooldown -= delta;
+  if (Input.isActionPressed("shoot") && this.cooldown <= 0) {
+    void this.fire();
+    this.cooldown = 0.25; // 4 shots a second
+  }
+}
+```
+
+## How do I spawn enemies over time?
+<!-- keywords: waves, spawner, spawn point, endless enemies -->
+```ts
+import { Node2D, Game } from "@engine/runtime";
+
+export default class Spawner extends Node2D {
+  every = 3; // seconds
+  private t = 0;
+
+  _process(delta: number) {
+    if ((this.t += delta) < this.every) return;
+    this.t = 0;
+    void Game.instantiate("scenes/enemy.scene.json").then((e) => {
+      const { x, y } = this.globalPosition;
+      (e as Node2D).position.set(x, y);
+      Game.currentScene?.addChild(e);
+    });
+  }
+}
+```
+
+## How do I show an explosion or sparks when something is hit?
+<!-- keywords: hit effect, death effect, particles on hit, burst -->
+Make a one-shot **Particles2D** scene that frees itself ([Particles guide](help:guide-particles)), then spawn it at the spot:
+
+```ts
+const fx = (await Game.instantiate("scenes/sparkle.scene.json")) as Node2D;
+const { x, y } = this.globalPosition;
+fx.position.set(x, y);
+Game.currentScene?.addChild(fx);
+```
+
+## How do I find the distance between two nodes?
+<!-- keywords: how far, range, close to, near -->
+```ts
+const a = this.globalPosition, b = other.globalPosition;
+const distance = Math.hypot(b.x - a.x, b.y - a.y);
+```

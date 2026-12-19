@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { createNode, listNodeTypes, propsOf } from "@engine/runtime";
 import { renderMarkdown } from "../src/help/markdown";
 import { REFERENCE } from "../src/help/reference";
-import { helpPages, searchHelp, pageForType } from "../src/help/index";
+import { helpPages, pageForType } from "../src/help/index";
 
 describe("markdown", () => {
   it("renders headings, paragraphs, lists, code and inline styles", () => {
@@ -74,12 +74,52 @@ describe("help pages", () => {
     expect(broken).toEqual([]);
   });
 
-  it("search ranks title matches first, then headings and members, then text", () => {
-    const r = searchHelp("jump");
-    expect(r.length).toBeGreaterThan(0);
-    const titles = searchHelp("CharacterBody2D").map((x) => x.page.title);
-    expect(titles[0]).toBe("CharacterBody2D");
-    expect(searchHelp("isActionJustPressed")[0].page.title).toBe("Input");
-    expect(searchHelp("zzzz-nothing")).toEqual([]);
+  it("search: node names and API names land on their reference pages", async () => {
+    const { indexSections, searchSections } = await import("../src/help/search");
+    const index = indexSections(pages);
+    expect(searchSections(index, "jump").length).toBeGreaterThan(5);
+    expect(searchSections(index, "CharacterBody2D")[0].pageTitle).toBe("CharacterBody2D");
+    expect(searchSections(index, "isActionJustPressed")[0].pageTitle).toBe("Input");
+    expect(searchSections(index, "processMode")[0].pageTitle).toBe("Node");
+    expect(searchSections(index, "zzzz nothing")).toEqual([]);
+  });
+});
+
+describe("code examples use the real engine", () => {
+  it("imports only what @engine/runtime exports, and calls real Game / Input / SaveData members", async () => {
+    const runtime = (await import("@engine/runtime")) as Record<string, unknown>;
+    const problems: string[] = [];
+    for (const p of helpPages()) {
+      for (const block of p.body.matchAll(/```ts\n([\s\S]*?)```/g)) {
+        const code = block[1];
+        for (const imp of code.matchAll(/import\s*\{([^}]*)\}\s*from\s*"@engine\/runtime"/g)) {
+          for (const raw of imp[1].split(",")) {
+            const name = raw.replace(/^\s*type\s+/, "").trim();
+            if (name && !raw.trim().startsWith("type ") && !(name in runtime)) problems.push(`${p.id}: imports ${name}`);
+          }
+        }
+        for (const [api, obj] of [
+          ["Game", runtime.Game],
+          ["Input", runtime.Input],
+          ["SaveData", runtime.SaveData],
+        ] as const) {
+          for (const m of code.matchAll(new RegExp(`\\b${api}\\.(\\w+)`, "g")))
+            if (!(m[1] in (obj as object))) problems.push(`${p.id}: ${api}.${m[1]}`);
+        }
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+
+  it("has lots of how-to recipes, and 'pause' finds them first", async () => {
+    const { indexSections, searchSections } = await import("../src/help/search");
+    const pages = helpPages();
+    const recipes = indexSections(pages).filter((s) => s.pageSection === "How do I…" && /^how do i/i.test(s.heading));
+    expect(recipes.length).toBeGreaterThanOrEqual(60);
+    const r = searchSections(indexSections(pages), "pause");
+    expect(r[0].heading.toLowerCase()).toContain("pause");
+    expect(r[0].pageSection).toBe("How do I…");
+    const pages_hit = new Set(r.map((x) => x.pageId));
+    for (const id of ["ref-Game", "ref-Node", "guide-ui", "guide-scenes"]) expect(pages_hit).toContain(id);
   });
 });
