@@ -128,3 +128,34 @@ describe("Particles3D", () => {
     expect(p.aliveCount()).toBe(p.amount);
   });
 });
+
+describe("particle rotation and flipbooks", () => {
+  it("spawns at an angle in range and spins", async () => {
+    const { frameFor } = await import("../src/index");
+    const s = new ParticleSim(2, 3);
+    const cfg = base({ amount: 20, explosiveness: 1, angleMin: 10, angleMax: 20, spinMin: 90, spinMax: 90 });
+    s.update(0.001, cfg, true, origin2, [0, -1]);
+    for (let i = 0; i < 20; i++) {
+      const deg = (s.rot[i] * 180) / Math.PI;
+      expect(deg).toBeGreaterThanOrEqual(10);
+      expect(deg).toBeLessThanOrEqual(20);
+    }
+    const before = s.rot[0];
+    s.update(0.5, cfg, true, origin2, [0, -1]);
+    expect(((s.rot[0] - before) * 180) / Math.PI).toBeCloseTo(45, 0);
+    expect(frameFor(0, 4)).toBe(0);
+    expect(frameFor(0.5, 4)).toBe(2);
+    expect(frameFor(0.999, 4)).toBe(3);
+    expect(frameFor(1, 4)).toBe(3);
+    expect(frameFor(0.7, 1)).toBe(0);
+  });
+
+  it("saves flipbook and spin settings", () => {
+    const p = new Particles2D();
+    p.hframes = 4;
+    p.animate = true;
+    p.spinMax = 180;
+    const copy = deserializeScene(serializeScene(p)) as Particles2D;
+    expect([copy.hframes, copy.animate, copy.spinMax]).toEqual([4, true, 180]);
+  });
+});

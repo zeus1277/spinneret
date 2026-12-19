@@ -25,6 +25,13 @@ export const EMITTER_PROPS: PropDef[] = [
   { name: "colorEnd", kind: "color" },
   { name: "fadeOut", kind: "boolean" },
   { name: "blend", kind: "enum", options: ["normal", "add"] },
+  { name: "angleMin", kind: "number" },
+  { name: "angleMax", kind: "number" },
+  { name: "spinMin", kind: "number" },
+  { name: "spinMax", kind: "number" },
+  { name: "hframes", kind: "number" },
+  { name: "vframes", kind: "number" },
+  { name: "animate", kind: "boolean" },
 ];
 
 /**
@@ -63,6 +70,15 @@ export class Particles2D extends Node2D {
   fadeOut = true;
   blend: "normal" | "add" = "normal";
   localCoords = false;
+  angleMin = 0;
+  angleMax = 0;
+  spinMin = 0;
+  spinMax = 0;
+  /** Flipbook: the texture is a grid of hframes × vframes frames. */
+  hframes = 1;
+  vframes = 1;
+  /** Play the flipbook once over each particle's life (otherwise each particle picks a random frame). */
+  animate = true;
   /** A one-shot emitter has finished (every particle is gone). */
   readonly finished = new Signal<[]>();
 

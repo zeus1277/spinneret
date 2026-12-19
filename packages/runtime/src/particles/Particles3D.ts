@@ -39,6 +39,13 @@ export class Particles3D extends Node3D {
   fadeOut = true;
   blend: "normal" | "add" = "add";
   localCoords = false;
+  angleMin = 0;
+  angleMax = 0;
+  spinMin = 0;
+  spinMax = 0;
+  hframes = 1;
+  vframes = 1;
+  animate = true;
   readonly finished = new Signal<[]>();
 
   readonly sim = new ParticleSim(3);

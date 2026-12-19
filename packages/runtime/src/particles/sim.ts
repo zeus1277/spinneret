@@ -18,7 +18,19 @@ export type EmitterSettings = {
   damping: number;
   /** Particles start anywhere within this distance of the emitter. */
   radius: number;
+  /** Starting rotation range, in degrees. */
+  angleMin?: number;
+  angleMax?: number;
+  /** Spin speed range, in degrees per second. */
+  spinMin?: number;
+  spinMax?: number;
 };
+
+/** Which flipbook frame a particle shows at `life` (0..1), playing the frames once over its life. */
+export function frameFor(life: number, frames: number): number {
+  if (frames <= 1) return 0;
+  return Math.min(frames - 1, Math.max(0, Math.floor(life * frames)));
+}
 
 /** A small seeded random generator (mulberry32), so effects can be repeatable. */
 function rng(seed: number) {
@@ -40,6 +52,9 @@ export class ParticleSim {
   pos = new Float32Array(0);
   vel = new Float32Array(0);
   life = new Float32Array(0);
+  /** Rotation of each particle, in radians. */
+  rot = new Float32Array(0);
+  private spin = new Float32Array(0);
   /** A one-shot has emitted its round and every particle has died. */
   finished = false;
   private age = new Float32Array(0);
@@ -73,6 +88,8 @@ export class ParticleSim {
     this.vel = new Float32Array(n * this.dims);
     this.age = new Float32Array(n);
     this.life = new Float32Array(n).fill(-1);
+    this.rot = new Float32Array(n);
+    this.spin = new Float32Array(n);
     this.nextSlot = 0;
   }
 
@@ -96,6 +113,7 @@ export class ParticleSim {
         this.vel[i * d + k] = (this.vel[i * d + k] + (s.gravity[k] ?? 0) * dt) * damp;
         this.pos[i * d + k] += this.vel[i * d + k] * dt;
       }
+      this.rot[i] += this.spin[i] * dt;
       this.life[i] = this.age[i] / s.lifetime;
     }
 
@@ -142,6 +160,11 @@ export class ParticleSim {
       this.pos[i * d + k] = (origin[k] ?? 0) + off[k];
       this.vel[i * d + k] = v[k] * speed;
     }
+    const DEG = Math.PI / 180;
+    const a0 = s.angleMin ?? 0, a1 = s.angleMax ?? a0;
+    const s0 = s.spinMin ?? 0, s1 = s.spinMax ?? s0;
+    this.rot[i] = (a0 + (a1 - a0) * r()) * DEG;
+    this.spin[i] = (s0 + (s1 - s0) * r()) * DEG;
     this.age[i] = 0;
     this.life[i] = 0;
   }

@@ -44,6 +44,6 @@ export { Game, createGameRuntime, type Autoload, type GameRuntime, type GameRunt
 export { SaveData, type StorageLike } from "./SaveData";
 export { Particles2D } from "./particles/Particles2D";
 export { Particles3D } from "./particles/Particles3D";
-export { ParticleSim, type EmitterSettings } from "./particles/sim";
+export { ParticleSim, frameFor, type EmitterSettings } from "./particles/sim";
 export { WorldEnvironment, findEnvironment } from "./environment/WorldEnvironment";
 export { EnvironmentParts } from "./environment/EnvironmentParts";

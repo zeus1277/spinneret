@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { ParticleSim } from "./sim";
+import { frameFor, type ParticleSim } from "./sim";
 
 let dot: THREE.DataTexture | null = null;
 /** The default particle: a soft round dot, made in code so it needs no image file. */
@@ -22,14 +22,19 @@ export function softDot(): THREE.Texture {
 /** Instanced quads with a per-particle colour (including alpha). */
 export function particleMaterial(map: THREE.Texture): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    uniforms: { map: { value: map } },
+    uniforms: { map: { value: map }, grid: { value: new THREE.Vector2(1, 1) } },
     vertexShader: /* glsl */ `
       attribute vec4 aColor;
+      attribute float aFrame;
+      uniform vec2 grid;
       varying vec4 vColor;
       varying vec2 vUv;
       void main() {
         vColor = aColor;
-        vUv = uv;
+        // Flipbook: pick this particle's cell of the hframes × vframes grid (row 0 at the top).
+        float col = mod(aFrame, grid.x);
+        float row = floor(aFrame / grid.x);
+        vUv = vec2((col + uv.x) / grid.x, 1.0 - (row + 1.0 - uv.y) / grid.y);
         gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
       }`,
     fragmentShader: /* glsl */ `
@@ -56,6 +61,9 @@ type Look = {
   colorEnd: string;
   fadeOut: boolean;
   blend: "normal" | "add";
+  hframes: number;
+  vframes: number;
+  animate: boolean;
 };
 
 const ca = new THREE.Color();
@@ -65,6 +73,7 @@ const inv = new THREE.Matrix4();
 const p = new THREE.Vector3();
 const q = new THREE.Quaternion();
 const s = new THREE.Vector3();
+const zAxis = new THREE.Vector3(0, 0, 1);
 
 /**
  * Copy live particles into the mesh's instances. `space` is the emitter's object when particles are in world
@@ -79,11 +88,19 @@ export function writeInstances(mesh: THREE.InstancedMesh, sim: ParticleSim, look
     // Grow: InstancedMesh can't resize, so swap in bigger buffers.
     mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(n * 16), 16);
     geo.setAttribute("aColor", new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4));
+    geo.setAttribute("aFrame", new THREE.InstancedBufferAttribute(new Float32Array(n), 1));
     mat.needsUpdate = true;
   }
-  if (!mesh.geometry.getAttribute("aColor")) mesh.geometry.setAttribute("aColor", new THREE.InstancedBufferAttribute(new Float32Array(Math.max(n, 1) * 4), 4));
+  if (!mesh.geometry.getAttribute("aColor")) {
+    mesh.geometry.setAttribute("aColor", new THREE.InstancedBufferAttribute(new Float32Array(Math.max(n, 1) * 4), 4));
+    mesh.geometry.setAttribute("aFrame", new THREE.InstancedBufferAttribute(new Float32Array(Math.max(n, 1)), 1));
+  }
   const colors = mesh.geometry.getAttribute("aColor") as THREE.InstancedBufferAttribute;
+  const frameAttr = mesh.geometry.getAttribute("aFrame") as THREE.InstancedBufferAttribute;
+  const hf = Math.max(1, Math.floor(look.hframes || 1)), vf = Math.max(1, Math.floor(look.vframes || 1));
   const mat = mesh.material as THREE.ShaderMaterial;
+  (mat.uniforms.grid.value as THREE.Vector2).set(hf, vf);
+  const frames = hf * vf;
   const additive = look.blend === "add" ? THREE.AdditiveBlending : THREE.NormalBlending;
   if (mat.blending !== additive) {
     mat.blending = additive;
@@ -102,14 +119,18 @@ export function writeInstances(mesh: THREE.InstancedMesh, sim: ParticleSim, look
     if (life < 0) continue;
     const scale = look.size * (look.scaleStart + (look.scaleEnd - look.scaleStart) * life);
     p.set(sim.pos[i * d], sim.pos[i * d + 1], d === 3 ? sim.pos[i * d + 2] : 0);
-    q.copy(billboard ?? q.identity());
+    // Spin around the axis facing the viewer.
+    q.setFromAxisAngle(zAxis, sim.rot[i]);
+    if (billboard) q.premultiply(billboard);
     m.compose(p, q, s.set(scale, scale, scale));
     if (space) m.premultiply(inv);
     mesh.setMatrixAt(k, m);
+    frameAttr.setX(k, look.animate ? frameFor(life, frames) : i % frames);
     colors.setXYZW(k, ca.r + (cb.r - ca.r) * life, ca.g + (cb.g - ca.g) * life, ca.b + (cb.b - ca.b) * life, look.fadeOut ? 1 - life : 1);
     k++;
   }
   mesh.count = k;
   mesh.instanceMatrix.needsUpdate = true;
   colors.needsUpdate = true;
+  frameAttr.needsUpdate = true;
 }
