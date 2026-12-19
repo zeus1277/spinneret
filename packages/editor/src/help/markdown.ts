@@ -3,6 +3,8 @@
  * and links. Everything is escaped first, so a page can never inject HTML; only the tags made here appear.
  * Links: `help:page-id` opens another Help page, http(s) opens in the browser, anything else becomes plain text.
  */
+import { slug } from "./search";
+
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 function inline(text: string): string {
@@ -48,13 +50,15 @@ export function renderMarkdown(md: string): string {
       out.push(`<pre${lang}><code>${esc(code.join("\n"))}</code></pre>`);
       continue;
     }
+    // Hidden notes for search, like <!-- keywords: pause, freeze -->
+    if (/^\s*<!--.*-->\s*$/.test(line)) continue;
     const h = line.match(/^(#{1,4})\s+(.*)$/);
     const ul = line.match(/^\s*[-*]\s+(.*)$/);
     const ol = line.match(/^\s*\d+\.\s+(.*)$/);
     if (h) {
       flushPara();
       flushList();
-      out.push(`<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`);
+      out.push(`<h${h[1].length} id="${slug(h[2])}">${inline(h[2])}</h${h[1].length}>`);
     } else if (ul || ol) {
       flushPara();
       const tag = ul ? "ul" : "ol";

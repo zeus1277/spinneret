@@ -1,6 +1,6 @@
 import { REFERENCE, type RefEntry } from "./reference";
 
-export type HelpPage = { id: string; title: string; section: "Guides" | "Nodes" | "Scripting API"; body: string };
+export type HelpPage = { id: string; title: string; section: "How do I…" | "Guides" | "Nodes" | "Scripting API"; body: string };
 
 /** Guide files, in the order they're listed. */
 const GUIDE_ORDER: [file: string, id: string][] = [

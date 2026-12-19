@@ -7,7 +7,7 @@ import { helpPages, searchHelp, pageForType } from "../src/help/index";
 describe("markdown", () => {
   it("renders headings, paragraphs, lists, code and inline styles", () => {
     const html = renderMarkdown("# Title\n\nSome **bold**, *soft* and `code`.\n\n- one\n- two\n\n1. first\n2. second\n\n```ts\nconst x = 1;\n```");
-    expect(html).toContain("<h1>Title</h1>");
+    expect(html).toContain(`<h1 id="title">Title</h1>`);
     expect(html).toContain("<p>Some <strong>bold</strong>, <em>soft</em> and <code>code</code>.</p>");
     expect(html).toContain("<ul><li>one</li><li>two</li></ul>");
     expect(html).toContain("<ol><li>first</li><li>second</li></ol>");
