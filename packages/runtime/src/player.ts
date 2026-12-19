@@ -2,6 +2,7 @@ import type { Node } from "./Node";
 import type { FetchSceneJSON } from "./instancing";
 import type { ScriptLoader } from "./scripts";
 import { createGameRuntime, type Autoload, type GameRuntime } from "./game";
+import { SaveData } from "./SaveData";
 import { SceneTree } from "./SceneTree";
 import { Viewport } from "./Viewport";
 import { PhysicsWorld, sceneHasPhysics } from "./physics/PhysicsWorld";
@@ -29,6 +30,7 @@ export type PlayerOptions = {
 
 /** Load a scene, attach its scripts and run it until stop() is called. Used by Play and by exported games. */
 export async function runPlayer(opts: PlayerOptions): Promise<{ stop(): void; tree: SceneTree; game: GameRuntime }> {
+  if (opts.name) SaveData.setNamespace(opts.name);
   let physics: PhysicsWorld | undefined;
   let physics2d: PhysicsWorld2D | undefined;
   let game: GameRuntime | undefined;

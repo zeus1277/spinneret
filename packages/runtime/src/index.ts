@@ -41,3 +41,4 @@ export { sampleTrack, lerpValue, type Ease, type Key, type Track, type Animation
 export { isPlayable, type Playable } from "./animation/Playable";
 export { AnimationTree, type StateMachine, type SMState, type SMTransition } from "./animation/AnimationTree";
 export { Game, createGameRuntime, type Autoload, type GameRuntime, type GameRuntimeOptions } from "./game";
+export { SaveData, type StorageLike } from "./SaveData";
