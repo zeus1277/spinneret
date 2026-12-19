@@ -1,0 +1,176 @@
+{
+  "version": 1,
+  "root": {
+    "type": "Node2D",
+    "name": "Title",
+    "script": "scripts/Title.ts",
+    "props": {
+      "rotationDegrees": 0,
+      "scale": [
+        1,
+        1
+      ],
+      "zIndex": 0,
+      "ySort": false,
+      "visible": true,
+      "position": [
+        0,
+        0
+      ]
+    },
+    "children": [
+      {
+        "type": "Sprite2D",
+        "name": "Background",
+        "props": {
+          "position": [
+            0,
+            0
+          ],
+          "rotationDegrees": 0,
+          "scale": [
+            1,
+            1
+          ],
+          "zIndex": -10,
+          "ySort": false,
+          "visible": true,
+          "texture": "assets/background.png",
+          "centered": false,
+          "flipH": false,
+          "flipV": false,
+          "hframes": 1,
+          "vframes": 1,
+          "frame": 0,
+          "modulate": "#ffffff"
+        },
+        "children": []
+      },
+      {
+        "type": "Particles2D",
+        "name": "Fireflies",
+        "props": {
+          "rotationDegrees": 0,
+          "scale": [
+            1,
+            1
+          ],
+          "zIndex": 1,
+          "ySort": false,
+          "visible": true,
+          "position": [
+            160,
+            150
+          ],
+          "emitting": true,
+          "amount": 24,
+          "lifetime": 3,
+          "oneShot": false,
+          "explosiveness": 0,
+          "spread": 50,
+          "speedMin": 6,
+          "speedMax": 16,
+          "damping": 0,
+          "radius": 150,
+          "size": 2,
+          "scaleStart": 1,
+          "scaleEnd": 0.6,
+          "colorStart": "#fff7b0",
+          "colorEnd": "#ffd34a",
+          "fadeOut": true,
+          "blend": "add",
+          "direction": [
+            0,
+            -1
+          ],
+          "gravity": [
+            0,
+            0
+          ],
+          "texture": "",
+          "localCoords": false
+        },
+        "children": []
+      },
+      {
+        "type": "Label",
+        "name": "Name",
+        "props": {
+          "anchor": "center",
+          "offset": [
+            0,
+            -60
+          ],
+          "size": [
+            0,
+            0
+          ],
+          "visible": true,
+          "text": "Pixel Hop",
+          "fontSize": 56,
+          "color": "#ffffff"
+        },
+        "children": []
+      },
+      {
+        "type": "Label",
+        "name": "Best",
+        "props": {
+          "anchor": "center",
+          "offset": [
+            0,
+            0
+          ],
+          "size": [
+            0,
+            0
+          ],
+          "visible": true,
+          "text": "",
+          "fontSize": 18,
+          "color": "#ffe27a"
+        },
+        "children": []
+      },
+      {
+        "type": "Button",
+        "name": "Play",
+        "props": {
+          "anchor": "center",
+          "offset": [
+            0,
+            60
+          ],
+          "size": [
+            0,
+            0
+          ],
+          "visible": true,
+          "text": "\u25b6  Play",
+          "fontSize": 22
+        },
+        "children": []
+      },
+      {
+        "type": "Label",
+        "name": "Hint",
+        "props": {
+          "anchor": "bottom",
+          "offset": [
+            0,
+            14
+          ],
+          "size": [
+            0,
+            0
+          ],
+          "visible": true,
+          "text": "Enter / Space or click Play",
+          "fontSize": 14,
+          "color": "#ffffff"
+        },
+        "children": []
+      }
+    ]
+  }
+}

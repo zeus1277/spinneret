@@ -22,6 +22,30 @@
     },
     "children": [
       {
+        "type": "WorldEnvironment",
+        "name": "WorldEnvironment",
+        "props": {
+          "background": "sky",
+          "color": "#4d5566",
+          "skyTop": "#2f6fd0",
+          "skyHorizon": "#d8e9f7",
+          "skyBottom": "#4a4f57",
+          "ambientColor": "#dfe8ff",
+          "ambientEnergy": 0.7,
+          "fog": true,
+          "fogColor": "#d8e9f7",
+          "fogNear": 12,
+          "fogFar": 45,
+          "toneMapping": "aces",
+          "exposure": 1.1,
+          "bloom": true,
+          "bloomStrength": 0.55,
+          "bloomThreshold": 0.85,
+          "bloomRadius": 0.4
+        },
+        "children": []
+      },
+      {
         "type": "Camera3D",
         "name": "Camera3D",
         "props": {
@@ -65,7 +89,8 @@
             1
           ],
           "color": "#ffffff",
-          "intensity": 1.5
+          "intensity": 1.5,
+          "shadows": true
         },
         "children": []
       },
@@ -175,7 +200,59 @@
           },
           "color": "#e07a3f"
         },
-        "children": []
+        "children": [
+          {
+            "type": "Particles3D",
+            "name": "Sparkles",
+            "props": {
+              "position": [
+                0,
+                0.6,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "emitting": true,
+              "amount": 30,
+              "lifetime": 1.6,
+              "oneShot": false,
+              "explosiveness": 0,
+              "spread": 40,
+              "speedMin": 0.4,
+              "speedMax": 0.9,
+              "damping": 0.3,
+              "radius": 0.3,
+              "size": 0.12,
+              "scaleStart": 1,
+              "scaleEnd": 0.2,
+              "colorStart": "#fff2a8",
+              "colorEnd": "#ff9a3c",
+              "fadeOut": true,
+              "blend": "add",
+              "direction": [
+                0,
+                1,
+                0
+              ],
+              "gravity": [
+                0,
+                -0.3,
+                0
+              ],
+              "texture": "",
+              "localCoords": false
+            },
+            "children": []
+          }
+        ]
       },
       {
         "type": "RigidBody3D",

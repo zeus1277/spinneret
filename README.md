@@ -113,7 +113,61 @@ tree.set("onFloor", this.isOnFloor());
 tree.set("moving", Math.abs(this.velocity.x) > 1);
 ```
 
-Pixel Hop uses both: the hero's idle/run/jump come from an AnimationTree, and the coins bob with an AnimationPlayer.
+Pixel Hop uses both: the hero's idle/run/jump come from an AnimationTree, and the coins bob with an AnimationPlayer. It also has a title screen, a `Global` autoload that saves your best time, and coins that burst into particles.
+
+## Scenes, spawning and autoloads
+
+A game is many scenes: a title screen, levels, a bullet, an explosion. From a script:
+
+```ts
+await Game.changeScene("scenes/level2.scene.json");    // swap the whole level
+await Game.reloadScene();                              // start this level over
+const fx = await Game.instantiate("scenes/sparkle.scene.json"); // spawn a copy of a scene
+fx.position.set(x, y);
+Game.currentScene?.addChild(fx);                       // it gets _ready and physics automatically
+```
+
+**Autoloads** are scripts or scenes that are always loaded, whatever scene is running. They're good for score, settings and music. Add them in **⚙ Project → Autoload**, then reach one from any script with `Game.autoload<Global>("Global")` or `this.getNode("/root/Global")`. **⚙ Project → General** sets the **main scene**. **▶ Play** (F5) starts there, and **▶ Scene** (F6) runs just the scene you're editing.
+
+## Save data
+
+```ts
+SaveData.set("best", 12.4);            // survives closing the game
+const best = SaveData.get("best", 0);  // 0 if nothing saved yet
+```
+
+Values are stored as JSON, separately for each game, in the browser's storage. If the browser blocks storage, they last until the game closes.
+
+## Output and Assets
+
+The panel under the scene view has tabs:
+
+- **Output** shows everything your game prints (`console.log`, warnings, errors, script crashes) while you play. Repeated lines are counted, and you can filter to warnings or errors. A red badge appears when an error arrives while you're on another tab.
+- **Assets** is a grid of your project's files with thumbnails. Search it, filter by kind (images, sprites, tilesets, scenes, models, sounds, scripts), drag things into the scene, double-click to open, and ▶ to hear a sound.
+- **Animation** and **State Machine** appear here when you select an AnimationPlayer or AnimationTree.
+
+Click the open tab (or ▾) to fold the panel away.
+
+## Particles
+
+**Particles2D** and **Particles3D** make sparks, dust, smoke and fireflies. Set **Amount** and **Lifetime**, then:
+
+- **Direction** and **Spread** for where particles head, **Speed Min/Max**, **Gravity** and **Damping** for how they move;
+- **Size**, **Scale Start/End**, **Color Start/End** and **Fade Out** for how they look, plus a **Texture** if you want one;
+- **Blend**: `add` for glows.
+
+**Explosiveness 1** fires them all at once. **One Shot** fires a single burst and then emits `finished`, which is handy for removing the effect. Particles preview live in the editor. They stay in the world when the emitter moves unless you tick **Local Coords**.
+
+## 3D environment
+
+Add a **WorldEnvironment** to a 3D scene for:
+
+- a gradient **sky** (or a plain color),
+- **ambient** light and **fog**,
+- **tone mapping** (ACES / AgX) and **exposure**,
+- **bloom**, the glow on bright things.
+
+Turn on **Shadows** on a DirectionalLight3D or OmniLight3D. Meshes and models cast and receive shadows by default; switch that off per mesh with **Cast Shadow** / **Receive Shadow**. Crate Push shows all of it.
 
 ## Prefabs (reusable scenes)
 

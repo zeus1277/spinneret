@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "root": {
+    "type": "Particles2D",
+    "name": "Sparkle",
+    "script": "scripts/Sparkle.ts",
+    "props": {
+      "rotationDegrees": 0,
+      "scale": [
+        1,
+        1
+      ],
+      "zIndex": 0,
+      "ySort": false,
+      "visible": true,
+      "position": [
+        0,
+        0
+      ],
+      "emitting": true,
+      "amount": 16,
+      "lifetime": 0.55,
+      "oneShot": true,
+      "explosiveness": 1,
+      "spread": 360,
+      "speedMin": 25,
+      "speedMax": 70,
+      "damping": 2,
+      "radius": 2,
+      "size": 3,
+      "scaleStart": 1,
+      "scaleEnd": 0.3,
+      "colorStart": "#ffe14a",
+      "colorEnd": "#ff6a1a",
+      "fadeOut": true,
+      "blend": "normal",
+      "direction": [
+        0,
+        -1
+      ],
+      "gravity": [
+        0,
+        60
+      ],
+      "texture": "",
+      "localCoords": false
+    },
+    "children": []
+  }
+}

@@ -1,7 +1,13 @@
 {
   "name": "Pixel Hop",
   "type": "2d",
-  "mainScene": "scenes/main.scene.json",
+  "mainScene": "scenes/title.scene.json",
+  "autoload": [
+    {
+      "name": "Global",
+      "path": "scripts/Global.ts"
+    }
+  ],
   "input": {
     "ui_accept": [
       "Enter",

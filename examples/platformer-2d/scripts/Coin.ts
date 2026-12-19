@@ -1,21 +1,20 @@
-import { Area2D, Node } from "@engine/runtime";
+import { Area2D, Node, Node2D, Game } from "@engine/runtime";
 
-/** Bobs up and down (its sprite spins on its own), and disappears when the player touches it. */
+/** Disappears in a burst of sparkles when the player touches it (the Bob AnimationPlayer makes it float). */
 export default class Coin extends Area2D {
-  private time = Math.random();
-  private baseY = 0;
-
   _ready() {
-    this.baseY = this.position.y;
     this.bodyEntered.connect((body) => {
       if (body.name !== "Player") return;
       this.getNode<Node & { addCoin(): void }>("../../HUD")?.addCoin();
+      void this.sparkle();
       this.queueFree();
     });
   }
 
-  _process(delta: number) {
-    this.time += delta;
-    this.position.y = this.baseY + Math.round(Math.sin(this.time * 3) * 2);
+  private async sparkle() {
+    const { x, y } = this.globalPosition;
+    const fx = (await Game.instantiate("scenes/sparkle.scene.json")) as Node2D;
+    fx.position.set(x, y);
+    Game.currentScene?.addChild(fx);
   }
 }
