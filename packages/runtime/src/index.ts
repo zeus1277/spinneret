@@ -36,3 +36,5 @@ export { AnimatedSprite2D, type SpriteFramesData } from "./nodes2d/AnimatedSprit
 export { TileMapLayer, CHUNK as TILE_CHUNK } from "./tiles/TileMapLayer";
 export { loadTileSet, tileUV, type TileSetData, type LoadedTileSet } from "./tiles/TileSet";
 export { mergeRects, type CellRect } from "./tiles/mergeRects";
+export { AnimationPlayer } from "./animation/AnimationPlayer";
+export { sampleTrack, lerpValue, type Ease, type Key, type Track, type AnimationData, type AnimationLibrary } from "./animation/Animation";

@@ -26,7 +26,7 @@ const RAD2DEG = 180 / Math.PI;
 /** Keeps data for node types this engine doesn't know, so re-saving doesn't lose it. */
 const unknownData = new WeakMap<Node, { type: string; props: Record<string, unknown> }>();
 
-function propsOf(node: Node): PropDef[] {
+export function propsOf(node: Node): PropDef[] {
   return (node.constructor as typeof Node).props;
 }
 
