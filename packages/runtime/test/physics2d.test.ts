@@ -208,3 +208,43 @@ describe("2D physics", () => {
     expect(hits).toBe(1);
   });
 });
+
+describe("2D physics with nodes added and removed while running", () => {
+  function box() {
+    const b = new RigidBody2D();
+    b.position.set(0, 0);
+    b.addChild(shape("rect", 20, 20));
+    return b;
+  }
+
+  it("a floor added after start is collided with", async () => {
+    const root = new Node2D();
+    const b = box();
+    root.addChild(b);
+    const { run } = await world(root);
+    root.addChild(floor());
+    run(2);
+    expect(b.position.y).toBeGreaterThan(180);
+    expect(b.position.y).toBeLessThan(195);
+  });
+
+  it("a removed floor stops colliding, and works again when re-added", async () => {
+    const root = new Node2D();
+    const f = floor();
+    root.addChild(f);
+    const b = box();
+    root.addChild(b);
+    const { run } = await world(root);
+    run(1.5);
+    expect(b.position.y).toBeLessThan(195);
+    root.removeChild(f);
+    run(0.5);
+    expect(b.position.y).toBeGreaterThan(220);
+    // Put it back below the box: it lands again.
+    f.position.set(0, b.position.y + 60);
+    root.addChild(f);
+    const landing = b.position.y + 60;
+    run(2);
+    expect(b.position.y).toBeLessThan(landing);
+  });
+});

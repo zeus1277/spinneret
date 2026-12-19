@@ -1,6 +1,7 @@
-import { deserializeScene } from "./scene";
-import { loadSceneBundle, type FetchSceneJSON } from "./instancing";
-import { attachScripts, type ScriptLoader } from "./scripts";
+import type { Node } from "./Node";
+import type { FetchSceneJSON } from "./instancing";
+import type { ScriptLoader } from "./scripts";
+import { createGameRuntime, type Autoload, type GameRuntime } from "./game";
 import { SceneTree } from "./SceneTree";
 import { Viewport } from "./Viewport";
 import { PhysicsWorld, sceneHasPhysics } from "./physics/PhysicsWorld";
@@ -20,36 +21,41 @@ export type PlayerOptions = {
   input?: InputMap;
   /** Game resolution and scaling (project.json "display"). */
   display?: DisplaySettings;
+  /** Always-loaded nodes (project.json "autoload"). */
+  autoload?: Autoload[];
+  /** Project name: keeps this game's SaveData apart from other games'. */
+  name?: string;
 };
 
 /** Load a scene, attach its scripts and run it until stop() is called. Used by Play and by exported games. */
-export async function runPlayer(opts: PlayerOptions): Promise<{ stop(): void; tree: SceneTree }> {
-  const { scene, scenes } = await loadSceneBundle(opts.scenePath, opts.fetchJSON);
-  const root = await attachScripts(deserializeScene(scene, { scenes }), opts.loadScript);
+export async function runPlayer(opts: PlayerOptions): Promise<{ stop(): void; tree: SceneTree; game: GameRuntime }> {
+  let physics: PhysicsWorld | undefined;
+  let physics2d: PhysicsWorld2D | undefined;
+  let game: GameRuntime | undefined;
+  // Physics (and its download) only once something needs it.
+  const ensurePhysics = async (nodes: Node) => {
+    if (!physics && sceneHasPhysics(nodes)) physics = await PhysicsWorld.create();
+    if (!physics2d && sceneHas2DPhysics(nodes)) physics2d = await PhysicsWorld2D.create();
+    if (game) {
+      if (physics && !game.tree.physics) (game.tree.physics = physics).addTree(game.root);
+      if (physics2d && !game.tree.physics2d) (game.tree.physics2d = physics2d).addTree(game.root);
+    }
+  };
+  game = await createGameRuntime({ fetchJSON: opts.fetchJSON, loadScript: opts.loadScript, autoload: opts.autoload, ensurePhysics });
+  await game.changeScene(opts.scenePath);
+  await ensurePhysics(game.root);
+  const tree = game.tree;
 
-  const viewport = new Viewport(opts.canvas, root, { display: opts.display });
+  const viewport = new Viewport(opts.canvas, game.root, { display: opts.display });
   // Measure the page area (the canvas itself gets resized for pixel-perfect scaling).
   const host = opts.canvas.parentElement ?? document.body;
   const fit = () => viewport.resize(host.clientWidth, host.clientHeight);
   fit();
   window.addEventListener("resize", fit);
 
-  // Physics (and its download) only for scenes that use it.
-  let physics: PhysicsWorld | undefined;
-  if (sceneHasPhysics(root)) {
-    physics = await PhysicsWorld.create();
-    physics.addTree(root);
-  }
   Input.reset();
   Input.setActions(opts.input ?? DEFAULT_INPUT_MAP);
   const detachInput = Input.attach(window);
-
-  let physics2d: PhysicsWorld2D | undefined;
-  if (sceneHas2DPhysics(root)) {
-    physics2d = await PhysicsWorld2D.create();
-    physics2d.addTree(root);
-  }
-  const tree = new SceneTree(root, { mode: "play", physics, physics2d });
   tree.start();
 
   let last = performance.now();
@@ -67,6 +73,7 @@ export async function runPlayer(opts: PlayerOptions): Promise<{ stop(): void; tr
 
   return {
     tree,
+    game,
     stop() {
       running = false;
       cancelAnimationFrame(frame);

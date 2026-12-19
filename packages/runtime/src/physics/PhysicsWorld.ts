@@ -62,12 +62,27 @@ export class PhysicsWorld {
 
   addTree(root: Node): void {
     this.root ??= root;
+    this.discover(root);
+  }
+
+  private known = new Set<Node>();
+
+  /** Give bodies to physics nodes added since the last step. */
+  private discover(from: Node): void {
+    let fresh = false;
     const visit = (n: Node) => {
-      if (n instanceof PhysicsBody3D) this.addBody(n);
+      if (n instanceof PhysicsBody3D && !this.known.has(n)) {
+        if (!fresh) {
+          // World matrices of new nodes may not be computed yet.
+          from instanceof Node3D ? from.object3d.updateWorldMatrix(true, true) : from.children.forEach((c) => c instanceof Node3D && c.object3d.updateWorldMatrix(true, true));
+          fresh = true;
+        }
+        this.known.add(n);
+        this.addBody(n);
+      }
       for (const c of n.children) visit(c);
     };
-    root instanceof Node3D && root.object3d.updateWorldMatrix(true, true);
-    visit(root);
+    visit(from);
   }
 
   private addBody(node: PhysicsBody3D): void {
@@ -133,9 +148,11 @@ export class PhysicsWorld {
       this.bodies = this.bodies.filter(({ node, body }) => {
         if (node.isInside(root)) return true;
         this.world.removeRigidBody(body);
+        this.known.delete(node);
         node.physicsHandle = null;
         return false;
       });
+      this.discover(root);
     }
     this.world.timestep = dt;
     this.world.step();
@@ -158,6 +175,7 @@ export class PhysicsWorld {
   dispose(): void {
     for (const { node } of this.bodies) node.physicsHandle = null;
     this.bodies = [];
+    this.known.clear();
     this.world.free();
   }
 }

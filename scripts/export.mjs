@@ -59,6 +59,8 @@ runPlayer({
   scenePath: ${JSON.stringify(mainScene)},
   input: ${JSON.stringify(pj.input ?? null)} ?? undefined,
   display: ${JSON.stringify(pj.display ?? null)} ?? undefined,
+  autoload: ${JSON.stringify(pj.autoload ?? [])},
+  name: ${JSON.stringify(pj.name ?? "game")},
   fetchJSON: async (p) => {
     const r = await fetch(p);
     return r.ok ? r.json() : null;

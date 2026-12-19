@@ -76,14 +76,29 @@ export class PhysicsWorld2D {
 
   private root: Node | null = null;
 
+  /** Nodes that have a body in the simulation right now. */
+  private known = new Set<Node>();
+
   addTree(root: Node): void {
     this.root ??= root;
+    this.discover(root);
+  }
+
+  /** Give bodies to physics nodes that don't have one yet (added to the scene since the last step). */
+  private discover(from: Node): void {
     const visit = (n: Node) => {
-      if (n instanceof PhysicsBody2D || n instanceof Area2D) this.addBody(n);
-      if (n instanceof TileMapLayer) this.tilemaps.push({ node: n, body: this.buildTiles(n), version: n.version });
+      if (!this.known.has(n)) {
+        if (n instanceof PhysicsBody2D || n instanceof Area2D) {
+          this.known.add(n);
+          this.addBody(n);
+        } else if (n instanceof TileMapLayer) {
+          this.known.add(n);
+          this.tilemaps.push({ node: n, body: this.buildTiles(n), version: n.version });
+        }
+      }
       for (const c of n.children) visit(c);
     };
-    visit(root);
+    visit(from);
   }
 
   private addBody(node: PhysicsBody2D | Area2D): void {
@@ -215,6 +230,7 @@ export class PhysicsWorld2D {
         for (let i = 0; i < tm.body.numColliders(); i++) this.colliderOwner.delete(tm.body.collider(i).handle);
         this.world.removeRigidBody(tm.body);
       }
+      if (gone) this.known.delete(tm.node);
       tm.body = gone ? null : this.buildTiles(tm.node);
       tm.version = tm.node.version;
     }
@@ -248,6 +264,7 @@ export class PhysicsWorld2D {
       if (node.isInside(root)) return true;
       for (let i = 0; i < body.numColliders(); i++) this.colliderOwner.delete(body.collider(i).handle);
       this.world.removeRigidBody(body);
+      this.known.delete(node);
       if (node instanceof PhysicsBody2D) node.physicsHandle = null;
       return false;
     });
@@ -255,6 +272,7 @@ export class PhysicsWorld2D {
 
   step(dt: number): void {
     this.dropRemoved();
+    if (this.root) this.discover(this.root);
     this.syncTilemaps();
     // Areas follow their nodes (scripts may move them).
     for (const { node, body } of this.entries) {
@@ -286,6 +304,7 @@ export class PhysicsWorld2D {
   dispose(): void {
     for (const { node } of this.entries) if (node instanceof PhysicsBody2D) node.physicsHandle = null;
     this.entries = [];
+    this.known.clear();
     this.world.free();
   }
 }

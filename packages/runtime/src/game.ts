@@ -1,0 +1,119 @@
+import { Node } from "./Node";
+import { SceneTree } from "./SceneTree";
+import { deserializeScene } from "./scene";
+import { loadSceneBundle, type FetchSceneJSON } from "./instancing";
+import { attachScripts, type ScriptLoader } from "./scripts";
+
+/** A node that's always there, whatever scene is running: a script (.ts) or a scene (.scene.json). Set in project.json. */
+export type Autoload = { name: string; path: string };
+
+export type GameRuntimeOptions = {
+  fetchJSON: FetchSceneJSON;
+  loadScript: ScriptLoader;
+  autoload?: Autoload[];
+  /** Make sure physics exists for these nodes (the player creates Rapier worlds on demand). */
+  ensurePhysics(nodes: Node): Promise<void>;
+};
+
+export interface GameRuntime {
+  /** The top of the tree: autoloads first, then the current scene. Named "root", so "/root/Global" works. */
+  readonly root: Node;
+  readonly tree: SceneTree;
+  readonly currentScene: Node | null;
+  readonly currentScenePath: string;
+  instantiate(path: string): Promise<Node>;
+  changeScene(path: string): Promise<void>;
+  reloadScene(): Promise<void>;
+  autoload<T extends Node = Node>(name: string): T | null;
+}
+
+let running: GameRuntime | null = null;
+
+export async function createGameRuntime(opts: GameRuntimeOptions): Promise<GameRuntime> {
+  const root = new Node();
+  root.name = "root";
+  const tree = new SceneTree(root, { mode: "play" });
+  const autoloadNames = new Set<string>();
+  let current: Node | null = null;
+  let currentPath = "";
+
+  const build = async (path: string): Promise<Node> => {
+    const { scene, scenes } = await loadSceneBundle(path, opts.fetchJSON);
+    return attachScripts(deserializeScene(scene, { scenes }), opts.loadScript);
+  };
+
+  for (const a of opts.autoload ?? []) {
+    let node: Node;
+    try {
+      if (a.path.endsWith(".ts")) {
+        const mod = await opts.loadScript(a.path);
+        node = new mod.default();
+        node.script = a.path;
+      } else node = await build(a.path);
+    } catch (e) {
+      console.error(`Autoload "${a.name}" (${a.path}) couldn't be loaded`, e);
+      continue;
+    }
+    node.name = a.name;
+    root.addChild(node);
+    autoloadNames.add(a.name);
+  }
+  await opts.ensurePhysics(root);
+
+  const rt: GameRuntime = {
+    root,
+    tree,
+    get currentScene() {
+      return current;
+    },
+    get currentScenePath() {
+      return currentPath;
+    },
+    async instantiate(path) {
+      const node = await build(path);
+      await opts.ensurePhysics(node);
+      return node;
+    },
+    async changeScene(path) {
+      const next = await build(path); // throws (leaving the old scene) if it can't be loaded
+      await opts.ensurePhysics(next);
+      await Promise.resolve(); // never swap in the middle of a frame
+      if (current?.parent === root) root.removeChild(current);
+      root.addChild(next);
+      current = next;
+      currentPath = path;
+    },
+    async reloadScene() {
+      if (currentPath) await rt.changeScene(currentPath);
+    },
+    autoload<T extends Node = Node>(name: string) {
+      if (!autoloadNames.has(name)) return null;
+      return (root.children.find((c) => c.name === name) as T | undefined) ?? null;
+    },
+  };
+  running = rt;
+  return rt;
+}
+
+function game(): GameRuntime {
+  if (!running) throw new Error("The game isn't running (Game only works while playing).");
+  return running;
+}
+
+/**
+ * The running game, for scripts:
+ * `await Game.changeScene("scenes/level2.scene.json")`, `const bullet = await Game.instantiate("scenes/bullet.scene.json")`,
+ * `Game.autoload<Global>("Global")`.
+ */
+export const Game = {
+  instantiate: (path: string) => game().instantiate(path),
+  changeScene: (path: string) => game().changeScene(path),
+  reloadScene: () => game().reloadScene(),
+  autoload: <T extends Node = Node>(name: string) => running?.autoload<T>(name) ?? null,
+  get currentScene(): Node | null {
+    return running?.currentScene ?? null;
+  },
+  get currentScenePath(): string {
+    return running?.currentScenePath ?? "";
+  },
+};

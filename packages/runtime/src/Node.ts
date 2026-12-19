@@ -66,6 +66,15 @@ export class Node {
   /** Find a node by path from this one: "Child", "Child/Grandchild", "../Sibling". */
   getNode<T extends Node = Node>(path: string): T | null {
     let current: Node | null = this;
+    if (path.startsWith("/")) {
+      // Absolute: "/root/Global" starts at the top of the tree, whose name comes first.
+      let top: Node = this;
+      while (top.parent) top = top.parent;
+      const [first, ...rest] = path.split("/").filter(Boolean);
+      if (first !== top.name) return null;
+      current = top;
+      path = rest.join("/");
+    }
     for (const part of path.split("/").filter(Boolean)) {
       if (part === ".") continue;
       current = part === ".." ? current.parent : current.children.find((c) => c.name === part) ?? null;

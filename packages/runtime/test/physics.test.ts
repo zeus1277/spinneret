@@ -154,3 +154,27 @@ describe("physics", () => {
     expect(c.position.z).toBeCloseTo(2, 2);
   });
 });
+
+describe("3D physics with bodies added while running", () => {
+  it("a static floor added after start catches a falling box", async () => {
+    const { PhysicsWorld, SceneTree, Node3D, StaticBody3D, RigidBody3D, CollisionShape3D } = await import("../src/index");
+    const root = new Node3D();
+    const box = new RigidBody3D();
+    box.position.set(0, 3, 0);
+    const bs = new CollisionShape3D();
+    box.addChild(bs);
+    root.addChild(box);
+    const physics = await PhysicsWorld.create();
+    physics.addTree(root);
+    const tree = new SceneTree(root, { mode: "play", physics });
+    tree.start();
+    const fl = new StaticBody3D();
+    const fs = new CollisionShape3D();
+    fs.shape = { kind: "box", size: [20, 1, 20] } as never;
+    fl.addChild(fs);
+    root.addChild(fl);
+    for (let i = 0; i < 180; i++) tree.tick(1 / 60);
+    expect(box.position.y).toBeGreaterThan(0.5);
+    expect(box.position.y).toBeLessThan(1.2);
+  });
+});

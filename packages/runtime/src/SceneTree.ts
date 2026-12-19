@@ -12,8 +12,11 @@ export type SceneTreeOptions = { mode: "edit" | "play"; physics?: PhysicsWorld; 
 export class SceneTree {
   readonly root: Node;
   readonly mode: "edit" | "play";
-  readonly physics?: PhysicsWorld;
-  readonly physics2d?: PhysicsWorld2D;
+  /** Set (or replaced) by the player when a scene needs physics. */
+  physics?: PhysicsWorld;
+  physics2d?: PhysicsWorld2D;
+  /** Nodes that have had _ready. Nodes added later are readied at the start of the next tick. */
+  private started = new WeakSet<Node>();
   readonly errors: { path: string; error: unknown }[] = [];
   private broken = new WeakSet<Node>();
   private accumulator = 0;
@@ -27,18 +30,30 @@ export class SceneTree {
 
   start(): void {
     if (this.mode !== "play") return;
+    this.ready(this.root);
+  }
+
+  /** _engineStart + _ready for every node under `top` that hasn't had them, children first. */
+  private ready(top: Node): void {
     const visit = (n: Node) => {
       for (const c of [...n.children]) visit(c);
+      if (this.started.has(n) || !n.isInside(this.root)) return;
+      this.started.add(n);
       this.call(n, () => n._engineStart?.());
       this.call(n, () => n._ready?.());
     };
-    visit(this.root);
+    visit(top);
   }
 
   tick(delta: number): void {
     if (this.mode !== "play") return;
     Input.poll();
-    const nodes = this.collect();
+    // Nodes added since the last frame (spawned, or a new scene) get readied first.
+    let nodes = this.collect();
+    if (nodes.some((n) => !this.started.has(n))) {
+      this.ready(this.root);
+      nodes = this.collect();
+    }
     this.accumulator += delta;
     let steps = 0;
     while (this.accumulator + 1e-9 >= PHYSICS_STEP && steps < MAX_PHYSICS_STEPS) {
