@@ -154,30 +154,22 @@ To lock levels, save which ones are done ([How do I save progress?](help:howto-s
 ## How do I fade the screen between scenes?
 <!-- keywords: transition, fade out, fade in, black screen, wipe -->
 1. Add a **Panel** called `Fade`, anchored **full**, black, with **Opacity** 0, inside an autoload scene (so it survives scene changes).
-2. Fade in a script:
+2. Give the autoload this script:
 
 ```ts
-import { Panel, Node, Game } from "@engine/runtime";
+import { Node, Panel, Game } from "@engine/runtime";
 
 export default class Fader extends Node {
-  private target = 0;
-
-  _process(delta: number) {
-    const panel = this.getNode<Panel>("Fade");
-    if (!panel) return;
-    panel.opacity += Math.sign(this.target - panel.opacity) * Math.min(Math.abs(this.target - panel.opacity), delta * 3);
-  }
-
   async goTo(path: string) {
-    this.target = 1;
-    await new Promise((r) => setTimeout(r, 350));
+    const panel = this.getNode<Panel>("Fade")!;
+    await panel.tween().to(panel, { opacity: 1 }, 0.3).done;
     await Game.changeScene(path);
-    this.target = 0;
+    await panel.tween().to(panel, { opacity: 0 }, 0.3).done;
   }
 }
 ```
 
-Then call `Game.autoload<Fader>("Fader")?.goTo("scenes/level2.scene.json")`. An AnimationPlayer that animates **opacity** works too.
+Then call `Game.autoload<Fader>("Fader")?.goTo("scenes/level2.scene.json")`.
 
 ## How do I quit the game?
 <!-- keywords: exit, close game -->

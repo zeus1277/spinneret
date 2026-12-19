@@ -52,6 +52,7 @@ export const REFERENCE: RefEntry[] = [
       { name: "name", doc: "The node's name, used in paths." },
       { name: "parent / children", doc: "The node above this one (or null) and the nodes under it." },
       { name: "getPath", signature: "getPath(): string", doc: 'Where it is in the tree, like "/root/Main/Player".' },
+      { name: "tween", signature: "tween(): Tween", doc: "Animate values from code. The tween pauses with this node and stops if it's removed. See [Tween](help:ref-Tween)." },
       { name: "findChild", signature: "findChild<T>(name: string, recursive = true): T | null", doc: "The first node below this one with that name, however deep." },
       { name: "addToGroup", signature: "addToGroup(group: string): void", doc: "Put this node in a group." },
       { name: "removeFromGroup", signature: "removeFromGroup(group: string): void", doc: "Take it out of a group." },
@@ -613,6 +614,37 @@ const x = Input.getAxis("move_left", "move_right");`,
     ],
     example: `const best = SaveData.get("best", 0);
 if (score > best) SaveData.set("best", score);`,
+  },
+  {
+    name: "Tween",
+    kind: "api",
+    summary:
+      "Animate any value from code: slide, fade, pop, bob, flash. Make one with `this.tween()`, then chain steps; they run one after another. Tweens pause with their node and stop if it's removed.",
+    methods: [
+      {
+        name: "to",
+        signature: "to(target, { prop: value }, seconds, ease = \"linear\")",
+        doc: "Change properties of `target` to these values. Numbers, \"#rrggbb\" colours and number lists animate. For a position, tween its x and y: `to(this.position, { x: 100 }, 0.5)`.",
+      },
+      { name: "parallel", signature: "parallel()", doc: "The next step runs together with the previous one." },
+      { name: "delay", signature: "delay(seconds)", doc: "Wait before the next step." },
+      { name: "call", signature: "call(fn)", doc: "Run a function at this point." },
+      { name: "loop", signature: "loop(times?)", doc: "Repeat the whole tween (no number = forever)." },
+      { name: "kill", signature: "kill()", doc: "Stop it where it is." },
+      { name: "done", signature: "await tween.done", doc: "Wait for it to finish (or be killed)." },
+      {
+        name: "eases",
+        doc: "linear, inQuad, outQuad, inOutQuad, inCubic, outCubic, inOutCubic, inBack, outBack (overshoots), outElastic (wobbles), outBounce (bounces).",
+      },
+    ],
+    signals: [{ name: "finished", signature: "Signal<[]>", doc: "Every step ran to the end." }],
+    example: `// Pop in, wait, shrink away, then remove
+this.scale.set(0, 0);
+this.tween()
+  .to(this.scale, { x: 1, y: 1 }, 0.3, "outBack")
+  .delay(1)
+  .to(this.scale, { x: 0, y: 0 }, 0.2, "inQuad")
+  .call(() => this.queueFree());`,
   },
   {
     name: "Signal",

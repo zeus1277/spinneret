@@ -28,6 +28,7 @@ const HOWTO_ORDER: [file: string, id: string][] = [
   ["combat", "howto-combat"],
   ["world", "howto-world"],
   ["ui", "howto-ui"],
+  ["effects", "howto-effects"],
   ["audio", "howto-audio"],
   ["saving", "howto-saving"],
   ["timing", "howto-timing"],

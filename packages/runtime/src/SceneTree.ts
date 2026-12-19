@@ -2,6 +2,7 @@ import { Node } from "./Node";
 import type { PhysicsWorld } from "./physics/PhysicsWorld";
 import type { PhysicsWorld2D } from "./physics2d/PhysicsWorld2D";
 import { Input } from "./input/Input";
+import { stepTweens } from "./tween";
 
 export const PHYSICS_STEP = 1 / 60;
 const MAX_PHYSICS_STEPS = 5;
@@ -72,6 +73,12 @@ export class SceneTree {
     if (steps === MAX_PHYSICS_STEPS) this.accumulator = 0;
     for (const n of run) if (n._process) this.call(n, () => n._process!(delta));
     for (const n of run) if (n._engineProcess) this.call(n, () => n._engineProcess!(delta));
+    try {
+      stepTweens(this.root, this.paused, delta);
+    } catch (error) {
+      this.errors.push({ path: "tween", error });
+      console.error("Error in a tween", error);
+    }
     Input.endFrame();
     this.flushFreed();
   }

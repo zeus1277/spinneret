@@ -48,3 +48,4 @@ export { ParticleSim, frameFor, type EmitterSettings } from "./particles/sim";
 export { WorldEnvironment, findEnvironment } from "./environment/WorldEnvironment";
 export { EnvironmentParts } from "./environment/EnvironmentParts";
 export { Timer } from "./nodes/Timer";
+export { Tween, ease, type EaseName } from "./tween";

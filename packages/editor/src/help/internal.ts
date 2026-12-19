@@ -71,6 +71,7 @@ export const INTERNAL: Record<string, string> = {
   // input
   DEFAULT_INPUT_MAP: "editor: new projects",
   GAMEPAD_BUTTONS: "editor: Input Map",
+  ease: "documented on the Tween page (the easing names)",
   // math
   Vec2: "type of Node2D.position/scale (documented with Node2D)",
 };

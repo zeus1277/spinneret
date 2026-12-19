@@ -38,6 +38,10 @@ tree.set("onFloor", this.isOnFloor());
 tree.set("moving", Math.abs(this.velocity.x) > 1);
 ```
 
+## Tweens: animate from code
+
+For quick effects, there's no need for an AnimationPlayer: `this.tween().to(this.scale, { x: 1.2, y: 1.2 }, 0.1).to(this.scale, { x: 1, y: 1 }, 0.1)`. See [Effects & juice](help:howto-effects).
+
 ## Blender
 
 A `.glb` exported from Blender with actions plays them on [ModelInstance3D](help:ref-ModelInstance3D): `model.play("Run")`, which cross-fades.

@@ -1,0 +1,86 @@
+# Effects & juice (tweens)
+
+## How do I animate a value from code (tween)?
+<!-- keywords: tween, interpolate, lerp, smooth move, animate from script, ease -->
+`this.tween()` starts a chain of steps that run one after another:
+
+```ts
+this.tween()
+  .to(this.position, { x: 200 }, 0.5, "inOutQuad") // slide right
+  .delay(0.2)
+  .to(this.position, { x: 0 }, 0.5, "inOutQuad")   // and back
+  .loop();                                         // forever
+```
+
+Use `.parallel()` to run the next step at the same time, `.call(fn)` to run code at a point, and `await tween.done` to wait for the end. Eases: linear, inQuad, outQuad, inOutQuad, inCubic, outCubic, inOutCubic, inBack, outBack, outElastic, outBounce. See [Tween](help:ref-Tween).
+
+## How do I make something pop in?
+<!-- keywords: scale up, appear, spawn animation, bounce in -->
+```ts
+_ready() {
+  this.scale.set(0, 0);
+  this.tween().to(this.scale, { x: 1, y: 1 }, 0.35, "outBack");
+}
+```
+
+## How do I make a sprite flash white or red when hit?
+<!-- keywords: hit flash, damage flash, blink, tint -->
+```ts
+flash() {
+  const sprite = this.getNode<Sprite2D>("Sprite")!;
+  sprite.modulate = "#ff5555";
+  sprite.tween().to(sprite, { modulate: "#ffffff" }, 0.25);
+}
+```
+
+## How do I make something bob up and down forever?
+<!-- keywords: float, hover, idle bob, wave motion -->
+```ts
+_ready() {
+  const y = this.position.y;
+  this.tween()
+    .to(this.position, { y: y - 4 }, 0.6, "inOutQuad")
+    .to(this.position, { y }, 0.6, "inOutQuad")
+    .loop();
+}
+```
+
+## How do I slide a menu onto the screen?
+<!-- keywords: ui animation, slide in, menu transition, panel animation -->
+UI nodes are placed by **Offset**, which is a pair `[x, y]`. Tween it as a list:
+
+```ts
+const menu = this.getNode<Panel>("Menu")!;
+menu.offset = [-300, 0];
+menu.tween().to(menu, { offset: [20, 0] }, 0.4, "outCubic");
+```
+
+## How do I fade something out and remove it?
+<!-- keywords: fade, disappear, vanish, opacity -->
+For UI, tween **opacity** (Panel) to 0. For sprites, tween the **modulate** colour darker or shrink the **scale**, then free it:
+
+```ts
+this.tween()
+  .to(this.scale, { x: 0, y: 0 }, 0.3, "inBack")
+  .call(() => this.queueFree());
+```
+
+## How do I make a number count up smoothly?
+<!-- keywords: score counter animation, count up, rolling number -->
+Tween a plain value and show it each frame:
+
+```ts
+shown = { value: 0 };
+
+addScore(n: number) {
+  this.tween().to(this.shown, { value: this.shown.value + n }, 0.5, "outQuad");
+}
+
+_process() {
+  this.getNode<Label>("Score")!.text = `${Math.round(this.shown.value)}`;
+}
+```
+
+## How do I stop a tween?
+<!-- keywords: cancel tween, kill tween -->
+Keep it and call `kill()`: `const t = this.tween().to(...); …; t.kill();`. Tweens also stop by themselves when their node is removed.

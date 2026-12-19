@@ -1,3 +1,4 @@
+import { Tween } from "./tween";
 /** Describes one editable property, the equivalent of Godot's @export. */
 /** What a node does while the game is paused (Game.paused). "inherit" follows the parent; the top counts as "pausable". */
 export type ProcessMode = "inherit" | "pausable" | "always" | "whenPaused";
@@ -129,6 +130,11 @@ export class Node {
   }
   isInGroup(group: string): boolean {
     return this._groups.has(group.trim());
+  }
+
+  /** Animate this node's values from code: `this.tween().to(this.position, { y: 0 }, 0.3, "outBack")`. */
+  tween(): Tween {
+    return new Tween(this);
   }
 
   /** The first node below this one with that name (searching all the way down unless recursive is false). */
