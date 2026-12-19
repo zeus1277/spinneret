@@ -12,6 +12,10 @@ import { FileSystemPanel } from "./panels/FileSystemPanel";
 import type { Tabs } from "./state/tabs";
 import { AnimationPlayer, AnimationTree } from "@engine/runtime";
 import { StateMachineDock } from "./anim/StateMachineDock";
+import { BottomPanel, type BottomTab } from "./bottom/BottomPanel";
+import { OutputPanel } from "./bottom/OutputPanel";
+import { AssetsPanel } from "./bottom/AssetsPanel";
+import type { OutputLog } from "./bottom/output";
 import type { AnimEdit } from "./anim/animEdit";
 import { AnimationDock } from "./anim/AnimationDock";
 
@@ -91,9 +95,10 @@ function TabBar({ tabs, onClose }: { tabs: Tabs; onClose(path: string): void }) 
 
 export const isSceneTab = (id: string) => id === "3d" || id === "2d";
 
-type AppProps = { store: EditorStore; tabs: Tabs; project?: ProjectActions; anim: AnimEdit };
+type AppProps = { store: EditorStore; tabs: Tabs; project?: ProjectActions; anim: AnimEdit; log: OutputLog };
 
-export function App({ store, tabs, project, anim }: AppProps) {
+export function App({ store, tabs, project, anim, log }: AppProps) {
+  const [bottomTab, setBottomTab] = useState("output");
   const { dirty, canUndo, canRedo, selected } = useEditorState(store);
   const animState = useSyncExternalStore(anim.subscribe, anim.getState);
   // Selecting an AnimationPlayer opens (and pins) the Animation panel; an AnimationTree, the State Machine panel.
@@ -102,10 +107,12 @@ export function App({ store, tabs, project, anim }: AppProps) {
     if (selected instanceof AnimationPlayer) {
       setSmTree(null);
       anim.open(selected);
+      setBottomTab("animation");
     }
     if (selected instanceof AnimationTree) {
       anim.close();
       setSmTree(selected);
+      setBottomTab("statemachine");
     }
   }, [selected]);
   const { root } = useEditorState(store);
@@ -245,8 +252,29 @@ export function App({ store, tabs, project, anim }: AppProps) {
             </div>
           )}
         </div>
-        {sceneActive && animState.player && <AnimationDock store={store} anim={anim} files={project?.files ?? []} />}
-        {sceneActive && smOpen && <StateMachineDock store={store} tree={smOpen} onClose={() => setSmTree(null)} />}
+        {sceneActive && (
+          <BottomPanel
+            log={log}
+            active={bottomTab}
+            onActive={setBottomTab}
+            tabs={
+              [
+                { id: "output", label: "Output", content: <OutputPanel log={log} /> },
+                { id: "assets", label: "Assets", content: <AssetsPanel project={project} /> },
+                animState.player && {
+                  id: "animation",
+                  label: "🎬 Animation",
+                  content: <AnimationDock store={store} anim={anim} files={project?.files ?? []} />,
+                },
+                smOpen && {
+                  id: "statemachine",
+                  label: "🔀 State Machine",
+                  content: <StateMachineDock store={store} tree={smOpen} onClose={() => setSmTree(null)} />,
+                },
+              ].filter(Boolean) as BottomTab[]
+            }
+          />
+        )}
       </main>
       {settingsOpen && project && (
         <ProjectSettings

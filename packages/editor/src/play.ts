@@ -1,5 +1,19 @@
 import { runPlayer } from "@engine/runtime";
 import { fileUrl, scriptLoader, useDevServerResources } from "./project";
+import { OUTPUT_CHANNEL, formatArgs, type LogLevel, type OutputMessage } from "./bottom/output";
+
+// Send everything the game prints to the editor's Output panel.
+const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel(OUTPUT_CHANNEL) : null;
+const send = (level: LogLevel, text: string) => channel?.postMessage({ level, text } satisfies OutputMessage);
+for (const level of ["log", "warn", "error"] as const) {
+  const original = console[level].bind(console);
+  console[level] = (...args: unknown[]) => {
+    original(...args);
+    send(level, formatArgs(args));
+  };
+}
+window.addEventListener("error", (e) => send("error", e.error ? formatArgs([e.error]) : e.message));
+window.addEventListener("unhandledrejection", (e) => send("error", formatArgs([e.reason])));
 
 const errorsBox = document.getElementById("errors")!;
 const showError = (msg: string) => {
@@ -12,6 +26,7 @@ async function main() {
   useDevServerResources();
   const scene = new URLSearchParams(location.search).get("scene") ?? "scenes/main.scene.json";
   document.title = `Playing ${scene}`;
+  send("log", `▶ Started ${scene}`);
   const info = await (await fetch("/__project/info")).json();
   const player = await runPlayer({
     canvas: document.getElementById("game") as HTMLCanvasElement,
