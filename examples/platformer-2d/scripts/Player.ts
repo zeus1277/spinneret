@@ -1,4 +1,4 @@
-import { CharacterBody2D, Input, AnimatedSprite2D, AudioPlayer } from "@engine/runtime";
+import { CharacterBody2D, Input, AnimatedSprite2D, AnimationTree, AudioPlayer } from "@engine/runtime";
 
 /** The little hopper you control. */
 export default class Player extends CharacterBody2D {
@@ -7,6 +7,7 @@ export default class Player extends CharacterBody2D {
   gravity = 720;
 
   private sprite: AnimatedSprite2D | null = null;
+  private anim: AnimationTree | null = null;
   private jumpSound: AudioPlayer | null = null;
   private start: [number, number] = [0, 0];
   /** Forgiveness timers: jump a moment after leaving a ledge, or a moment before landing. */
@@ -15,6 +16,7 @@ export default class Player extends CharacterBody2D {
 
   _ready() {
     this.sprite = this.getNode<AnimatedSprite2D>("Sprite");
+    this.anim = this.getNode<AnimationTree>("AnimationTree");
     this.jumpSound = this.getNode<AudioPlayer>("JumpSound");
     this.start = this.position.toArray();
   }
@@ -44,15 +46,15 @@ export default class Player extends CharacterBody2D {
     if (this.position.y > 260) this.respawn();
   }
 
-  /** Pick the animation made in the pixel editor (assets/hero.pixel). */
+  /**
+   * Tell the AnimationTree what's going on; its state machine (select AnimationTree to see the graph)
+   * picks idle / run / jump from the pixel editor's animations (assets/hero.pixel).
+   */
   private animate() {
-    const s = this.sprite;
-    if (!s) return;
-    if (this.velocity.x < 0) s.flipH = true;
-    if (this.velocity.x > 0) s.flipH = false;
-    if (!this.isOnFloor()) s.play("jump");
-    else if (Math.abs(this.velocity.x) > 1) s.play("run");
-    else s.play("idle");
+    if (this.sprite && this.velocity.x < 0) this.sprite.flipH = true;
+    if (this.sprite && this.velocity.x > 0) this.sprite.flipH = false;
+    this.anim?.set("onFloor", this.isOnFloor());
+    this.anim?.set("moving", Math.abs(this.velocity.x) > 1);
   }
 
   private respawn() {

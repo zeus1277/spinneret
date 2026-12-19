@@ -1294,6 +1294,197 @@
         ]
       },
       {
+        "type": "AnimationPlayer",
+        "name": "Bob",
+        "props": {
+          "animations": {
+            "bob": {
+              "length": 1.2,
+              "loop": true,
+              "tracks": [
+                {
+                  "path": "Coins/Coin1/Sprite",
+                  "prop": "position",
+                  "keys": [
+                    {
+                      "t": 0,
+                      "v": [
+                        0,
+                        0
+                      ],
+                      "ease": "inOut"
+                    },
+                    {
+                      "t": 0.6,
+                      "v": [
+                        0,
+                        -3
+                      ],
+                      "ease": "inOut"
+                    },
+                    {
+                      "t": 1.2,
+                      "v": [
+                        0,
+                        0
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "path": "Coins/Coin2/Sprite",
+                  "prop": "position",
+                  "keys": [
+                    {
+                      "t": 0,
+                      "v": [
+                        0,
+                        0
+                      ],
+                      "ease": "inOut"
+                    },
+                    {
+                      "t": 0.6,
+                      "v": [
+                        0,
+                        -3
+                      ],
+                      "ease": "inOut"
+                    },
+                    {
+                      "t": 1.2,
+                      "v": [
+                        0,
+                        0
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "path": "Coins/Coin3/Sprite",
+                  "prop": "position",
+                  "keys": [
+                    {
+                      "t": 0,
+                      "v": [
+                        0,
+                        0
+                      ],
+                      "ease": "inOut"
+                    },
+                    {
+                      "t": 0.6,
+                      "v": [
+                        0,
+                        -3
+                      ],
+                      "ease": "inOut"
+                    },
+                    {
+                      "t": 1.2,
+                      "v": [
+                        0,
+                        0
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "path": "Coins/Coin4/Sprite",
+                  "prop": "position",
+                  "keys": [
+                    {
+                      "t": 0,
+                      "v": [
+                        0,
+                        0
+                      ],
+                      "ease": "inOut"
+                    },
+                    {
+                      "t": 0.6,
+                      "v": [
+                        0,
+                        -3
+                      ],
+                      "ease": "inOut"
+                    },
+                    {
+                      "t": 1.2,
+                      "v": [
+                        0,
+                        0
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "path": "Coins/Coin5/Sprite",
+                  "prop": "position",
+                  "keys": [
+                    {
+                      "t": 0,
+                      "v": [
+                        0,
+                        0
+                      ],
+                      "ease": "inOut"
+                    },
+                    {
+                      "t": 0.6,
+                      "v": [
+                        0,
+                        -3
+                      ],
+                      "ease": "inOut"
+                    },
+                    {
+                      "t": 1.2,
+                      "v": [
+                        0,
+                        0
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "path": "Coins/Coin6/Sprite",
+                  "prop": "position",
+                  "keys": [
+                    {
+                      "t": 0,
+                      "v": [
+                        0,
+                        0
+                      ],
+                      "ease": "inOut"
+                    },
+                    {
+                      "t": 0.6,
+                      "v": [
+                        0,
+                        -3
+                      ],
+                      "ease": "inOut"
+                    },
+                    {
+                      "t": 1.2,
+                      "v": [
+                        0,
+                        0
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "autoplay": "bob",
+          "speedScale": 1
+        },
+        "children": []
+      },
+      {
         "type": "CharacterBody2D",
         "name": "Player",
         "script": "scripts/Player.ts",
@@ -1399,6 +1590,65 @@
               "volume": 0.5,
               "loop": false,
               "autoplay": false
+            },
+            "children": []
+          },
+          {
+            "type": "AnimationTree",
+            "name": "AnimationTree",
+            "props": {
+              "target": "../Sprite",
+              "machine": {
+                "start": "idle",
+                "states": [
+                  {
+                    "name": "idle",
+                    "animation": "idle",
+                    "x": 0,
+                    "y": 0
+                  },
+                  {
+                    "name": "run",
+                    "animation": "run",
+                    "x": 220,
+                    "y": 0
+                  },
+                  {
+                    "name": "jump",
+                    "animation": "jump",
+                    "x": 110,
+                    "y": 110
+                  }
+                ],
+                "transitions": [
+                  {
+                    "from": "idle",
+                    "to": "run",
+                    "condition": "onFloor && moving"
+                  },
+                  {
+                    "from": "run",
+                    "to": "idle",
+                    "condition": "onFloor && !moving"
+                  },
+                  {
+                    "from": "*",
+                    "to": "jump",
+                    "condition": "!onFloor"
+                  },
+                  {
+                    "from": "jump",
+                    "to": "idle",
+                    "condition": "onFloor && !moving"
+                  },
+                  {
+                    "from": "jump",
+                    "to": "run",
+                    "condition": "onFloor && moving"
+                  }
+                ]
+              },
+              "active": true
             },
             "children": []
           }

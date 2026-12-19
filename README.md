@@ -81,6 +81,40 @@ level.setTerrain(4, 9, 0);             // paint terrain 0 (neighbours re-tile)
 level.isSolid(4, 9);                   // true
 ```
 
+## Animation
+
+**AnimationPlayer: keyframe anything.** Add an **AnimationPlayer** and select it. The **Animation panel** opens under the scene view and stays open while you select other nodes.
+
+1. Click **＋** to make an animation, then set its **Length**, **Loop** and **Autoplay**.
+2. Move the playhead by clicking the ruler. Select a node, change a property in the Inspector, and click **🔑** next to it. That adds a key at the playhead. Any property can be keyed: position, rotation, scale, modulate, frame, visible…
+3. Drag ◆ keys to retime them (they snap to 0.05 s; hold Alt for no snapping). Click a key to change its value or its easing to the next key. **Delete** removes a key and **Space** previews.
+
+Scrubbing and previewing only show the animation. Saving keeps your real values, and closing the panel (✕) puts them back.
+
+```ts
+const anim = this.getNode<AnimationPlayer>("AnimationPlayer")!;
+anim.play("open");
+anim.animationFinished.connect((name) => console.log(name, "done"));
+```
+
+**Blender animations.** A `.glb` with actions shows them in **ModelInstance3D → Animation**. Tick **Autoplay** or call `model.play("Run")`; switching clips cross-fades.
+
+**AnimationTree: a state machine for animations.** Add an **AnimationTree** and set its **Target** to what plays the animations: an AnimationPlayer, AnimatedSprite2D or ModelInstance3D. Select it to open the **State Machine panel**:
+
+- double-click to add a state and pick its animation (the green one is where it starts)
+- **Shift+drag** from one state to another to add a transition, then give it a condition like `moving`, `!moving` or `onFloor && moving`, and/or tick **At end** to wait for the animation to finish
+- drag from **Any state** for transitions that can happen from anywhere (like getting hurt)
+
+Your script only flips parameters; the graph picks the animation:
+
+```ts
+const tree = this.getNode<AnimationTree>("AnimationTree")!;
+tree.set("onFloor", this.isOnFloor());
+tree.set("moving", Math.abs(this.velocity.x) > 1);
+```
+
+Pixel Hop uses both: the hero's idle/run/jump come from an AnimationTree, and the coins bob with an AnimationPlayer.
+
 ## Prefabs (reusable scenes)
 
 Select a node and press **📦** in the Scene panel to save it (and everything under it) as its own scene file. The node becomes a 🔗 copy of that file. Drag any `.scene.json` from FileSystem onto the Scene panel to drop in another copy. Edit the original (double-click 🔗) and every copy picks up the change next time the scene opens.
