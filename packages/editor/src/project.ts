@@ -9,6 +9,7 @@ import {
   type SceneJSON,
   type ScriptModule,
   type InputMap,
+  type Autoload,
   DEFAULT_INPUT_MAP,
   AudioPlayer,
   Sprite2D,
@@ -26,7 +27,7 @@ import { newTileSet as makeTileSet } from "./tiles/tilesetEdit";
 import type { ProjectActions } from "./App";
 import { createDefaultScene } from "./defaultScene";
 
-type ProjectJson = { name: string; mainScene: string; input?: InputMap; [key: string]: unknown };
+type ProjectJson = { name: string; mainScene: string; input?: InputMap; autoload?: Autoload[]; [key: string]: unknown };
 type Info = { root: string; project: ProjectJson | null };
 
 async function getJSON<T>(url: string): Promise<T> {
@@ -157,8 +158,15 @@ export async function openProject(
     scenePath,
     files,
     save,
+    /** Run the game from its main scene (F5). */
     async play() {
       // Play shows what's on screen, so save unsaved scene and script changes first.
+      await saveAllScripts(writeText);
+      if (store.getState().dirty) await save();
+      window.open(`/play.html?scene=${encodeURIComponent(projectJson.mainScene || scenePath)}`, "engine-play");
+    },
+    /** Run just the scene being edited (F6). */
+    async playScene() {
       await saveAllScripts(writeText);
       if (store.getState().dirty) await save();
       window.open(`/play.html?scene=${encodeURIComponent(scenePath)}`, "engine-play");
@@ -307,10 +315,22 @@ export async function openProject(
       refresh();
     },
     input: projectJson.input!,
+    autoload: projectJson.autoload ?? [],
+    mainScene: projectJson.mainScene,
     type: projectJson.type === "2d" ? "2d" : "3d",
     display: projectJson.display as ProjectActions["display"],
     async setInput(input: InputMap) {
       projectJson = { ...projectJson, input };
+      await writeText("project.json", JSON.stringify(projectJson, null, 2) + "\n");
+      refresh();
+    },
+    async setAutoload(autoload: Autoload[]) {
+      projectJson = { ...projectJson, autoload };
+      await writeText("project.json", JSON.stringify(projectJson, null, 2) + "\n");
+      refresh();
+    },
+    async setMainScene(mainScene: string) {
+      projectJson = { ...projectJson, mainScene };
       await writeText("project.json", JSON.stringify(projectJson, null, 2) + "\n");
       refresh();
     },

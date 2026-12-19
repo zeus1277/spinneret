@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { GAMEPAD_BUTTONS, type InputMap } from "@engine/runtime";
+import { GAMEPAD_BUTTONS, type Autoload, type InputMap } from "@engine/runtime";
+import { addAutoload, autoloadNameFor, moveAutoload, removeAutoload, renameAutoload } from "../state/autoload";
 import { addAction, addBinding, bindingLabel, removeAction, removeBinding, renameAction } from "../state/inputMap";
 
 const MOUSE = ["Mouse:Left", "Mouse:Middle", "Mouse:Right"];
@@ -45,10 +46,20 @@ function useBindingCapture(active: boolean, onCapture: (binding: string | null) 
   }, [active]);
 }
 
-type Props = { input: InputMap; onChange(next: InputMap): void; onClose(): void };
+type Props = {
+  input: InputMap;
+  onChange(next: InputMap): void;
+  onClose(): void;
+  autoload: Autoload[];
+  onAutoload(next: Autoload[]): void;
+  mainScene: string;
+  onMainScene(path: string): void;
+  files: string[];
+};
 
 /** Project Settings → Input Map: name your actions and choose which keys/buttons trigger them. */
-export function ProjectSettings({ input, onChange, onClose }: Props) {
+export function ProjectSettings({ input, onChange, onClose, autoload, onAutoload, mainScene, onMainScene, files }: Props) {
+  const [tab, setTab] = useState<"input" | "autoload" | "general">("input");
   const [listening, setListening] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
 
@@ -61,10 +72,40 @@ export function ProjectSettings({ input, onChange, onClose }: Props) {
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && !listening && onClose()}>
       <div className="modal">
         <div className="panel-title">
-          ⚙ Project Settings — Input Map
+          ⚙ Project Settings
+          <div className="settings-tabs">
+            {(
+              [
+                ["input", "Input Map"],
+                ["autoload", "Autoload"],
+                ["general", "General"],
+              ] as const
+            ).map(([id, label]) => (
+              <button key={id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}>
+                {label}
+              </button>
+            ))}
+          </div>
           <div className="spacer" />
           <button onClick={onClose}>Done</button>
         </div>
+        {tab === "autoload" && <AutoloadTab list={autoload} onChange={onAutoload} files={files} />}
+        {tab === "general" && (
+          <div className="modal-body">
+            <div className="prop">
+              <span>Main scene</span>
+              <select value={mainScene} onChange={(e) => onMainScene(e.target.value)}>
+                {files
+                  .filter((f) => f.endsWith(".scene.json"))
+                  .map((f) => (
+                    <option key={f}>{f}</option>
+                  ))}
+              </select>
+            </div>
+            <p className="hint">▶ Play (F5) and exported games start here. “Play scene” (F6) runs the scene you're editing.</p>
+          </div>
+        )}
+        {tab === "input" && (
         <div className="modal-body">
           <p className="hint">
             Name an action, then add the keys, mouse buttons or gamepad buttons that trigger it. Scripts use the name:{" "}
@@ -120,7 +161,76 @@ export function ProjectSettings({ input, onChange, onClose }: Props) {
             </div>
           ))}
         </div>
+        )}
       </div>
+    </div>
+  );
+}
+
+/** Scripts or scenes that are always loaded, whatever scene is running (score keepers, music, menus). */
+function AutoloadTab({ list, onChange, files }: { list: Autoload[]; onChange(next: Autoload[]): void; files: string[] }) {
+  const choices = files.filter((f) => f.endsWith(".ts") || f.endsWith(".scene.json"));
+  const [path, setPath] = useState("");
+  const [name, setName] = useState("");
+  return (
+    <div className="modal-body">
+      <p className="hint">
+        Autoloads stay alive while scenes change, so they're the place for things like score, settings or music. Scripts reach them
+        with <code>Game.autoload&lt;Global&gt;("Global")</code> or <code>getNode("/root/Global")</code>.
+      </p>
+      <form
+        className="add-action"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const next = addAutoload(list, name, path);
+          if (next === list) return alert("Pick a script or scene, and a name made of letters, digits or _ that isn't used yet.");
+          onChange(next);
+          setPath("");
+          setName("");
+        }}
+      >
+        <select
+          value={path}
+          onChange={(e) => {
+            setPath(e.target.value);
+            if (!name) setName(autoloadNameFor(e.target.value));
+          }}
+        >
+          <option value="">Pick a script or scene…</option>
+          {choices.map((f) => (
+            <option key={f}>{f}</option>
+          ))}
+        </select>
+        <input placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
+        <button type="submit">＋ Add</button>
+      </form>
+      {list.length === 0 && <p className="hint">No autoloads yet.</p>}
+      {list.map((a, i) => (
+        <div className="action-row" key={a.name + i}>
+          <input
+            className="action-name"
+            defaultValue={a.name}
+            onBlur={(e) => {
+              const next = renameAutoload(list, i, e.target.value);
+              if (next === list) e.target.value = a.name;
+              else onChange(next);
+            }}
+          />
+          <span className="hint small autoload-path">
+            {a.path}
+            {!files.includes(a.path) && <span className="warn"> (missing)</span>}
+          </span>
+          <button className="small" title="Load earlier" disabled={i === 0} onClick={() => onChange(moveAutoload(list, i, -1))}>
+            ↑
+          </button>
+          <button className="small" title="Load later" disabled={i === list.length - 1} onClick={() => onChange(moveAutoload(list, i, 1))}>
+            ↓
+          </button>
+          <button className="small" title="Remove" onClick={() => onChange(removeAutoload(list, i))}>
+            🗑
+          </button>
+        </div>
+      ))}
     </div>
   );
 }

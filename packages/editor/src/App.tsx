@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from "react";
-import type { DisplaySettings, InputMap, Node } from "@engine/runtime";
+import type { Autoload, DisplaySettings, InputMap, Node } from "@engine/runtime";
 import { View2DPanel } from "./view2d/View2DPanel";
 import { ProjectSettings } from "./panels/ProjectSettings";
 import { closeProject } from "./projects/ProjectManager";
@@ -29,7 +29,10 @@ export type ProjectActions = {
   scenePath: string;
   files: string[];
   save(): Promise<void>;
+  /** Run the game from its main scene. */
   play(): Promise<void>;
+  /** Run the scene being edited. */
+  playScene(): Promise<void>;
   openFile(path: string): Promise<void>;
   instanceScene(path: string, parent?: Node): Promise<Node | undefined>;
   saveBranchAsScene(node: Node): Promise<void>;
@@ -61,6 +64,10 @@ export type ProjectActions = {
   type: "2d" | "3d";
   display?: DisplaySettings;
   setInput(input: InputMap): Promise<void>;
+  autoload: Autoload[];
+  setAutoload(list: Autoload[]): Promise<void>;
+  mainScene: string;
+  setMainScene(path: string): Promise<void>;
 };
 
 function TabBar({ tabs, onClose }: { tabs: Tabs; onClose(path: string): void }) {
@@ -153,6 +160,10 @@ export function App({ store, tabs, project, anim, log }: AppProps) {
         e.preventDefault();
         project?.play();
       }
+      if (e.key === "F6") {
+        e.preventDefault();
+        project?.playScene();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -177,7 +188,7 @@ export function App({ store, tabs, project, anim, log }: AppProps) {
           {dirty ? " •" : ""}
         </span>
         <div className="spacer" />
-        <button onClick={() => setSettingsOpen(true)} disabled={!project} title="Project settings (input map)">
+        <button onClick={() => setSettingsOpen(true)} disabled={!project} title="Project settings (input map, autoloads, main scene)">
           ⚙ Project
         </button>
         <button onClick={() => store.undo()} disabled={!canUndo} title="Undo (Ctrl/Cmd+Z)">
@@ -189,7 +200,10 @@ export function App({ store, tabs, project, anim, log }: AppProps) {
         <button onClick={() => project?.save()} disabled={!project} title="Save (Ctrl+S)">
           Save
         </button>
-        <button className="play" onClick={() => project?.play()} disabled={!project} title="Play (F5)">
+        <button onClick={() => project?.playScene()} disabled={!project} title="Play the scene you're editing (F6)">
+          ▶ Scene
+        </button>
+        <button className="play" onClick={() => project?.play()} disabled={!project} title="Play the game from its main scene (F5)">
           ▶ Play
         </button>
       </header>
@@ -280,6 +294,11 @@ export function App({ store, tabs, project, anim, log }: AppProps) {
         <ProjectSettings
           input={project.input}
           onChange={(next) => project.setInput(next).catch((e) => alert(String(e)))}
+          autoload={project.autoload}
+          onAutoload={(next) => project.setAutoload(next).catch((e) => alert(String(e)))}
+          mainScene={project.mainScene}
+          onMainScene={(p) => project.setMainScene(p).catch((e) => alert(String(e)))}
+          files={project.files}
           onClose={() => setSettingsOpen(false)}
         />
       )}

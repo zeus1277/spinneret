@@ -278,3 +278,7 @@ button.brand { background: none; border: 0; padding: 0 4px; font-size: 16px; }
 .asset-icon { width: 64px; height: 64px; display: grid; place-items: center; font-size: 30px; background: #1c202b; border-radius: 4px; }
 .asset-name { font-size: 11px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .asset-play { position: absolute; top: 8px; right: 10px; padding: 0 5px; font-size: 10px; }
+.settings-tabs { display: flex; gap: 4px; margin-left: 12px; }
+.settings-tabs button.on { background: var(--select); border-color: var(--accent); }
+.autoload-path { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modal-body .warn { color: #ff7b7b; }
