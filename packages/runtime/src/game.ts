@@ -3,6 +3,10 @@ import { SceneTree } from "./SceneTree";
 import { deserializeScene } from "./scene";
 import { loadSceneBundle, type FetchSceneJSON } from "./instancing";
 import { attachScripts, type ScriptLoader } from "./scripts";
+import { Panel } from "./ui/Control";
+
+/** How a scene change looks: `fade` seconds in total (half out, half in), through `color` (default black). */
+export type SceneChangeOptions = { fade?: number; color?: string };
 
 /** A node that's always there, whatever scene is running: a script (.ts) or a scene (.scene.json). Set in project.json. */
 export type Autoload = { name: string; path: string };
@@ -22,8 +26,8 @@ export interface GameRuntime {
   readonly currentScene: Node | null;
   readonly currentScenePath: string;
   instantiate(path: string): Promise<Node>;
-  changeScene(path: string): Promise<void>;
-  reloadScene(): Promise<void>;
+  changeScene(path: string, options?: SceneChangeOptions): Promise<void>;
+  reloadScene(options?: SceneChangeOptions): Promise<void>;
   autoload<T extends Node = Node>(name: string): T | null;
 }
 
@@ -74,17 +78,38 @@ export async function createGameRuntime(opts: GameRuntimeOptions): Promise<GameR
       await opts.ensurePhysics(node);
       return node;
     },
-    async changeScene(path) {
-      const next = await build(path); // throws (leaving the old scene) if it can't be loaded
-      await opts.ensurePhysics(next);
-      await Promise.resolve(); // never swap in the middle of a frame
-      if (current?.parent === root) root.removeChild(current);
-      root.addChild(next);
-      current = next;
-      currentPath = path;
+    async changeScene(path, options) {
+      const fade = Math.max(0, options?.fade ?? 0);
+      let cover: Panel | null = null;
+      if (fade > 0) {
+        cover = new Panel();
+        cover.name = "__SceneFade";
+        cover.anchor = "full";
+        cover.color = options?.color ?? "#000000";
+        cover.opacity = 0;
+        cover.processMode = "always"; // keeps fading while the game is paused
+        root.addChild(cover);
+        await cover.tween().to(cover, { opacity: 1 }, fade / 2).done;
+      }
+      try {
+        const next = await build(path); // throws (leaving the old scene) if it can't be loaded
+        await opts.ensurePhysics(next);
+        await Promise.resolve(); // never swap in the middle of a frame
+        if (current?.parent === root) root.removeChild(current);
+        root.addChild(next);
+        current = next;
+        currentPath = path;
+        if (cover) {
+          root.removeChild(cover);
+          root.addChild(cover); // stay on top of the new scene
+          await cover.tween().to(cover, { opacity: 0 }, fade / 2).done;
+        }
+      } finally {
+        if (cover?.parent) cover.parent.removeChild(cover);
+      }
     },
-    async reloadScene() {
-      if (currentPath) await rt.changeScene(currentPath);
+    async reloadScene(options) {
+      if (currentPath) await rt.changeScene(currentPath, options);
     },
     autoload<T extends Node = Node>(name: string) {
       if (!autoloadNames.has(name)) return null;
@@ -107,8 +132,9 @@ function game(): GameRuntime {
  */
 export const Game = {
   instantiate: (path: string) => game().instantiate(path),
-  changeScene: (path: string) => game().changeScene(path),
-  reloadScene: () => game().reloadScene(),
+  /** Go to another scene. `{ fade: 0.5 }` fades through black; add `color: "#fff"` for another colour. */
+  changeScene: (path: string, options?: SceneChangeOptions) => game().changeScene(path, options),
+  reloadScene: (options?: SceneChangeOptions) => game().reloadScene(options),
   autoload: <T extends Node = Node>(name: string) => running?.autoload<T>(name) ?? null,
   get currentScene(): Node | null {
     return running?.currentScene ?? null;

@@ -14,27 +14,23 @@ Set **Zoom** (2 = twice as close). From a script: `this.getNode<Camera2D>("Camer
 
 ## How do I shake the screen?
 <!-- keywords: screen shake, camera shake, impact, rumble, juice -->
-Wiggle the camera's position for a moment:
+Call `shake` on the camera:
 
 ```ts
-import { Camera2D } from "@engine/runtime";
+import { CharacterBody2D, Camera2D } from "@engine/runtime";
 
-export default class ShakyCamera extends Camera2D {
-  private shake = 0;
-
-  /** Call this when something hits hard: shakeIt(6). */
-  shakeIt(strength: number) {
-    this.shake = strength;
-  }
-
-  _process(delta: number) {
-    this.position.set((Math.random() * 2 - 1) * this.shake, (Math.random() * 2 - 1) * this.shake);
-    this.shake = Math.max(0, this.shake - 30 * delta);
+export default class Player extends CharacterBody2D {
+  hurt() {
+    this.getNode<Camera2D>("Camera2D")!.shake(8, 0.4); // up to 8 px, calming down over 0.4 s
   }
 }
 ```
 
-Attach it to the player's Camera2D, and call `this.getNode<ShakyCamera>("Camera2D")?.shakeIt(6)` from the player.
+A bigger hit while it's already shaking takes over; a smaller one doesn't cut it short.
+
+## How do I add depth with background layers?
+<!-- keywords: parallax camera, layers, far background -->
+Use **Parallax2D** layers: see [World recipes](help:howto-world).
 
 ## How do I switch to another camera?
 <!-- keywords: cutscene camera, change camera, multiple cameras -->

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { Node } from "../Node";
 import { Node2D } from "../nodes2d/Node2D";
 import { Sprite2D } from "../nodes2d/Sprite2D";
+import { parallaxCopies } from "../nodes2d/Parallax2D";
 
 /** Something in the 2D pass that draws itself (tilemaps, particles) but takes its turn in the sprite order. */
 export interface CustomDrawable2D extends Node2D {
@@ -144,6 +145,7 @@ export class SpriteBatcher {
     let order = 0;
     let used = 0;
     let run: Sprite2D[] = [];
+    let offs: { x: number; y: number }[] = [];
     // Sprites between two tilemaps are batched together; tilemaps get their own slot in the order.
     const flush = () => {
       for (const batch of planBatches(run)) {
@@ -158,12 +160,19 @@ export class SpriteBatcher {
         mesh.renderOrder = order++;
         const texs = mesh.material.uniforms.textures.value as THREE.Texture[];
         for (let t = 0; t < MAX_TEXTURES; t++) texs[t] = batch.textures[t] ?? blank;
-        this.fill(mesh.geometry, run, batch);
+        this.fill(mesh.geometry, run, offs, batch);
       }
       run = [];
+      offs = [];
     };
     for (const d of collectDrawables(root)) {
-      if (d instanceof Sprite2D) run.push(d);
+      if (d instanceof Sprite2D) {
+        // A sprite inside a repeating Parallax2D is drawn once per copy.
+        for (const o of parallaxCopies(d)) {
+          run.push(d);
+          offs.push(o);
+        }
+      }
       else {
         flush();
         d.prepareDraw();
@@ -174,13 +183,14 @@ export class SpriteBatcher {
     for (let b = used; b < this.meshes.length; b++) this.meshes[b].visible = false;
   }
 
-  private fill(g: THREE.BufferGeometry, sprites: Sprite2D[], batch: Batch) {
+  private fill(g: THREE.BufferGeometry, sprites: Sprite2D[], offs: { x: number; y: number }[], batch: Batch) {
     const pos = g.getAttribute("position") as THREE.BufferAttribute;
     const uv = g.getAttribute("uv") as THREE.BufferAttribute;
     const tint = g.getAttribute("tint") as THREE.BufferAttribute;
     const ti = g.getAttribute("texIndex") as THREE.BufferAttribute;
     for (let k = 0; k < batch.count; k++) {
       const s = sprites[batch.start + k];
+      const off = offs[batch.start + k] ?? { x: 0, y: 0 };
       s.object3d.updateWorldMatrix(true, false);
       const m = s.object3d.matrixWorld;
       const r = s.localRect();
@@ -197,7 +207,7 @@ export class SpriteBatcher {
       for (let c = 0; c < 4; c++) {
         const v = k * 4 + c;
         corner.set(xs[c], ys[c], 0).applyMatrix4(m);
-        pos.setXYZ(v, corner.x, corner.y, 0);
+        pos.setXYZ(v, corner.x + off.x, corner.y + off.y, 0);
         uv.setXY(v, us[c], vs[c]);
         tint.setXYZW(v, color.r, color.g, color.b, 1);
         ti.setX(v, tex);

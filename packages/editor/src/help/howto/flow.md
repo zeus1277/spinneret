@@ -152,22 +152,17 @@ export default class LevelSelect extends Node2D {
 To lock levels, save which ones are done ([How do I save progress?](help:howto-saving)) and hide the buttons for the rest.
 
 ## How do I fade the screen between scenes?
-<!-- keywords: transition, fade out, fade in, black screen, wipe -->
-1. Add a **Panel** called `Fade`, anchored **full**, black, with **Opacity** 0, inside an autoload scene (so it survives scene changes).
-2. Give the autoload this script:
+<!-- keywords: transition, fade out, fade in, black screen, wipe, scene transition -->
+Give `changeScene` a fade:
 
 ```ts
-import { Node, Panel, Game } from "@engine/runtime";
+import { Game } from "@engine/runtime";
 
-export default class Fader extends Node {
-  async goTo(path: string) {
-    const panel = this.getNode<Panel>("Fade")!;
-    await panel.tween().to(panel, { opacity: 1 }, 0.3).done;
-    await Game.changeScene(path);
-    await panel.tween().to(panel, { opacity: 0 }, 0.3).done;
-  }
-}
+await Game.changeScene("scenes/level2.scene.json", { fade: 0.6 }); // 0.3 s out, 0.3 s in, through black
+await Game.reloadScene({ fade: 0.4, color: "#ffffff" }); // a white flash
 ```
+
+It keeps fading even while the game is paused. For a custom wipe, tween your own **Panel** in an autoload (see [Tweens](help:ref-Tween)).
 
 Then call `Game.autoload<Fader>("Fader")?.goTo("scenes/level2.scene.json")`.
 
@@ -178,3 +173,7 @@ Browser games can't close their own tab. Send the player back to the title scree
 ## How do I make something happen when the game starts?
 <!-- keywords: start, init, setup, begin, on load -->
 Put it in `_ready()` of the main scene's root script. For anything that should happen once per launch, whatever scene starts first, use an **autoload**'s `_ready()`.
+
+## How do I see collision shapes and FPS while testing?
+<!-- keywords: debug, fps, frame rate, hitbox view, show collisions, performance, node count, f3 -->
+While playing from the editor, press **F3**. You get the frames per second, how many nodes are running, the current scene, and every collision shape outlined (green; one-way platforms blue). Press F3 again to hide it. Exported games don't have it.

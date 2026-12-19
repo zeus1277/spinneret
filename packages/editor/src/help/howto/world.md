@@ -179,21 +179,17 @@ _ready() {
 Make the crate a **RigidBody2D** with a CollisionShape2D and **Lock Rotation** on. A CharacterBody2D walking into it pushes it. Make it lighter (**Mass**) to push it more easily.
 
 ## How do I add a background that scrolls slower (parallax)?
-<!-- keywords: parallax, background layers, depth, scrolling background -->
-**Not yet built in.** A script can do it: move the background by a fraction of the camera's movement.
+<!-- keywords: parallax, background layers, depth, scrolling background, endless background, repeat -->
+1. Add a **Parallax2D** near the top of the scene (above the level, so it's drawn behind).
+2. Put your background **Sprite2D**s inside it.
+3. Set **Scroll Scale**: `[0.5, 1]` moves at half speed sideways, so it looks far away. Make more layers for more depth: sky `[0.1, 0]`, hills `[0.3, 1]`, trees `[0.7, 1]`.
+4. For a background that never ends, set **Repeat Size** to the picture's width (e.g. `[320, 0]`). The engine draws as many copies as it needs.
 
-```ts
-import { Sprite2D, Node2D } from "@engine/runtime";
+Press **Play** to see it: in the editor the layers stay where you put them.
 
-export default class Parallax extends Sprite2D {
-  factor = 0.5; // 0 = stuck to the screen, 1 = moves with the world
-
-  _process() {
-    const cam = this.getNode<Node2D>("../Player/Camera2D");
-    if (cam) this.position.x = cam.globalPosition.x * this.factor;
-  }
-}
-```
+## How do I make clouds drift by themselves?
+<!-- keywords: autoscroll, moving clouds, scrolling shooter, conveyor background -->
+Give a **Parallax2D** an **Autoscroll**, e.g. `[-20, 0]` (20 px per second to the left), and a **Repeat Size** so it never runs out.
 
 ## How do I draw the level from tiles?
 <!-- keywords: level design, paint level, tile map -->

@@ -134,3 +134,26 @@ describe("sprite batching", () => {
     expect(batcher.group.children.filter((c) => c.visible)).toHaveLength(1);
   });
 });
+
+describe("repeating Parallax2D", () => {
+  it("draws a sprite inside it once per copy, shifted by repeatSize", async () => {
+    const { Parallax2D } = await import("../src/index");
+    const root = new Node2D();
+    const p = new Parallax2D();
+    p.repeatSize = [16, 0];
+    p.scrollScale = [1, 1];
+    root.addChild(p);
+    p.addChild(await sprite("a.png", 8, 8));
+    p._engineStart();
+    p.followView({ left: 0, right: 40, top: 0, bottom: 40 });
+    expect(p.copies.x).toBe(3);
+    const b = new SpriteBatcher();
+    b.update(root);
+    const mesh = b.group.children[0] as THREE.Mesh;
+    expect(mesh.geometry.drawRange.count).toBe(3 * 6);
+    const pos = mesh.geometry.getAttribute("position");
+    const xs = [0, 4, 8].map((v) => pos.getX(v)); // first corner of each copy
+    expect(xs[1] - xs[0]).toBeCloseTo(16);
+    expect(xs[2] - xs[1]).toBeCloseTo(16);
+  });
+});

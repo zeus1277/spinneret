@@ -173,3 +173,31 @@ describe("game runtime", () => {
     expect(rt.currentScene?.name).toBe("B");
   });
 });
+
+describe("changeScene with a fade", () => {
+  it("fades to a colour, swaps the scene, fades back, then tidies up", async () => {
+    const { rt } = await runtime("scenes/a.scene.json");
+    const done = Game.changeScene("scenes/b.scene.json", { fade: 0.4, color: "#ffffff" });
+    const overlay = () => rt.root.children.find((c) => c.name === "__SceneFade") as unknown as { opacity: number; color: string } | undefined;
+    await Promise.resolve();
+    await new Promise((r) => setTimeout(r, 0));
+    for (let i = 0; i < 6; i++) rt.tree.tick(1 / 60);
+    expect(overlay()?.color).toBe("#ffffff");
+    expect(overlay()!.opacity).toBeGreaterThan(0);
+    expect(overlay()!.opacity).toBeLessThan(1);
+    expect(rt.currentScenePath).toBe("scenes/a.scene.json"); // still fading out
+    for (let i = 0; i < 60; i++) {
+      rt.tree.tick(1 / 60);
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    await done;
+    expect(rt.currentScenePath).toBe("scenes/b.scene.json");
+    expect(overlay()).toBeUndefined();
+  });
+
+  it("without a fade it swaps straight away, as before", async () => {
+    const { rt } = await runtime("scenes/a.scene.json");
+    await Game.changeScene("scenes/b.scene.json");
+    expect(rt.currentScenePath).toBe("scenes/b.scene.json");
+  });
+});

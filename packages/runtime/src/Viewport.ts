@@ -6,6 +6,8 @@ import { Control } from "./ui/Control";
 import { getAudioListener } from "./audio/audio";
 import { Node2D } from "./nodes2d/Node2D";
 import { Camera2D, camera2dView } from "./nodes2d/Camera2D";
+import { Parallax2D } from "./nodes2d/Parallax2D";
+import { CollisionDebugLines } from "./debug/debugDraw";
 import { computeDisplay, type DisplaySettings, type DisplayLayout } from "./display";
 import { SpriteBatcher } from "./render2d/SpriteBatcher";
 import { EnvironmentParts } from "./environment/EnvironmentParts";
@@ -55,6 +57,9 @@ export class Viewport {
   private attached2d = new Set<THREE.Object3D>();
   /** Draws every Sprite2D in a few batched draw calls. */
   readonly sprites = new SpriteBatcher();
+  /** Draw every CollisionShape2D's outline on top (the F3 debug overlay turns this on). */
+  showCollisionShapes = false;
+  private debugLines: CollisionDebugLines | null = null;
   readonly renderer: RendererLike;
   root: Node;
   /** Set by the editor to draw through its own orbit camera instead of the game's. */
@@ -193,7 +198,16 @@ export class Viewport {
     this.env.apply(env);
     this.env.follow(cam);
     this.applyToneMapping(env);
-    if (this.draw2D) this.sprites.update(this.root);
+    if (this.draw2D) {
+      const v = this.update2DCamera();
+      followParallax(this.root, { left: v.left, right: v.right, top: v.top, bottom: v.bottom });
+      this.sprites.update(this.root);
+      if (this.showCollisionShapes) {
+        if (!this.debugLines) this.scene2d.add((this.debugLines = new CollisionDebugLines()).object);
+        this.debugLines.update(this.root);
+        this.debugLines.object.visible = true;
+      } else if (this.debugLines) this.debugLines.object.visible = false;
+    }
     const draw2d = this.draw2D && (this.attached2d.size > 0 || !this.draw3D);
 
     if (env?.bloom && this.renderWithBloom(env, cam, draw2d)) return;
@@ -296,6 +310,12 @@ export class Viewport {
     this.post?.composer.dispose();
     this.renderer.dispose();
     this.sprites.dispose();
+    this.debugLines?.dispose();
     this.uiLayer?.remove();
   }
+}
+
+function followParallax(n: Node, view: { left: number; right: number; top: number; bottom: number }) {
+  if (n instanceof Parallax2D) n.followView(view);
+  for (const c of n.children) followParallax(c, view);
 }

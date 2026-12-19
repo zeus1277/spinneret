@@ -4,6 +4,11 @@
  * Moving something out of here means documenting it.
  */
 export const INTERNAL: Record<string, string> = {
+  // F3 debug overlay & parallax drawing
+  parallaxCopies: "sprite batcher: where repeating Parallax2D copies go",
+  debugStats: "player: F3 overlay numbers",
+  collisionOutlines: "player: F3 collision shape drawing",
+  CollisionDebugLines: "viewport: F3 collision shape drawing",
   // scene files & loading
   serializeScene: "editor/player: scene files",
   deserializeScene: "editor/player: scene files",
@@ -80,4 +85,4 @@ export const INTERNAL: Record<string, string> = {
  * Help sections whose heading matches one of these must no longer say "Not yet" — the feature exists now.
  * Add to this list whenever a "Not yet" feature lands.
  */
-export const LANDED: RegExp[] = [/wait a few seconds/i, /one-way platforms/i, /moving platform/i, /use the mouse/i, /change the controls/i];
+export const LANDED: RegExp[] = [/wait a few seconds/i, /one-way platforms/i, /moving platform/i, /use the mouse/i, /change the controls/i, /scrolls slower/i];

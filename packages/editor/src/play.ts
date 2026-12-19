@@ -40,6 +40,7 @@ async function main() {
     display: info.project?.display,
     autoload: info.project?.autoload,
     name: info.project?.name,
+    debug: true,
   });
   // Show script errors on screen so they're not hidden in the console.
   let shown = 0;

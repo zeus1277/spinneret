@@ -26,6 +26,11 @@ export class Camera2D extends Node2D {
   limitTop = -BIG;
   limitRight = BIG;
   limitBottom = BIG;
+  /** How far the view is pushed by shake() right now. */
+  shakeOffset = { x: 0, y: 0 };
+  private shakeStrength = 0;
+  private shakeTime = 0;
+  private shakeLeft = 0;
   /** Where the camera is actually looking while smoothing. */
   smoothedCenter: { x: number; y: number } | null = null;
 
@@ -33,7 +38,21 @@ export class Camera2D extends Node2D {
     this.smoothedCenter = this.globalPosition;
   }
 
+  /** Shake the view by up to `strength` pixels, calming down over `seconds` (hits, explosions). */
+  shake(strength = 6, seconds = 0.3): void {
+    this.shakeStrength = Math.max(this.shakeLeft > 0 ? this.shakeStrength * (this.shakeLeft / this.shakeTime) : 0, strength);
+    this.shakeTime = Math.max(seconds, 0.0001);
+    this.shakeLeft = this.shakeTime;
+  }
+
+  isShaking(): boolean {
+    return this.shakeLeft > 0;
+  }
+
   override _engineProcess(delta: number): void {
+    this.shakeLeft = Math.max(0, this.shakeLeft - delta);
+    const s = this.shakeLeft > 0 ? this.shakeStrength * (this.shakeLeft / this.shakeTime) : 0;
+    this.shakeOffset = s > 0 ? { x: (Math.random() * 2 - 1) * s, y: (Math.random() * 2 - 1) * s } : { x: 0, y: 0 };
     if (this.smoothing <= 0 || !this.smoothedCenter) {
       this.smoothedCenter = null;
       return;
@@ -53,7 +72,7 @@ export function camera2dView(cam: Camera2D, viewW: number, viewH: number) {
   const c = cam.smoothing > 0 && cam.smoothedCenter ? cam.smoothedCenter : cam.globalPosition;
   const clamp = (v: number, lo: number, hi: number, size: number) =>
     hi - lo <= size ? (lo + hi) / 2 : Math.min(hi - size / 2, Math.max(lo + size / 2, v));
-  const cx = clamp(c.x, cam.limitLeft, cam.limitRight, w);
-  const cy = clamp(c.y, cam.limitTop, cam.limitBottom, h);
+  const cx = clamp(c.x, cam.limitLeft, cam.limitRight, w) + cam.shakeOffset.x;
+  const cy = clamp(c.y, cam.limitTop, cam.limitBottom, h) + cam.shakeOffset.y;
   return { left: cx - w / 2, right: cx + w / 2, top: cy - h / 2, bottom: cy + h / 2 };
 }

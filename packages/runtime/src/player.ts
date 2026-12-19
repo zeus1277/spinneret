@@ -8,6 +8,7 @@ import { Viewport } from "./Viewport";
 import { PhysicsWorld, sceneHasPhysics } from "./physics/PhysicsWorld";
 import { PhysicsWorld2D, sceneHas2DPhysics } from "./physics2d/PhysicsWorld2D";
 import { Input } from "./input/Input";
+import { debugStats } from "./debug/debugDraw";
 import type { DisplaySettings } from "./display";
 import { DEFAULT_INPUT_MAP, type InputMap } from "./input/defaults";
 
@@ -26,6 +27,8 @@ export type PlayerOptions = {
   autoload?: Autoload[];
   /** Project name: keeps this game's SaveData apart from other games'. */
   name?: string;
+  /** Let F3 show the debug overlay (FPS, node count, collision shapes). On in the editor's Play, off in exports. */
+  debug?: boolean;
 };
 
 /** Load a scene, attach its scripts and run it until stop() is called. Used by Play and by exported games. */
@@ -62,6 +65,33 @@ export async function runPlayer(opts: PlayerOptions): Promise<{ stop(): void; tr
   Input.setPointerMapper((x, y) => viewport.screenToWorld2D(x, y));
   tree.start();
 
+  // F3: debug overlay.
+  let overlay: HTMLDivElement | null = null;
+  let frames = 0;
+  let since = performance.now();
+  const toggleDebug = (e: KeyboardEvent) => {
+    if (e.code !== "F3") return;
+    e.preventDefault();
+    if (overlay) {
+      overlay.remove();
+      overlay = null;
+      viewport.showCollisionShapes = false;
+      return;
+    }
+    overlay = document.createElement("div");
+    overlay.className = "engine-debug";
+    Object.assign(overlay.style, {
+      position: "absolute", left: "6px", top: "6px", padding: "4px 8px", zIndex: "1000",
+      font: "12px/1.4 monospace", color: "#9f9", background: "rgba(0,0,0,0.6)", pointerEvents: "none", whiteSpace: "pre",
+    });
+    overlay.textContent = "…";
+    host.appendChild(overlay);
+    viewport.showCollisionShapes = true;
+    frames = 0;
+    since = performance.now();
+  };
+  if (opts.debug) window.addEventListener("keydown", toggleDebug);
+
   let last = performance.now();
   let frame = 0;
   let running = true;
@@ -71,6 +101,15 @@ export async function runPlayer(opts: PlayerOptions): Promise<{ stop(): void; tr
     last = now;
     tree.tick(delta);
     viewport.render();
+    if (overlay) {
+      frames++;
+      if (now - since >= 250) {
+        const fps = Math.round((frames * 1000) / (now - since));
+        overlay.textContent = `FPS ${fps}\nNodes ${debugStats(game!.root).nodes}\nScene ${game!.currentScenePath}${tree.paused ? "\nPAUSED" : ""}\nF3 to hide`;
+        frames = 0;
+        since = now;
+      }
+    }
     frame = requestAnimationFrame(loop);
   };
   frame = requestAnimationFrame(loop);
@@ -82,6 +121,8 @@ export async function runPlayer(opts: PlayerOptions): Promise<{ stop(): void; tr
       running = false;
       cancelAnimationFrame(frame);
       window.removeEventListener("resize", fit);
+      window.removeEventListener("keydown", toggleDebug);
+      overlay?.remove();
       viewport.dispose();
       physics?.dispose();
       physics2d?.dispose();
