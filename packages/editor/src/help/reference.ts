@@ -170,6 +170,8 @@ sprite.flipH = this.velocity.x < 0;`,
     props: {
       tileSet: "The .tileset.json (make one with 🧱＋ in FileSystem).",
       cells: "The painted tiles (paint them in the 2D view; scripts use setCell / eraseCell).",
+      collisionLayer: "Layers the solid tiles are on.",
+      collisionMask: "Layers the solid tiles collide with.",
     },
     methods: [
       { name: "setCell", signature: "setCell(x: number, y: number, tile: number): void", doc: "Put a tile (by its index in the tileset) at a cell." },
@@ -241,7 +243,11 @@ _ready() {
     name: "StaticBody2D",
     extends: "Node2D",
     kind: "node",
-    summary: "Something solid that doesn't move by itself: floors, walls, platforms. Give it a CollisionShape2D.",
+    summary: "Something solid: floors, walls, platforms. Give it a CollisionShape2D. Move it from a script or an AnimationPlayer and its collision follows (moving platforms).",
+    props: {
+      collisionLayer: "Which collision layers this is on (click the numbers). Most things stay on layer 1.",
+      collisionMask: "Which layers it collides with. Two things touch when each one's mask includes the other's layer.",
+    },
   },
   {
     name: "RigidBody2D",
@@ -252,6 +258,8 @@ _ready() {
       mass: "How heavy it is (heavier things push lighter ones).",
       gravityScale: "1 = normal gravity, 0 = floats, 2 = falls twice as fast.",
       lockRotation: "Never tip over or spin.",
+      collisionLayer: "Which collision layers this is on (click the numbers). Most things stay on layer 1.",
+      collisionMask: "Which layers it collides with. Two things touch when each one's mask includes the other's layer.",
     },
     methods: [
       { name: "linearVelocity", doc: "Its speed and direction in pixels/second ({x, y}); set it to launch the body." },
@@ -264,6 +272,10 @@ _ready() {
     extends: "Node2D",
     kind: "node",
     summary: "A body you move from a script (players, enemies). It slides along walls and floors instead of going through them.",
+    props: {
+      collisionLayer: "Which collision layers this is on (click the numbers). Most things stay on layer 1.",
+      collisionMask: "Which layers it collides with. Two things touch when each one's mask includes the other's layer.",
+    },
     methods: [
       { name: "velocity", doc: "Speed in pixels/second ({x, y}). Set it, then call moveAndSlide." },
       { name: "moveAndSlide", signature: "moveAndSlide(delta: number): void", doc: "Move by velocity × delta, stopping at walls and sliding along them." },
@@ -289,16 +301,48 @@ export default class Player extends CharacterBody2D {
     name: "Area2D",
     extends: "Node2D",
     kind: "node",
-    summary: "An invisible zone that notices bodies going in and out: coins, checkpoints, danger zones. Give it a CollisionShape2D.",
+    summary: "An invisible zone that notices bodies (and other areas) going in and out: coins, checkpoints, danger zones, sight ranges. Give it a CollisionShape2D.",
+    props: {
+      collisionLayer: "Which collision layers this is on (click the numbers). Most things stay on layer 1.",
+      collisionMask: "Which layers it collides with. Two things touch when each one's mask includes the other's layer.",
+    },
+    methods: [
+      { name: "getOverlappingBodies", signature: "getOverlappingBodies(): Node[]", doc: "Bodies inside it right now." },
+      { name: "getOverlappingAreas", signature: "getOverlappingAreas(): Area2D[]", doc: "Other areas overlapping it right now." },
+    ],
     signals: [
       { name: "bodyEntered", signature: "Signal<[body: Node]>", doc: "A body came into the area." },
       { name: "bodyExited", signature: "Signal<[body: Node]>", doc: "A body left the area." },
+      { name: "areaEntered", signature: "Signal<[area: Area2D]>", doc: "Another area started overlapping (hitboxes vs hurtboxes)." },
+      { name: "areaExited", signature: "Signal<[area: Area2D]>", doc: "Another area stopped overlapping." },
     ],
     example: `_ready() {
   this.bodyEntered.connect((body) => {
     if (body.name === "Player") this.queueFree();
   });
 }`,
+  },
+
+  {
+    name: "RayCast2D",
+    extends: "Node2D",
+    kind: "node",
+    summary: "A line that reports what it hits: ledge checks, line of sight, lasers, ground checks. It checks again every time you ask.",
+    props: {
+      targetPosition: "Where the line ends, relative to this node, in pixels. [0, 50] points 50 px down.",
+      collisionMask: "Layers it can hit.",
+      enabled: "Whether it checks at all.",
+      excludeParent: "Ignore the body it's attached to.",
+      hitAreas: "Also hit Area2Ds.",
+    },
+    methods: [
+      { name: "isColliding", signature: "isColliding(): boolean", doc: "Something is in the way." },
+      { name: "getCollider", signature: "getCollider(): Node2D | null", doc: "What it hits." },
+      { name: "getCollisionPoint", signature: "getCollisionPoint(): {x, y} | null", doc: "Where it hits, in world pixels." },
+      { name: "getCollisionNormal", signature: "getCollisionNormal(): {x, y} | null", doc: "Which way the hit surface faces." },
+    ],
+    example: `// Turn around at the edge of a platform: a RayCast2D "LedgeCheck" pointing down in front of the enemy
+if (!this.getNode<RayCast2D>("LedgeCheck")!.isColliding()) this.dir *= -1;`,
   },
 
   // ---------------------------------------------------------------- 3D
@@ -614,6 +658,23 @@ const x = Input.getAxis("move_left", "move_right");`,
     ],
     example: `const best = SaveData.get("best", 0);
 if (score > best) SaveData.set("best", score);`,
+  },
+  {
+    name: "Physics2D",
+    kind: "api",
+    summary: "Ask the 2D physics world questions from a script. Positions are world pixels.",
+    methods: [
+      {
+        name: "raycast",
+        signature: "Physics2D.raycast(from, to, { mask?, exclude?, includeAreas? })",
+        doc: "The first thing along the line from `from` to `to`: `{ node, point, normal, distance }`, or null.",
+      },
+      { name: "pointQuery", signature: "Physics2D.pointQuery(point, { mask?, exclude?, includeAreas? })", doc: "Everything solid at a point." },
+    ],
+    example: `// Can the enemy see the player? (nothing solid in between)
+const me = this.globalPosition, target = player.globalPosition;
+const hit = Physics2D.raycast(me, target, { exclude: [this] });
+const canSee = !hit || hit.node === player;`,
   },
   {
     name: "Tween",

@@ -34,6 +34,19 @@ type EditorProps = { def: PropDef; value: unknown; onChange(v: unknown): void; f
 
 export function PropEditor({ def, value, onChange, files, node }: EditorProps & { node: Node }) {
   switch (def.kind) {
+    case "layers": {
+      // 16 collision layers as a grid of toggles (bit flags).
+      const bits = Number(value ?? 0);
+      return (
+        <div className="layer-grid" title="Click to toggle a layer. Things touch when each one's mask includes the other's layer.">
+          {Array.from({ length: 16 }, (_, i) => (
+            <button key={i} className={bits & (1 << i) ? "on" : ""} onClick={() => onChange((bits ^ (1 << i)) >>> 0)}>
+              {i + 1}
+            </button>
+          ))}
+        </div>
+      );
+    }
     case "animations": {
       const n = Object.keys((value as object) ?? {}).length;
       return <span className="hint small">{n} animation{n === 1 ? "" : "s"} — edit in the Animation panel below</span>;

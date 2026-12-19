@@ -49,3 +49,6 @@ export { WorldEnvironment, findEnvironment } from "./environment/WorldEnvironmen
 export { EnvironmentParts } from "./environment/EnvironmentParts";
 export { Timer } from "./nodes/Timer";
 export { Tween, ease, type EaseName } from "./tween";
+export { Physics2D } from "./physics2d/Physics2D";
+export type { QueryOptions, RayHit } from "./physics2d/PhysicsWorld2D";
+export { RayCast2D } from "./nodes2d/RayCast2D";

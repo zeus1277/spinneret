@@ -18,7 +18,12 @@ export class TileMapLayer extends Node2D {
     ...Node2D.props,
     { name: "tileSet", kind: "file", options: [".tileset.json"] },
     { name: "cells", kind: "cells" },
+    { name: "collisionLayer", kind: "layers" },
+    { name: "collisionMask", kind: "layers" },
   ];
+  /** Layers the solid tiles are on, and the layers they collide with (bit flags). */
+  collisionLayer = 1;
+  collisionMask = 1;
 
   /** Meshes for each 16×16 block of cells (drawn Pixi-tilemap style: one draw per block). */
   readonly chunkGroup = new THREE.Group();

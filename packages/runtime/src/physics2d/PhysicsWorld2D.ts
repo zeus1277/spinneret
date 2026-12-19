@@ -13,6 +13,27 @@ type Rapier = typeof RAPIER_NS;
 export const PIXELS_PER_METER = 50;
 const P = PIXELS_PER_METER;
 
+export type QueryOptions = {
+  /** Only hit things on these layers (bit flags). Default: all. */
+  mask?: number;
+  /** Nodes to ignore (e.g. yourself). */
+  exclude?: Node[];
+  /** Also hit Area2Ds. */
+  includeAreas?: boolean;
+};
+export type RayHit = { node: Node2D; point: { x: number; y: number }; normal: { x: number; y: number }; distance: number };
+
+/** Rapier collision groups: high 16 bits = the layers it's on, low 16 = the layers it collides with. */
+function groupsFor(n: Node): number {
+  const o = n as unknown as { collisionLayer?: number; collisionMask?: number };
+  const layer = (o.collisionLayer ?? 1) & 0xffff;
+  const mask = (o.collisionMask ?? 1) & 0xffff;
+  return ((layer << 16) | mask) >>> 0;
+}
+function queryGroups(mask?: number): number {
+  return ((0xffff << 16) | ((mask ?? 0xffff) & 0xffff)) >>> 0;
+}
+
 export function sceneHas2DPhysics(root: Node): boolean {
   if (root instanceof PhysicsBody2D || root instanceof Area2D || root instanceof TileMapLayer) return true;
   return root.children.some(sceneHas2DPhysics);
@@ -52,14 +73,20 @@ export class PhysicsWorld2D {
   /** Tilemaps and the version of their cells their collision body was built from. */
   private tilemaps: { node: TileMapLayer; body: RAPIER_NS.RigidBody | null; version: number }[] = [];
   private colliderOwner = new Map<number, Node2D>();
+  /** Layer/mask each body was built with, to notice when a script changes them. */
+  private groupsOf = new Map<Node, number>();
   private events: RAPIER_NS.EventQueue;
   private controller: RAPIER_NS.KinematicCharacterController;
+
+  /** The world the running game uses (for Physics2D queries). */
+  static current: PhysicsWorld2D | null = null;
 
   private constructor(
     private R: Rapier,
     readonly world: RAPIER_NS.World,
   ) {
     this.events = new R.EventQueue(true);
+    PhysicsWorld2D.current = this;
     this.controller = world.createCharacterController(0.01);
     // y points down in 2D, so "up" is -y.
     this.controller.setUp({ x: 0, y: -1 });
@@ -140,6 +167,7 @@ export class PhysicsWorld2D {
         cd.setActiveEvents(R.ActiveEvents.COLLISION_EVENTS);
         cd.setActiveCollisionTypes(R.ActiveCollisionTypes.ALL);
       }
+      cd.setCollisionGroups(groupsFor(node));
       const col = this.world.createCollider(cd, body);
       this.colliderOwner.set(col.handle, node);
       colliders.push(col);
@@ -168,7 +196,7 @@ export class PhysicsWorld2D {
       const col = colliders[0];
       node.physicsHandle.moveAndCollide = (dx, dy) => {
         // Characters walk through Area2D zones (sensors) instead of bumping into them.
-        controller.computeColliderMovement(col, { x: dx / P, y: dy / P }, this.R.QueryFilterFlags.EXCLUDE_SENSORS);
+        controller.computeColliderMovement(col, { x: dx / P, y: dy / P }, this.R.QueryFilterFlags.EXCLUDE_SENSORS, col.collisionGroups());
         const mv = controller.computedMovement();
         const cur = body.translation();
         const next = { x: cur.x + mv.x, y: cur.y + mv.y };
@@ -214,6 +242,7 @@ export class PhysicsWorld2D {
       const w = r.w * tw * sx;
       const h = r.h * th * sy;
       const cd = R.ColliderDesc.cuboid(w / 2 / P, h / 2 / P).setTranslation((r.x * tw * sx + w / 2) / P, (r.y * th * sy + h / 2) / P);
+      cd.setCollisionGroups(groupsFor(map));
       const col = this.world.createCollider(cd, body);
       this.colliderOwner.set(col.handle, map);
     }
@@ -260,6 +289,11 @@ export class PhysicsWorld2D {
   private dropRemoved(): void {
     const root = this.root;
     if (!root) return;
+    for (const { node } of this.entries)
+      if (node instanceof Area2D) {
+        for (const b of node.overlapBodies) if (!b.isInside(root)) node.overlapBodies.delete(b);
+        for (const a of node.overlapAreas) if (!a.isInside(root)) node.overlapAreas.delete(a);
+      }
     this.entries = this.entries.filter(({ node, body }) => {
       if (node.isInside(root)) return true;
       for (let i = 0; i < body.numColliders(); i++) this.colliderOwner.delete(body.collider(i).handle);
@@ -276,6 +310,11 @@ export class PhysicsWorld2D {
     this.syncTilemaps();
     // Areas and static bodies follow their nodes (scripts and AnimationPlayers may move them).
     for (const { node, body } of this.entries) {
+      const g = groupsFor(node);
+      if (this.groupsOf.get(node) !== g) {
+        this.groupsOf.set(node, g);
+        for (let i = 0; i < body.numColliders(); i++) body.collider(i).setCollisionGroups(g);
+      }
       if (node instanceof Area2D) {
         const t = worldTransform(node);
         body.setNextKinematicTranslation({ x: t.x / P, y: t.y / P });
@@ -296,19 +335,70 @@ export class PhysicsWorld2D {
     this.events.drainCollisionEvents((h1, h2, started) => {
       const a = this.colliderOwner.get(h1);
       const b = this.colliderOwner.get(h2);
-      if (!a || !b) return;
+      if (!a || !b || a === b) return;
       for (const [area, other] of [
         [a, b],
         [b, a],
       ] as const) {
-        if (area instanceof Area2D && !(other instanceof Area2D)) {
+        if (!(area instanceof Area2D)) continue;
+        if (other instanceof Area2D) {
+          if (started === area.overlapAreas.has(other)) continue;
+          if (started) area.overlapAreas.add(other);
+          else area.overlapAreas.delete(other);
+          (started ? area.areaEntered : area.areaExited).emit(other);
+        } else {
+          if (started === area.overlapBodies.has(other)) continue;
+          if (started) area.overlapBodies.add(other);
+          else area.overlapBodies.delete(other);
           (started ? area.bodyEntered : area.bodyExited).emit(other);
         }
       }
     });
   }
 
+  /** The first collider along a line (pixels). */
+  raycast(from: { x: number; y: number }, to: { x: number; y: number }, opts: QueryOptions = {}): RayHit | null {
+    const dx = to.x - from.x, dy = to.y - from.y;
+    const len = Math.hypot(dx, dy);
+    if (len < 1e-9) return null;
+    const ray = new this.R.Ray({ x: from.x / P, y: from.y / P }, { x: dx / len, y: dy / len });
+    const exclude = new Set(opts.exclude ?? []);
+    const hit = this.world.castRayAndGetNormal(
+      ray,
+      len / P,
+      true,
+      opts.includeAreas ? undefined : this.R.QueryFilterFlags.EXCLUDE_SENSORS,
+      queryGroups(opts.mask),
+      undefined,
+      undefined,
+      (c: RAPIER_NS.Collider) => !exclude.has(this.colliderOwner.get(c.handle) as Node),
+    );
+    if (!hit) return null;
+    const node = this.colliderOwner.get(hit.collider.handle);
+    if (!node) return null;
+    const t = hit.timeOfImpact;
+    return { node, point: { x: from.x + (dx / len) * t * P, y: from.y + (dy / len) * t * P }, normal: { x: hit.normal.x, y: hit.normal.y }, distance: t * P };
+  }
+
+  /** Every collider containing a point (pixels). */
+  pointQuery(p: { x: number; y: number }, opts: QueryOptions = {}): Node2D[] {
+    const out: Node2D[] = [];
+    const exclude = new Set(opts.exclude ?? []);
+    this.world.intersectionsWithPoint(
+      { x: p.x / P, y: p.y / P },
+      (c) => {
+        const n = this.colliderOwner.get(c.handle);
+        if (n && !exclude.has(n) && !out.includes(n)) out.push(n);
+        return true;
+      },
+      opts.includeAreas ? undefined : this.R.QueryFilterFlags.EXCLUDE_SENSORS,
+      queryGroups(opts.mask),
+    );
+    return out;
+  }
+
   dispose(): void {
+    if (PhysicsWorld2D.current === this) PhysicsWorld2D.current = null;
     for (const { node } of this.entries) if (node instanceof PhysicsBody2D) node.physicsHandle = null;
     this.entries = [];
     this.known.clear();

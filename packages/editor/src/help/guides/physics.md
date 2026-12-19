@@ -41,3 +41,13 @@ _ready() {
 ```
 
 Bodies added while the game runs (spawned with `Game.instantiate`) join the physics automatically. Removed ones leave it.
+
+## Layers and masks
+
+Every body and area has a **Collision Layer** (what it is) and a **Collision Mask** (what it touches), as 16 numbered boxes in the Inspector. Two things touch when each one's mask includes the other's layer. The usual setup: the world and the player on layer 1, enemies on layer 2 with mask 1. Then enemies don't bump into each other.
+
+## Asking questions
+
+- [Physics2D](help:ref-Physics2D)`.raycast(from, to)` finds the first thing along a line (line of sight, aiming).
+- A [RayCast2D](help:ref-RayCast2D) node does the same from a fixed spot (ledge checks, ground checks).
+- An [Area2D](help:ref-Area2D)'s `getOverlappingBodies()` lists what's inside it right now. Areas also report other areas (`areaEntered`), for hitboxes.

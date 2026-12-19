@@ -266,3 +266,102 @@ describe("moving static bodies", () => {
     expect(b.position.y).toBeGreaterThan(180);
   });
 });
+
+describe("collision layers and masks", () => {
+  it("a body whose layer isn't in the floor's mask falls through it", async () => {
+    const root = new Node2D();
+    const f = floor();
+    root.addChild(f);
+    const ghost = new RigidBody2D();
+    ghost.collisionLayer = 0b10; // layer 2
+    ghost.addChild(shape("rect", 20, 20));
+    root.addChild(ghost);
+    const { run } = await world(root);
+    run(1.5);
+    expect(ghost.position.y).toBeGreaterThan(260);
+  });
+
+  it("characters and areas respect masks too", async () => {
+    const root = new Node2D();
+    const f = floor();
+    f.collisionLayer = 0b100; // layer 3
+    root.addChild(f);
+    const c = new CharacterBody2D();
+    c.addChild(shape("rect", 10, 10));
+    root.addChild(c);
+    const zone = new Area2D();
+    zone.collisionMask = 0b100; // only sees layer 3
+    zone.position.set(0, 100);
+    zone.addChild(shape("rect", 400, 400));
+    root.addChild(zone);
+    const seen: string[] = [];
+    zone.bodyEntered.connect((b) => seen.push(b.name));
+    const tree = new SceneTree(root, { mode: "play", physics2d: await (async () => {
+      const p = await PhysicsWorld2D.create();
+      p.addTree(root);
+      return p;
+    })() });
+    tree.start();
+    for (let i = 0; i < 90; i++) {
+      c.velocity.y += 980 / 60;
+      c.moveAndSlide(1 / 60);
+      tree.tick(1 / 60);
+    }
+    expect(c.position.y).toBeGreaterThan(220); // fell through the layer-3 floor
+    expect(seen).not.toContain(c.name); // the area ignores layer 1
+  });
+});
+
+describe("area queries", () => {
+  it("lists overlapping bodies and reports other areas", async () => {
+    const root = new Node2D();
+    const a = new Area2D();
+    a.name = "A";
+    a.addChild(shape("rect", 100, 100));
+    const b = new Area2D();
+    b.name = "B";
+    b.position.set(20, 0);
+    b.addChild(shape("rect", 100, 100));
+    const box = new StaticBody2D();
+    box.name = "Box";
+    box.addChild(shape("rect", 10, 10));
+    root.addChild(a);
+    root.addChild(b);
+    root.addChild(box);
+    const areas: string[] = [];
+    a.areaEntered.connect((other) => areas.push(other.name));
+    const { run } = await world(root);
+    run(0.1);
+    expect(a.getOverlappingBodies().map((n) => n.name)).toEqual(["Box"]);
+    expect(a.getOverlappingAreas().map((n) => n.name)).toEqual(["B"]);
+    expect(areas).toEqual(["B"]);
+    b.position.set(500, 0);
+    run(0.1);
+    expect(a.getOverlappingAreas()).toEqual([]);
+  });
+});
+
+describe("raycasts", () => {
+  it("Physics2D.raycast finds the first thing along a line", async () => {
+    const { Physics2D, RayCast2D } = await import("../src/index");
+    const root = new Node2D();
+    const f = floor();
+    root.addChild(f);
+    const ray = new RayCast2D();
+    ray.position.set(5, 100);
+    ray.targetPosition = [0, 200];
+    root.addChild(ray);
+    const { run } = await world(root);
+    run(0.05);
+    const hit = Physics2D.raycast({ x: 5, y: 0 }, { x: 5, y: 400 });
+    expect(hit?.node).toBe(f);
+    expect(hit!.point.y).toBeCloseTo(200, 0);
+    expect(hit!.normal.y).toBeCloseTo(-1);
+    expect(Physics2D.raycast({ x: 5, y: 0 }, { x: 5, y: 400 }, { exclude: [f] })).toBeNull();
+    expect(Physics2D.raycast({ x: 5, y: 0 }, { x: 5, y: 400 }, { mask: 0b10 })).toBeNull();
+    expect(Physics2D.pointQuery({ x: 0, y: 210 })).toEqual([f]);
+    expect(ray.isColliding()).toBe(true);
+    expect(ray.getCollider()).toBe(f);
+    expect(ray.getCollisionPoint()!.y).toBeCloseTo(200, 0);
+  });
+});

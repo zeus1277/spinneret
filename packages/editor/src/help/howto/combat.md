@@ -236,3 +236,52 @@ Groups work for anything: `coins`, `doors`, `hazards`. To check which group some
 ## How do I find a node by name without knowing its path?
 <!-- keywords: find node, search tree, findchild, get node anywhere -->
 `this.findChild("Sprite")` searches everything below this node. To search the whole running game, use `Game.currentScene?.findChild("Boss")`.
+
+## How do I stop enemies from bumping into each other?
+<!-- keywords: collision layers, masks, ignore collisions, pass through each other -->
+Use **collision layers**. Put enemies on layer 2 (**Collision Layer**: only 2) and give them a **Collision Mask** of just 1 (the world). The player stays on layer 1 with mask 1 and 2. Now enemies hit the world and the player, but not each other. Two things touch when each one's mask includes the other's layer.
+
+## How do I check if the enemy can see the player?
+<!-- keywords: line of sight, vision, raycast, visible, wall in the way -->
+```ts
+const me = this.globalPosition, target = player.globalPosition;
+const hit = Physics2D.raycast(me, target, { exclude: [this] });
+const canSee = !hit || hit.node === player;
+```
+
+Add a distance check (`Math.hypot`) for a limited view range.
+
+## How do I make an enemy turn around at the edge of a platform?
+<!-- keywords: ledge detection, don't fall off, edge check, cliff -->
+Add a **RayCast2D** child called `LedgeCheck`, placed in front of the enemy's feet, with **Target Position** `[0, 20]` (pointing down). In the patrol script:
+
+```ts
+const ledge = this.getNode<RayCast2D>("LedgeCheck")!;
+ledge.position.x = 10 * this.dir; // keep it in front
+if (this.isOnFloor() && !ledge.isColliding()) this.dir *= -1;
+```
+
+## How do I find everything inside an area?
+<!-- keywords: in range, nearby enemies, overlapping, detection radius, aoe -->
+`area.getOverlappingBodies()` lists the bodies inside an Area2D right now. Use it for explosions, auras and aggro ranges:
+
+```ts
+for (const body of this.getNode<Area2D>("Blast")!.getOverlappingBodies()) {
+  (body as Node & { hurt?(n: number): void }).hurt?.(2);
+}
+```
+
+## How do I make hitboxes and hurtboxes?
+<!-- keywords: hitbox, hurtbox, attack area, sword hit, melee -->
+Give the attack an **Area2D** (the hitbox) and each enemy an **Area2D** (the hurtbox). Listen for one area touching another:
+
+```ts
+// on the enemy's hurtbox
+_ready() {
+  this.areaEntered.connect((other) => {
+    if (other.isInGroup("player_attack")) (this.parent as Node & { hurt(n: number): void }).hurt(1);
+  });
+}
+```
+
+Put the player's attack Area2D in the `player_attack` group, and only enable it (or add it) during the swing.

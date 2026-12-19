@@ -13,14 +13,24 @@ export type Body2DHandle = {
   moveAndCollide?(dx: number, dy: number): { floor: boolean; wall: boolean; ceiling: boolean };
 };
 
+/** Inspector entries for collision layers (shown as a grid of 16 checkboxes). */
+export const LAYER_PROPS: PropDef[] = [
+  { name: "collisionLayer", kind: "layers" },
+  { name: "collisionMask", kind: "layers" },
+];
+
 export abstract class PhysicsBody2D extends Node2D {
   physicsHandle: Body2DHandle | null = null;
+  /** Which layers this body is on (bit flags: 1 = layer 1, 2 = layer 2, 4 = layer 3 …). */
+  collisionLayer = 1;
+  /** Which layers it collides with. Two things touch when each one's mask includes the other's layer. */
+  collisionMask = 1;
 }
 
 /** Solid ground, walls and platforms that never move. */
 export class StaticBody2D extends PhysicsBody2D {
   static override readonly typeName: string = "StaticBody2D";
-  static override props: PropDef[] = [...Node2D.props];
+  static override props: PropDef[] = [...Node2D.props, ...LAYER_PROPS];
 }
 
 /** Moved by physics: falls, bounces, gets pushed. */
@@ -31,6 +41,7 @@ export class RigidBody2D extends PhysicsBody2D {
     { name: "mass", kind: "number" },
     { name: "gravityScale", kind: "number" },
     { name: "lockRotation", kind: "boolean" },
+    ...LAYER_PROPS,
   ];
   mass = 1;
   gravityScale = 1;
@@ -78,7 +89,7 @@ export class RigidBody2D extends PhysicsBody2D {
  */
 export class CharacterBody2D extends PhysicsBody2D {
   static override readonly typeName: string = "CharacterBody2D";
-  static override props: PropDef[] = [...Node2D.props];
+  static override props: PropDef[] = [...Node2D.props, ...LAYER_PROPS];
 
   /** Pixels per second. Change it, then call moveAndSlide(). */
   velocity = { x: 0, y: 0 };
@@ -117,7 +128,24 @@ export class CharacterBody2D extends PhysicsBody2D {
 /** An invisible zone that notices bodies going in and out: coins, checkpoints, danger zones. */
 export class Area2D extends Node2D {
   static override readonly typeName: string = "Area2D";
-  static override props: PropDef[] = [...Node2D.props];
+  static override props: PropDef[] = [...Node2D.props, ...LAYER_PROPS];
   readonly bodyEntered = new Signal<[Node]>();
   readonly bodyExited = new Signal<[Node]>();
+  readonly areaEntered = new Signal<[Area2D]>();
+  readonly areaExited = new Signal<[Area2D]>();
+  collisionLayer = 1;
+  collisionMask = 1;
+  /** @internal kept up to date by physics */
+  readonly overlapBodies = new Set<Node>();
+  /** @internal kept up to date by physics */
+  readonly overlapAreas = new Set<Area2D>();
+
+  /** Bodies inside this area right now. */
+  getOverlappingBodies(): Node[] {
+    return [...this.overlapBodies];
+  }
+  /** Other areas overlapping this one right now. */
+  getOverlappingAreas(): Area2D[] {
+    return [...this.overlapAreas];
+  }
 }
