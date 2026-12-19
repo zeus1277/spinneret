@@ -189,7 +189,19 @@ function labelOf(name: string) {
 const KEYABLE = new Set<PropDef["kind"]>(["number", "vector2", "vector3", "color", "boolean", "enum", "string", "animation", "file"]);
 const noAnim = { subscribe: () => () => {}, getState: () => null };
 
-export function InspectorPanel({ store, files, project, anim }: { store: EditorStore; files: string[]; project?: ProjectActions; anim?: AnimEdit }) {
+export function InspectorPanel({
+  store,
+  files,
+  project,
+  anim,
+  onHelp,
+}: {
+  store: EditorStore;
+  files: string[];
+  project?: ProjectActions;
+  anim?: AnimEdit;
+  onHelp?(page: string): void;
+}) {
   const scripts = files.filter((f) => f.endsWith(".ts"));
   const { selected } = useEditorState(store);
   const animState = useSyncExternalStore((anim ?? noAnim).subscribe, (anim ?? noAnim).getState);
@@ -208,7 +220,14 @@ export function InspectorPanel({ store, files, project, anim }: { store: EditorS
     <section className="panel inspector">
       <div className="panel-title">Inspector</div>
       <div className="panel-body">
-        <div className="type-name">{node.typeName}</div>
+        <div className="type-name">
+          {node.typeName}
+          {onHelp && (
+            <button className="help-q" title={`What is a ${node.typeName}? (opens Help)`} onClick={() => onHelp(`ref-${node.typeName}`)}>
+              ?
+            </button>
+          )}
+        </div>
         {node.owner && (
           <div className="hint">
             Part of <b>{node.owner.instance}</b>. Double-click 🔗 on “{node.owner.name}” to edit the original.

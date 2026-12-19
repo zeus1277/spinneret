@@ -12,6 +12,7 @@ import { FileSystemPanel } from "./panels/FileSystemPanel";
 import type { Tabs } from "./state/tabs";
 import { AnimationPlayer, AnimationTree } from "@engine/runtime";
 import { StateMachineDock } from "./anim/StateMachineDock";
+import { HelpWindow } from "./help/HelpWindow";
 import { BottomPanel, type BottomTab } from "./bottom/BottomPanel";
 import { OutputPanel } from "./bottom/OutputPanel";
 import { AssetsPanel } from "./bottom/AssetsPanel";
@@ -127,6 +128,8 @@ export function App({ store, tabs, project, anim, log }: AppProps) {
   const { active, tabs: openTabs } = useSyncExternalStore(tabs.subscribe, tabs.getState);
   const sceneActive = active === "3d" || active === "2d";
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** Open Help (optionally at a page, e.g. "ref-Sprite2D"); null = closed. */
+  const [help, setHelp] = useState<{ page?: string } | null>(null);
 
   const closeTab = async (path: string) => {
     if (tabs.getState().dirty.has(path) && !confirm(`Close ${path} without saving your changes?`)) return;
@@ -160,6 +163,10 @@ export function App({ store, tabs, project, anim, log }: AppProps) {
         e.preventDefault();
         project?.play();
       }
+      if (e.key === "F1") {
+        e.preventDefault();
+        setHelp({});
+      }
       if (e.key === "F6") {
         e.preventDefault();
         project?.playScene();
@@ -188,6 +195,9 @@ export function App({ store, tabs, project, anim, log }: AppProps) {
           {dirty ? " •" : ""}
         </span>
         <div className="spacer" />
+        <button onClick={() => setHelp({})} title="Guides and the script reference (F1)">
+          ? Help
+        </button>
         <button onClick={() => setSettingsOpen(true)} disabled={!project} title="Project settings (input map, autoloads, main scene)">
           ⚙ Project
         </button>
@@ -290,6 +300,7 @@ export function App({ store, tabs, project, anim, log }: AppProps) {
           />
         )}
       </main>
+      {help && <HelpWindow startAt={help.page} onClose={() => setHelp(null)} />}
       {settingsOpen && project && (
         <ProjectSettings
           input={project.input}
@@ -303,7 +314,7 @@ export function App({ store, tabs, project, anim, log }: AppProps) {
         />
       )}
       <aside className="right">
-        <InspectorPanel store={store} files={project?.files ?? []} project={project} anim={anim} />
+        <InspectorPanel store={store} files={project?.files ?? []} project={project} anim={anim} onHelp={(page) => setHelp({ page })} />
       </aside>
     </div>
   );

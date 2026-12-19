@@ -12,6 +12,16 @@ npm run dev
 Open http://localhost:5173. The **Project Manager** opens first: the first time, it asks whether you're making a **2D** or **3D** game, then creates the project in a `Game Projects` folder next to this repo (set `ENGINE_PROJECTS_DIR` to put it elsewhere). After that it lists your projects. **⌂** in the editor's top-left goes back to it. Two demos to try: **Pixel Hop** (`examples/platformer-2d`, 2D) and **Crate Push** (`examples/spinning-cube`, 3D) — copy them into `Game Projects`, or run `ENGINE_PROJECT=examples/platformer-2d npm run dev`. Panels: **Scene** (node tree, ＋ to add, 🗑 to delete), **Viewport** (W move, E rotate, R scale, F focus, drag to orbit), **Inspector**, **FileSystem** (double-click a scene to open it).
 **Ctrl/Cmd+S** saves, **F5 / ▶ Play** runs the scene in a new tab, **Ctrl/Cmd+Z** undoes, **Ctrl/Cmd+Shift+Z** redoes. Delete or Backspace removes the selected node. Cameras and lights show as small icons in the viewport you can click.
 
+## Help (F1)
+
+Press **? Help** or **F1** in the editor for:
+
+- **Guides**: getting started, your first 2D game, nodes and scenes, scripting basics, input, physics, animation, tilemaps, particles, UI, audio, scenes/autoloads/saving, 3D and exporting.
+- **Scripting API**: Game, Input, SaveData and Signal.
+- **Nodes**: a page for every node type, with each property, method and signal and a copyable example.
+
+Search covers everything. The **?** next to a node's type in the Inspector opens that node's page. Tests keep the reference in sync: a node type or property without docs fails the build.
+
 ## 2D
 
 2D projects open on the **▦ 2D** view: scroll to zoom, right/middle-drag (or Space+drag) to pan, click to select, drag to move (snaps to whole pixels; hold Alt for free), the corner square scales, the dot rotates (Shift snaps to 15°). Drag a `.png` from FileSystem into the view to make a **Sprite2D**.
@@ -129,6 +139,10 @@ Game.currentScene?.addChild(fx);                       // it gets _ready and phy
 
 **Autoloads** are scripts or scenes that are always loaded, whatever scene is running. They're good for score, settings and music. Add them in **⚙ Project → Autoload**, then reach one from any script with `Game.autoload<Global>("Global")` or `this.getNode("/root/Global")`. **⚙ Project → General** sets the **main scene**. **▶ Play** (F5) starts there, and **▶ Scene** (F6) runs just the scene you're editing.
 
+## Pausing
+
+`Game.paused = true` stops physics and every node whose **Process Mode** is pausable (the default). Set a pause menu to `whenPaused` so it only runs while paused, and set music or a pause-key listener to `always`.
+
 ## Save data
 
 ```ts
@@ -154,7 +168,8 @@ Click the open tab (or ▾) to fold the panel away.
 
 - **Direction** and **Spread** for where particles head, **Speed Min/Max**, **Gravity** and **Damping** for how they move;
 - **Size**, **Scale Start/End**, **Color Start/End** and **Fade Out** for how they look, plus a **Texture** if you want one;
-- **Blend**: `add` for glows.
+- **Blend**: `add` for glows;
+- **Angle**/**Spin** to rotate particles, and **Hframes**/**Vframes** + **Animate** for flipbook textures.
 
 **Explosiveness 1** fires them all at once. **One Shot** fires a single burst and then emits `finished`, which is handy for removing the effect. Particles preview live in the editor. They stay in the world when the emitter moves unless you tick **Local Coords**.
 
