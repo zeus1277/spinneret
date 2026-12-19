@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { AnimationPlayer, getPropValue, type Node, type PropDef, type MeshShape } from "@engine/runtime";
+import { AnimationPlayer, getPropValue, propsOf, type Node, type PropDef, type MeshShape } from "@engine/runtime";
 import type { AnimEdit } from "../anim/animEdit";
 import { insertKey, trackPath } from "../anim/ops";
 import type { EditorStore } from "../state/editorStore";
@@ -203,7 +203,7 @@ export function InspectorPanel({ store, files, project, anim }: { store: EditorS
     );
   }
   const node: Node = selected;
-  const defs = (node.constructor as typeof Node).props;
+  const defs = propsOf(node);
   return (
     <section className="panel inspector">
       <div className="panel-title">Inspector</div>

@@ -2,6 +2,7 @@ import {
   createNode,
   deserializeScene,
   getPropValue,
+  propsOf,
   serializeScene,
   setPropValue,
   type Node,
@@ -58,7 +59,7 @@ function isInside(node: Node, ancestor: Node): boolean {
 }
 
 function propDef(node: Node, name: string) {
-  return (node.constructor as typeof Node).props.find((p) => p.name === name);
+  return propsOf(node).find((p) => p.name === name);
 }
 
 /** Rename through the parent so the unique-sibling-name rule still applies. */
@@ -79,13 +80,13 @@ const EDITABLE = ["position", "rotation", "rotationDegrees", "scale", "offset", 
 type Transform = Record<string, unknown>;
 function snapshot(n: Node): Transform {
   const out: Transform = {};
-  for (const def of (n.constructor as typeof Node).props) {
+  for (const def of propsOf(n)) {
     if (EDITABLE.includes(def.name)) out[def.name] = getPropValue(n, def);
   }
   return out;
 }
 function restore(n: Node, t: Transform) {
-  for (const def of (n.constructor as typeof Node).props) {
+  for (const def of propsOf(n)) {
     if (def.name in t) setPropValue(n, def, t[def.name]);
   }
 }

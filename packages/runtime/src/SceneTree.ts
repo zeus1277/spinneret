@@ -20,6 +20,8 @@ export class SceneTree {
   readonly errors: { path: string; error: unknown }[] = [];
   private broken = new WeakSet<Node>();
   private accumulator = 0;
+  /** While true, "pausable" nodes and physics stop (see Node.processMode). */
+  paused = false;
 
   constructor(root: Node, opts: SceneTreeOptions) {
     this.root = root;
@@ -54,20 +56,22 @@ export class SceneTree {
       this.ready(this.root);
       nodes = this.collect();
     }
-    this.accumulator += delta;
+    const run = nodes.filter((n) => n.canProcess(this.paused));
+    if (this.paused) this.accumulator = 0;
+    else this.accumulator += delta;
     let steps = 0;
-    while (this.accumulator + 1e-9 >= PHYSICS_STEP && steps < MAX_PHYSICS_STEPS) {
+    while (!this.paused && this.accumulator + 1e-9 >= PHYSICS_STEP && steps < MAX_PHYSICS_STEPS) {
       this.physics?.step(PHYSICS_STEP);
       this.physics2d?.step(PHYSICS_STEP);
       Input.beginPhysics();
-      for (const n of nodes) if (n._physicsProcess) this.call(n, () => n._physicsProcess!(PHYSICS_STEP));
+      for (const n of run) if (n._physicsProcess) this.call(n, () => n._physicsProcess!(PHYSICS_STEP));
       Input.endPhysics();
       this.accumulator -= PHYSICS_STEP;
       steps++;
     }
     if (steps === MAX_PHYSICS_STEPS) this.accumulator = 0;
-    for (const n of nodes) if (n._process) this.call(n, () => n._process!(delta));
-    for (const n of nodes) if (n._engineProcess) this.call(n, () => n._engineProcess!(delta));
+    for (const n of run) if (n._process) this.call(n, () => n._process!(delta));
+    for (const n of run) if (n._engineProcess) this.call(n, () => n._engineProcess!(delta));
     Input.endFrame();
     this.flushFreed();
   }

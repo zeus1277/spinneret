@@ -1,5 +1,5 @@
 import { Node } from "./Node";
-import { getPropValue, setPropValue } from "./scene";
+import { getPropValue, propsOf, setPropValue } from "./scene";
 
 /** A script file's default export is a class that extends a node type. */
 export type ScriptModule = { default: new () => Node };
@@ -15,8 +15,8 @@ async function swapIn(node: Node, load: ScriptLoader): Promise<Node> {
       `Script "${node.script}" extends ${(instance as Node).typeName} but node "${node.name}" is a ${node.typeName} — some of its settings won't carry over.`,
     );
   }
-  const targetProps = new Set((instance.constructor as typeof Node).props.map((d) => d.name));
-  for (const def of (node.constructor as typeof Node).props) {
+  const targetProps = new Set(propsOf(instance).map((d) => d.name));
+  for (const def of propsOf(node)) {
     if (targetProps.has(def.name)) setPropValue(instance, def, getPropValue(node, def));
   }
   for (const child of [...node.children]) instance.addChild(child);

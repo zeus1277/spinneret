@@ -26,8 +26,13 @@ const RAD2DEG = 180 / Math.PI;
 /** Keeps data for node types this engine doesn't know, so re-saving doesn't lose it. */
 const unknownData = new WeakMap<Node, { type: string; props: Record<string, unknown> }>();
 
+/** Every node has this one, whatever its type (kept out of each class's list so subclasses needn't repeat it). */
+export const PROCESS_MODE_PROP: PropDef = { name: "processMode", kind: "enum", options: ["inherit", "pausable", "always", "whenPaused"] };
+
+/** The properties a node shows in the Inspector and saves: its class's list, then processMode. */
 export function propsOf(node: Node): PropDef[] {
-  return (node.constructor as typeof Node).props;
+  const own = (node.constructor as typeof Node).props;
+  return own.some((d) => d.name === "processMode") ? own : [...own, PROCESS_MODE_PROP];
 }
 
 /** Read a property in its saved/edited form (vectors as [x,y,z], rotation in degrees). */
@@ -67,7 +72,13 @@ export function setPropValue(node: Node, def: PropDef, value: unknown): void {
 function nodeToJSON(node: Node): NodeJSON {
   const unknown = unknownData.get(node);
   const props: Record<string, unknown> = unknown ? { ...unknown.props } : {};
-  if (!unknown) for (const def of propsOf(node)) props[def.name] = getPropValue(node, def);
+  if (!unknown)
+    for (const def of propsOf(node)) {
+      const v = getPropValue(node, def);
+      // Only save processMode when it's not the default, to keep scene files tidy.
+      if (def === PROCESS_MODE_PROP && v === "inherit") continue;
+      props[def.name] = v;
+    }
   const out: NodeJSON = { type: unknown?.type ?? node.typeName, name: node.name, props, children: [] };
   if (node.script) out.script = node.script;
   if (node.instance) out.instance = node.instance;

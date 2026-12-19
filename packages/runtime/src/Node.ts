@@ -1,4 +1,7 @@
 /** Describes one editable property, the equivalent of Godot's @export. */
+/** What a node does while the game is paused (Game.paused). "inherit" follows the parent; the top counts as "pausable". */
+export type ProcessMode = "inherit" | "pausable" | "always" | "whenPaused";
+
 export type PropDef = {
   name: string;
   kind: "number" | "string" | "color" | "vector3" | "boolean" | "enum" | "mesh" | "file" | "shape" | "vector2" | "shape2d" | "animation" | "cells" | "animations" | "statemachine";
@@ -103,6 +106,17 @@ export class Node {
 
   /** Properties shown in the Inspector and saved in scene files. */
   static props: PropDef[] = [];
+
+  /** Pausable (default) nodes stop while the game is paused; "always" keeps going; "whenPaused" runs only while paused. */
+  processMode: ProcessMode = "inherit";
+
+  /** Whether this node should run right now, given whether the game is paused. */
+  canProcess(paused: boolean): boolean {
+    let mode: ProcessMode = "inherit";
+    for (let n: Node | null = this; n && mode === "inherit"; n = n.parent) mode = n.processMode;
+    if (mode === "inherit") mode = "pausable";
+    return mode === "always" || (mode === "pausable" ? !paused : paused);
+  }
 
   /**
    * Called after this node gets a parent. Plain nodes pass it down so that

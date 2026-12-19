@@ -116,4 +116,11 @@ export const Game = {
   get currentScenePath(): string {
     return running?.currentScenePath ?? "";
   },
+  /** Pause the game: "pausable" nodes and physics stop; "always" / "whenPaused" nodes keep running. */
+  get paused(): boolean {
+    return running?.tree.paused ?? false;
+  },
+  set paused(on: boolean) {
+    if (running) running.tree.paused = on;
+  },
 };

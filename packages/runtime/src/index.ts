@@ -1,4 +1,4 @@
-export { Node, type PropDef } from "./Node";
+export { Node, type PropDef, type ProcessMode } from "./Node";
 export { Node3D } from "./nodes/Node3D";
 export { MeshInstance3D, type MeshShape } from "./nodes/MeshInstance3D";
 export { Camera3D } from "./nodes/Camera3D";
@@ -7,7 +7,7 @@ export { OmniLight3D } from "./nodes/OmniLight3D";
 export { ModelInstance3D } from "./nodes/ModelInstance3D";
 export { setResourceUrlResolver, resolveResourceUrl, setModelLoader, loadModel, setJSONLoader, loadJSON } from "./resources";
 export { registerNodeType, getNodeType, createNode, listNodeTypes, type NodeClass } from "./registry";
-export { serializeScene, deserializeScene, getPropValue, setPropValue, propsOf, type SceneJSON, type NodeJSON, type DeserializeOptions } from "./scene";
+export { serializeScene, deserializeScene, getPropValue, setPropValue, propsOf, PROCESS_MODE_PROP, type SceneJSON, type NodeJSON, type DeserializeOptions } from "./scene";
 export { collectInstancePaths, loadSceneBundle, type FetchSceneJSON } from "./instancing";
 export { attachScripts, type ScriptModule, type ScriptLoader } from "./scripts";
 export { SceneTree, PHYSICS_STEP, type SceneTreeOptions } from "./SceneTree";
