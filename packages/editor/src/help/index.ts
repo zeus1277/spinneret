@@ -84,30 +84,3 @@ export function helpPages(): HelpPage[] {
 export function pageForType(typeName: string): HelpPage | undefined {
   return helpPages().find((p) => p.id === `ref-${typeName}`);
 }
-
-export type SearchHit = { page: HelpPage; score: number; snippet: string };
-
-/** Find pages: a title match beats a heading or member name, which beats a mention in the text. */
-export function searchHelp(query: string): SearchHit[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return [];
-  const hits: SearchHit[] = [];
-  for (const page of helpPages()) {
-    const body = page.body.toLowerCase();
-    let score = 0;
-    const title = page.title.toLowerCase();
-    if (title === q) score += 200;
-    else if (title.includes(q)) score += 100;
-    // Headings, bold property names and `code` member names.
-    const strong = [...page.body.matchAll(/^#+\s+(.+)$|\*\*([^*]+)\*\*|`([^`]+)`/gm)].map((m) => (m[1] ?? m[2] ?? m[3]).toLowerCase());
-    if (strong.some((s) => s === q || s.startsWith(q + "(") || s.includes(`.${q}`) || s.split(/[^a-z0-9_]+/).includes(q))) score += 50;
-    else if (strong.some((s) => s.includes(q))) score += 30;
-    const count = body.split(q).length - 1;
-    score += Math.min(count, 10);
-    if (!score) continue;
-    const at = body.indexOf(q);
-    const snippet = at < 0 ? "" : page.body.slice(Math.max(0, at - 40), at + q.length + 60).replace(/\s+/g, " ").replace(/[#*`]/g, "");
-    hits.push({ page, score, snippet: (at > 40 ? "…" : "") + snippet + "…" });
-  }
-  return hits.sort((a, b) => b.score - a.score || a.page.title.localeCompare(b.page.title));
-}

@@ -306,3 +306,17 @@ button.brand { background: none; border: 0; padding: 0 4px; font-size: 16px; }
 .help-hit { padding: 8px 10px; border-radius: 6px; cursor: pointer; }
 .help-hit:hover { background: #ffffff0d; }
 .help-q { margin-left: 8px; padding: 0 7px; border-radius: 50%; font-size: 11px; }
+.help-results-head { color: var(--muted); margin: 12px 0 6px; font-size: 13px; }
+.help-group { margin: 10px 0 14px; }
+.help-group-title { font-weight: 600; cursor: pointer; padding: 2px 10px; }
+.help-group-title:hover { color: var(--accent); }
+.badge-section { font-size: 10px; font-weight: 400; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; margin-left: 6px; }
+.help-hit-heading { font-size: 13.5px; }
+.help-body mark, .help-hit mark { background: #f5b97140; color: inherit; border-radius: 2px; padding: 0 1px; }
+.help-target { animation: help-flash 1.6s ease-out; border-radius: 4px; }
+@keyframes help-flash { 0% { background: #4fa3e855; } 100% { background: transparent; } }
+.help-suggest { color: var(--accent); cursor: pointer; text-decoration: underline; }
+.help-page-wrap { display: flex; flex-direction: column; min-height: 0; }
+.help-page-wrap .help-body { flex: 1; }
+.help-popular { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 12px 28px 0; }
+.chip-btn { font-size: 12px; padding: 2px 10px; border-radius: 12px; }

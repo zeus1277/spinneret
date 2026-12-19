@@ -136,7 +136,8 @@ function scoreTerm(sec: Section, term: string): { score: number; hit: string | n
     const textWords = word(sec.text);
     const count = textWords.filter((x) => same(w, x)).length;
     if (count) s = Math.max(s, Math.min(15, 3 + count * 2));
-    if (word(sec.pageTitle).some((x) => same(w, x))) s += 5;
+    // A bonus for being on a page about it, but only for sections that matched themselves.
+    if (s > 0 && word(sec.pageTitle).some((x) => same(w, x))) s += 5;
     // Asking for an exact API name (isActionJustPressed, processMode) should land on its reference entry.
     if ((sec.pageSection === "Nodes" || sec.pageSection === "Scripting API") && weight === 1 && sec.defs.some((n) => same(w, word(n.replace(/^(game|input|savedata|signal)\./, ""))[0] ?? ""))) s += 40;
     if (s * weight > best) {

@@ -1,34 +1,76 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { helpPages, searchHelp, type HelpPage } from "./index";
+import { helpPages, type HelpPage } from "./index";
 import { renderMarkdown } from "./markdown";
+import { indexSections, searchSections, suggest, type SearchResult } from "./search";
 
-const SECTIONS: HelpPage["section"][] = ["Guides", "Scripting API", "Nodes"];
+const SECTIONS: HelpPage["section"][] = ["How do I…", "Guides", "Scripting API", "Nodes"];
+const POPULAR = ["pause", "jump", "save", "camera", "enemy", "coins", "sound", "restart", "animation", "tiles", "particles", "menu"];
 
-/** The Help window: guides and the script reference, with search, links between pages and copyable code. */
+type Place = { id: string; anchor?: string; terms?: string[] };
+
+/** Wrap matches of `terms` inside `root` in <mark> (text only; leaves code blocks' layout alone). */
+function highlight(root: HTMLElement, terms: string[]) {
+  const words = terms.filter((t) => t.length > 1);
+  if (!words.length) return;
+  const re = new RegExp(`(${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "gi");
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes: Text[] = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) if ((n as Text).data.search(re) >= 0) nodes.push(n as Text);
+  for (const t of nodes) {
+    if (t.parentElement?.closest("button")) continue;
+    const frag = document.createDocumentFragment();
+    // split() with a capture group puts the matches at the odd positions.
+    t.data.split(re).forEach((part, i) => {
+      if (!part) return;
+      if (i % 2) {
+        const m = document.createElement("mark");
+        m.textContent = part;
+        frag.appendChild(m);
+      } else frag.appendChild(document.createTextNode(part));
+    });
+    t.replaceWith(frag);
+  }
+}
+
+/** Results with the searched words in bold. */
+function Marked({ text, terms }: { text: string; terms: string[] }) {
+  const words = terms.filter((t) => t.length > 1);
+  if (!words.length) return <>{text}</>;
+  const re = new RegExp(`(${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "gi");
+  return (
+    <>
+      {text.split(re).map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part))}
+    </>
+  );
+}
+
+/** The Help window: recipes, guides and the script reference, with search that goes straight to the right spot. */
 export function HelpWindow({ startAt, onClose }: { startAt?: string; onClose(): void }) {
   const pages = useMemo(helpPages, []);
-  const [history, setHistory] = useState<string[]>([startAt ?? "guide-start"]);
+  const index = useMemo(() => indexSections(pages), [pages]);
+  const [history, setHistory] = useState<Place[]>([{ id: startAt ?? "guide-start" }]);
   const [query, setQuery] = useState("");
   const bodyRef = useRef<HTMLDivElement>(null);
-  const current = pages.find((p) => p.id === history[history.length - 1]) ?? pages[0];
-  const hits = query.trim() ? searchHelp(query) : null;
+  const place = history[history.length - 1];
+  const current = pages.find((p) => p.id === place.id) ?? pages[0];
+  const results = useMemo(() => (query.trim() ? searchSections(index, query) : null), [index, query]);
+  const didYouMean = useMemo(() => (results && results.length === 0 ? suggest(index, query) : null), [results, index, query]);
   const html = useMemo(() => renderMarkdown(current.body), [current]);
 
-  const open = (id: string) => {
-    if (!pages.some((p) => p.id === id)) return;
-    setHistory((h) => (h[h.length - 1] === id ? h : [...h, id]));
+  const open = (p: Place) => {
+    if (!pages.some((x) => x.id === p.id)) return;
+    setHistory((h) => [...h, p]);
     setQuery("");
   };
 
   useEffect(() => {
-    if (startAt) open(startAt);
+    if (startAt) open({ id: startAt });
   }, [startAt]);
 
-  // Links between pages, and a Copy button on every code block.
+  // After a page is shown: copy buttons, scroll to the section, highlight what was searched for.
   useEffect(() => {
     const el = bodyRef.current;
     if (!el) return;
-    el.scrollTop = 0;
     for (const pre of el.querySelectorAll("pre")) {
       const btn = document.createElement("button");
       btn.className = "copy-code";
@@ -42,13 +84,31 @@ export function HelpWindow({ startAt, onClose }: { startAt?: string; onClose(): 
       };
       pre.appendChild(btn);
     }
-  }, [html]);
+    if (place.terms?.length) highlight(el, place.terms);
+    const target = place.anchor ? el.querySelector<HTMLElement>(`#${CSS.escape(place.anchor)}`) : null;
+    if (target) {
+      target.scrollIntoView({ block: "start" });
+      target.classList.add("help-target");
+    } else el.scrollTop = 0;
+  }, [html, place]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+
+  // Group results by page, keeping the best-first order.
+  const grouped = useMemo(() => {
+    const out = new Map<string, SearchResult[]>();
+    for (const r of results ?? []) {
+      // A page's untitled intro with nothing to show adds nothing under the page's own title.
+      if (r.heading === r.pageTitle && !r.snippet) continue;
+      out.set(r.pageId, [...(out.get(r.pageId) ?? []), r]);
+    }
+    return [...out.values()];
+  }, [results]);
+  const goTo = (r: SearchResult) => open({ id: r.pageId, anchor: r.heading === r.pageTitle ? undefined : r.anchor, terms: r.terms });
 
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -58,7 +118,19 @@ export function HelpWindow({ startAt, onClose }: { startAt?: string; onClose(): 
             ←
           </button>
           📘 Help
-          <input className="help-search" autoFocus placeholder="Search guides and the script reference…" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input
+            className="help-search"
+            autoFocus
+            placeholder="Search: pause, jump, save score, enemy, camera shake…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && results?.[0] && goTo(results[0])}
+          />
+          {query && (
+            <button title="Clear search" onClick={() => setQuery("")}>
+              ✕
+            </button>
+          )}
           <div className="spacer" />
           <button onClick={onClose}>Close</button>
         </div>
@@ -70,39 +142,78 @@ export function HelpWindow({ startAt, onClose }: { startAt?: string; onClose(): 
                 {pages
                   .filter((p) => p.section === section)
                   .map((p) => (
-                    <div key={p.id} className={"help-link" + (p.id === current.id && !hits ? " active" : "")} onClick={() => open(p.id)}>
+                    <div key={p.id} className={"help-link" + (p.id === current.id && !results ? " active" : "")} onClick={() => open({ id: p.id })}>
                       {p.title}
                     </div>
                   ))}
               </div>
             ))}
           </nav>
-          {hits ? (
+          {results ? (
             <div className="help-body">
-              <h2>
-                {hits.length} result{hits.length === 1 ? "" : "s"} for “{query}”
-              </h2>
-              {hits.length === 0 && <p className="hint">Nothing found. Try a node name (Sprite2D), a function (getNode) or a topic (jump, save, pause).</p>}
-              {hits.slice(0, 40).map((h) => (
-                <div key={h.page.id} className="help-hit" onClick={() => open(h.page.id)}>
-                  <b>{h.page.title}</b> <span className="hint small">{h.page.section}</span>
-                  <div className="hint small">{h.snippet}</div>
+              <div className="help-results-head">
+                {results.length} place{results.length === 1 ? "" : "s"} about “{query.trim()}”
+              </div>
+              {results.length === 0 && (
+                <p className="hint">
+                  {didYouMean ? (
+                    <>
+                      Did you mean{" "}
+                      <a className="help-suggest" onClick={() => setQuery(didYouMean)}>
+                        {didYouMean}
+                      </a>
+                      ?
+                    </>
+                  ) : (
+                    <>Nothing found. Try a simpler word (pause, jump, save), a node name (Sprite2D) or a function (getNode).</>
+                  )}
+                </p>
+              )}
+              {grouped.map((group) => (
+                <div key={group[0].pageId} className="help-group">
+                  <div className="help-group-title" onClick={() => open({ id: group[0].pageId, terms: group[0].terms })}>
+                    {group[0].pageTitle} <span className="badge-section">{group[0].pageSection}</span>
+                  </div>
+                  {group.slice(0, 8).map((r) => (
+                    <div key={r.anchor + r.heading} className="help-hit" onClick={() => goTo(r)}>
+                      {r.heading !== r.pageTitle && (
+                        <div className="help-hit-heading">
+                          <Marked text={r.heading} terms={r.terms} />
+                        </div>
+                      )}
+                      <div className="hint small">
+                        <Marked text={r.snippet} terms={r.terms} />
+                      </div>
+                    </div>
+                  ))}
                 </div>
               ))}
             </div>
           ) : (
-            <div
-              className="help-body"
-              ref={bodyRef}
-              onClick={(e) => {
-                const a = (e.target as HTMLElement).closest("a[data-help]");
-                if (a) {
-                  e.preventDefault();
-                  open(a.getAttribute("data-help")!);
-                }
-              }}
-              dangerouslySetInnerHTML={{ __html: html }}
-            />
+            <div className="help-page-wrap">
+              {current.id === "guide-start" && (
+                <div className="help-popular">
+                  <span className="hint small">Popular:</span>
+                  {POPULAR.map((w) => (
+                    <button key={w} className="chip-btn" onClick={() => setQuery(w)}>
+                      {w}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div
+                className="help-body"
+                ref={bodyRef}
+                onClick={(e) => {
+                  const a = (e.target as HTMLElement).closest("a[data-help]");
+                  if (a) {
+                    e.preventDefault();
+                    open({ id: a.getAttribute("data-help")! });
+                  }
+                }}
+                dangerouslySetInnerHTML={{ __html: html }}
+              />
+            </div>
           )}
         </div>
       </div>

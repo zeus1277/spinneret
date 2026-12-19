@@ -14,13 +14,19 @@ Open http://localhost:5173. The **Project Manager** opens first: the first time,
 
 ## Help (F1)
 
-Press **? Help** or **F1** in the editor for:
+Press **? Help** or **F1** in the editor. Type what you want to do (`pause`, `double jump`, `save score`, `camera shake`, `enemy`) and every place in Help that covers it comes up, grouped by page, recipes first. Clicking a result jumps to that exact spot with your words highlighted.
 
-- **Guides**: getting started, your first 2D game, nodes and scenes, scripting basics, input, physics, animation, tilemaps, particles, UI, audio, scenes/autoloads/saving, 3D and exporting.
-- **Scripting API**: Game, Input, SaveData and Signal.
-- **Nodes**: a page for every node type, with each property, method and signal and a copyable example.
+- Similar words count too: `freeze` finds pause, `retry` finds restart, and `pausing` finds pause.
+- With several words, results have to match all of them.
+- Typos get a "Did you mean…?".
 
-Search covers everything. The **?** next to a node's type in the Inspector opens that node's page. Tests keep the reference in sync: a node type or property without docs fails the build.
+Help contains:
+
+- **How do I…**: 92 short recipes with copyable code for game flow (pause, menus, levels, fades), player movement, camera, health/damage/enemies, level objects (coins, doors, checkpoints, moving platforms), HUD, sound, saving, timing and randomness, controls and 3D. Things the engine can't do yet say **Not yet** and give a workaround.
+- **Guides**: 14 longer walkthroughs, 2D first.
+- **Scripting API** and **Nodes**: a reference page for every node type and API, with every property, method and signal. The **?** next to a node's type in the Inspector opens its page.
+
+Tests keep Help honest: every node type and Inspector property must be documented, every link must work, and every code example may only import and call things the engine really has.
 
 ## 2D
 
