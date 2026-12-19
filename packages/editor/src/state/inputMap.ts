@@ -1,4 +1,4 @@
-import type { InputMap } from "@engine/runtime";
+import { Input, type InputMap } from "@engine/runtime";
 
 /** Action names: lowercase words joined by underscores, like Godot. */
 function cleanName(name: string): string {
@@ -35,19 +35,7 @@ export function removeBinding(map: InputMap, action: string, binding: string): I
   return { ...map, [action]: (map[action] ?? []).filter((b) => b !== binding) };
 }
 
-const ARROWS: Record<string, string> = { Left: "←", Right: "→", Up: "↑", Down: "↓" };
-
-/** How a binding is shown to people: "KeyW" → "W", "Gamepad:A" → "🎮 A". */
+/** A short, friendly name for a binding (shared with games through Input.bindingLabel). */
 export function bindingLabel(binding: string): string {
-  if (binding.startsWith("Gamepad:")) {
-    const b = binding.slice(8);
-    const stick = b.match(/^(Left|Right)Stick(Left|Right|Up|Down)$/);
-    if (stick) return `🎮 ${stick[1]} Stick ${ARROWS[stick[2]]}`;
-    return `🎮 ${ARROWS[b] ? `D-pad ${ARROWS[b]}` : b}`;
-  }
-  if (binding.startsWith("Mouse:")) return `🖱 ${binding.slice(6)}`;
-  if (binding.startsWith("Key")) return binding.slice(3);
-  if (binding.startsWith("Digit")) return binding.slice(5);
-  if (binding.startsWith("Arrow")) return ARROWS[binding.slice(5)] ?? binding;
-  return binding;
+  return Input.bindingLabel(binding);
 }

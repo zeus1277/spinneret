@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { Input } from "../input/Input";
 import { Node, type PropDef } from "../Node";
 import { Vec2 } from "./Vec2";
 
@@ -53,6 +54,19 @@ export class Node2D extends Node {
   }
 
   /** Visible only if every 2D parent is visible too. */
+  /** Where the mouse is in the world (camera and screen scaling taken into account). */
+  getGlobalMousePosition(): { x: number; y: number } {
+    return Input.mouseWorldPosition;
+  }
+
+  /** Where the mouse is relative to this node (its position, rotation and scale undone). */
+  getLocalMousePosition(): { x: number; y: number } {
+    const p = Input.mouseWorldPosition;
+    this.object3d.updateWorldMatrix(true, false);
+    const v = new THREE.Vector3(p.x, p.y, 0).applyMatrix4(new THREE.Matrix4().copy(this.object3d.matrixWorld).invert());
+    return { x: v.x, y: v.y };
+  }
+
   isVisibleInTree(): boolean {
     for (let o: THREE.Object3D | null = this.object3d; o; o = o.parent) if (!o.visible) return false;
     return true;

@@ -1,4 +1,5 @@
 import { DEFAULT_INPUT_MAP, GAMEPAD_BUTTONS, type InputMap } from "./defaults";
+import { SaveData } from "../SaveData";
 
 const DEADZONE = 0.2;
 const MOUSE_BUTTONS = ["Mouse:Left", "Mouse:Middle", "Mouse:Right"];
@@ -21,6 +22,21 @@ let firstInteraction: (() => void)[] = [];
 
 const mousePosition = { x: 0, y: 0 };
 const mouseDelta = { x: 0, y: 0 };
+/** Waiting for "press the new key" in a controls menu. */
+let capturing: ((binding: string | null) => void) | null = null;
+/** Turns page coordinates into world coordinates (set by the player from the 2D camera). */
+let pointerMapper: ((x: number, y: number) => { x: number; y: number }) | null = null;
+
+/** Hand a pressed input to a waiting captureNextInput() instead of the game. Returns true if it was taken. */
+function captured(binding: string): boolean {
+  if (!capturing) return false;
+  const done = capturing;
+  capturing = null;
+  done(binding === "Escape" ? null : binding);
+  return true;
+}
+
+const ARROWS: Record<string, string> = { Left: "←", Right: "→", Up: "↑", Down: "↓" };
 
 function known(action: string): boolean {
   if (action in actions) return true;
@@ -95,12 +111,15 @@ export const Input = {
     const offs = [
       on("keydown", (e) => {
         interact();
+        if (captured((e as KeyboardEvent).code)) return;
         press((e as KeyboardEvent).code);
       }),
       on("keyup", (e) => release((e as KeyboardEvent).code)),
       on("mousedown", (e) => {
         interact();
-        press(MOUSE_BUTTONS[(e as MouseEvent).button] ?? `Mouse:${(e as MouseEvent).button}`);
+        const b = MOUSE_BUTTONS[(e as MouseEvent).button] ?? `Mouse:${(e as MouseEvent).button}`;
+        if (captured(b)) return;
+        press(b);
       }),
       on("mouseup", (e) => release(MOUSE_BUTTONS[(e as MouseEvent).button] ?? `Mouse:${(e as MouseEvent).button}`)),
       on("touchstart", interact),
@@ -137,8 +156,65 @@ export const Input = {
       put("LeftStickDown", stickValue(Math.max(ly, 0)));
     }
     if (now.size) interact();
+    if (capturing) for (const b of now.keys()) if (!held.has(b) && captured(b)) return;
     for (const b of [...held.keys()]) if (b.startsWith("Gamepad:") && !now.has(b)) release(b);
     for (const [b, v] of now) press(b, v);
+  },
+
+  /** The keys/buttons bound to an action. */
+  getBindings(action: string): string[] {
+    return [...(actions[action] ?? [])];
+  },
+
+  /** Change which keys/buttons trigger an action (e.g. from an in-game controls menu). */
+  setBindings(action: string, bindings: string[]) {
+    for (const b of actions[action] ?? []) release(b);
+    actions = { ...actions, [action]: [...bindings] };
+  },
+
+  /** Wait for the player's next key, mouse button or gamepad button. Escape gives null. */
+  captureNextInput(): Promise<string | null> {
+    capturing?.(null);
+    return new Promise((resolve) => (capturing = resolve));
+  },
+
+  /** Save the current controls (SaveData), so loadBindings() can bring them back next time. */
+  saveBindings() {
+    SaveData.set("__input_bindings", actions);
+  },
+
+  /** Bring back controls saved with saveBindings(). Actions the game no longer has are ignored. */
+  loadBindings() {
+    const saved = SaveData.get<InputMap | null>("__input_bindings", null);
+    if (!saved) return;
+    const next = { ...actions };
+    for (const [a, b] of Object.entries(saved)) if (a in next && Array.isArray(b)) next[a] = b.map(String);
+    actions = next;
+  },
+
+  /** A short name for a binding to show players: "KeyA" → "A", "ArrowLeft" → "←", "Gamepad:A" → "🎮 A". */
+  bindingLabel(binding: string): string {
+    if (binding.startsWith("Gamepad:")) {
+      const b = binding.slice(8);
+      const stick = b.match(/^(Left|Right)Stick(Left|Right|Up|Down)$/);
+      if (stick) return `🎮 ${stick[1]} Stick ${ARROWS[stick[2]]}`;
+      return `🎮 ${ARROWS[b] ? `D-pad ${ARROWS[b]}` : b}`;
+    }
+    if (binding.startsWith("Mouse:")) return `🖱 ${binding.slice(6)}`;
+    if (binding.startsWith("Key")) return binding.slice(3);
+    if (binding.startsWith("Digit")) return binding.slice(5);
+    if (binding.startsWith("Arrow")) return ARROWS[binding.slice(5)] ?? binding;
+    return binding;
+  },
+
+  /** Where the mouse is in the 2D world (camera, zoom and screen scaling taken into account). */
+  get mouseWorldPosition(): { x: number; y: number } {
+    return pointerMapper ? pointerMapper(mousePosition.x, mousePosition.y) : { x: mousePosition.x, y: mousePosition.y };
+  },
+
+  /** The player sets this so mouseWorldPosition knows about the camera. */
+  setPointerMapper(fn: ((x: number, y: number) => { x: number; y: number }) | null) {
+    pointerMapper = fn;
   },
 
   /** Called by the engine after each frame: "just pressed" only lasts one frame. */

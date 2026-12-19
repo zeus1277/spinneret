@@ -262,6 +262,16 @@ export class Viewport {
     this.post = { composer, pass3d, pass2d, bloom };
   }
 
+  /** A point on the page (e.g. the mouse) → 2D world coordinates, through the canvas and the 2D camera. */
+  screenToWorld2D(clientX: number, clientY: number): { x: number; y: number } {
+    const rect = (this.canvas as { getBoundingClientRect?: () => { left: number; top: number; width: number; height: number } }).getBoundingClientRect?.();
+    if (!rect || !rect.width || !rect.height) return { x: clientX, y: clientY };
+    const c = this.update2DCamera();
+    const nx = (clientX - rect.left) / rect.width;
+    const ny = (clientY - rect.top) / rect.height;
+    return { x: c.left + nx * (c.right - c.left), y: c.top + ny * (c.bottom - c.top) };
+  }
+
   /** Call with the size of the area the game is shown in. */
   resize(width: number, height: number): void {
     if (width <= 0 || height <= 0) return;

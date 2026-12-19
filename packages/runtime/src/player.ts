@@ -58,6 +58,8 @@ export async function runPlayer(opts: PlayerOptions): Promise<{ stop(): void; tr
   Input.reset();
   Input.setActions(opts.input ?? DEFAULT_INPUT_MAP);
   const detachInput = Input.attach(window);
+  // Mouse → world coordinates through this game's canvas and 2D camera.
+  Input.setPointerMapper((x, y) => viewport.screenToWorld2D(x, y));
   tree.start();
 
   let last = performance.now();
@@ -84,6 +86,7 @@ export async function runPlayer(opts: PlayerOptions): Promise<{ stop(): void; tr
       physics?.dispose();
       physics2d?.dispose();
       detachInput();
+      Input.setPointerMapper(null);
     },
   };
 }

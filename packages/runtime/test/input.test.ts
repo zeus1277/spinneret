@@ -159,3 +159,91 @@ describe("Input", () => {
     expect(seen).toEqual([true, false]);
   });
 });
+
+describe("rebinding (for in-game controls menus)", () => {
+  it("setBindings / getBindings change an action", () => {
+    Input.setBindings("jump", ["KeyK"]);
+    expect(Input.getBindings("jump")).toEqual(["KeyK"]);
+    target.dispatchEvent(key("keydown", "KeyK"));
+    expect(Input.isActionPressed("jump")).toBe(true);
+    target.dispatchEvent(key("keydown", "Space"));
+    target.dispatchEvent(key("keyup", "KeyK"));
+    expect(Input.isActionPressed("jump")).toBe(false);
+  });
+
+  it("captureNextInput waits for the next key or click (Escape cancels) without triggering actions", async () => {
+    const p = Input.captureNextInput();
+    target.dispatchEvent(key("keydown", "Space"));
+    expect(await p).toBe("Space");
+    expect(Input.isActionPressed("jump")).toBe(false);
+    const q = Input.captureNextInput();
+    target.dispatchEvent(mouse("mousedown", { button: 0 }));
+    expect(await q).toBe("Mouse:Left");
+    const r = Input.captureNextInput();
+    target.dispatchEvent(key("keydown", "Escape"));
+    expect(await r).toBeNull();
+  });
+
+  it("saveBindings / loadBindings keep the player's choices", async () => {
+    const { SaveData } = await import("../src/index");
+    const mem = new Map<string, string>();
+    SaveData.setStorage({ getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => void mem.set(k, v), removeItem: (k) => void mem.delete(k), key: () => null, length: 0 });
+    Input.setBindings("jump", ["KeyJ"]);
+    Input.saveBindings();
+    Input.setBindings("jump", ["Space"]);
+    Input.loadBindings();
+    expect(Input.getBindings("jump")).toEqual(["KeyJ"]);
+    SaveData.setStorage(null);
+  });
+
+  it("bindingLabel names keys nicely", () => {
+    expect(Input.bindingLabel("KeyA")).toBe("A");
+    expect(Input.bindingLabel("ArrowLeft")).toBe("←");
+    expect(Input.bindingLabel("Gamepad:A")).toBe("🎮 A");
+    expect(Input.bindingLabel("Mouse:Left")).toBe("🖱 Left");
+  });
+});
+
+describe("mouse in the world", () => {
+  it("mouseWorldPosition uses the game's screen-to-world mapping", () => {
+    target.dispatchEvent(mouse("mousemove", { clientX: 100, clientY: 50 }));
+    expect(Input.mouseWorldPosition).toEqual({ x: 100, y: 50 }); // no mapping: same as the page
+    Input.setPointerMapper((x, y) => ({ x: x / 2 + 10, y: y / 2 + 20 }));
+    expect(Input.mouseWorldPosition).toEqual({ x: 60, y: 45 });
+    Input.setPointerMapper(null);
+  });
+});
+
+describe("Viewport screen → world (2D)", () => {
+  it("accounts for the canvas position, letterboxing and the camera", async () => {
+    const { Viewport, Node2D, Camera2D } = await import("../src/index");
+    const root = new Node2D();
+    const cam = new Camera2D();
+    cam.position.set(500, 300);
+    cam.zoom = 2;
+    cam.current = true;
+    root.addChild(cam);
+    // The canvas sits at (50, 20) on the page and is 640×360 css px, showing a 320×180 game.
+    const canvas = { getBoundingClientRect: () => ({ left: 50, top: 20, width: 640, height: 360 }) } as unknown as HTMLCanvasElement;
+    const vp = new Viewport(canvas, root, { createRenderer: () => ({ render() {}, setSize() {}, dispose() {} }), display: { width: 320, height: 180, stretch: "pixel" } });
+    vp.resize(640, 360);
+    vp.render();
+    // Centre of the canvas = the camera's position.
+    const c = vp.screenToWorld2D(50 + 320, 20 + 180);
+    expect(c.x).toBeCloseTo(500);
+    expect(c.y).toBeCloseTo(300);
+    // Top-left corner: zoom 2 shows 160×90 world px around the camera.
+    const tl = vp.screenToWorld2D(50, 20);
+    expect(tl.x).toBeCloseTo(420);
+    expect(tl.y).toBeCloseTo(255);
+    // A node asks for the mouse in world and local coordinates.
+    Input.setPointerMapper((x, y) => vp.screenToWorld2D(x, y));
+    target.dispatchEvent(mouse("mousemove", { clientX: 50, clientY: 20 }));
+    const n = new Node2D();
+    n.position.set(400, 250);
+    root.addChild(n);
+    expect(n.getGlobalMousePosition()).toEqual({ x: expect.closeTo(420), y: expect.closeTo(255) });
+    expect(n.getLocalMousePosition()).toEqual({ x: expect.closeTo(20), y: expect.closeTo(5) });
+    Input.setPointerMapper(null);
+  });
+});

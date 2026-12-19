@@ -20,6 +20,7 @@ _physicsProcess(delta: number) {
 - `isActionPressed`: held down.
 - `isActionJustPressed` / `isActionJustReleased`: this frame only. Inside `_physicsProcess` they mean "this physics step", so no press is missed or counted twice.
 - `getAxis(neg, pos)` and `getActionStrength(action)`: analog values.
-- `Input.mousePosition`: where the mouse is.
+- `this.getGlobalMousePosition()` / `Input.mouseWorldPosition`: where the mouse is in the world.
+- Players can change controls in your game with `Input.captureNextInput()`, `Input.setBindings()` and `Input.saveBindings()` (see [Controls](help:howto-input)).
 
 New projects come with `move_left`, `move_right`, `move_forward`, `move_back`, `jump` and `ui_accept`. See [Input](help:ref-Input) for everything.

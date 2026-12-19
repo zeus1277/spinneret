@@ -17,11 +17,60 @@ Add gamepad buttons and sticks to your actions in the Input Map (e.g. `Gamepad:A
 `Input.isKeyPressed("KeyR")`. Key names follow the browser's codes: `KeyA`, `Digit1`, `Space`, `ArrowUp`, `ShiftLeft`, `Escape`. Actions are better, because players can use a gamepad too.
 
 ## How do I use the mouse?
-<!-- keywords: mouse position, click, cursor, mouse button -->
-Add `Mouse:Left` to an action (e.g. `shoot`) to react to clicks. `Input.mousePosition` is the pointer's position on the page and `Input.mouseDelta` how far it moved this frame.
+<!-- keywords: mouse position, click, cursor, mouse button, mouse world -->
+Add `Mouse:Left` to an action (e.g. `shoot`) to react to clicks. `this.getGlobalMousePosition()` (on any 2D node) or `Input.mouseWorldPosition` tells you where the mouse is **in the world**, with the camera, zoom and screen scaling taken into account. `Input.mousePosition` is the raw position on the page.
 
-**Not yet:** there's no built-in way to turn the mouse position into world coordinates (to click on a sprite or aim at the cursor). For clickable things, use UI **Buttons**.
+## How do I make something face or aim at the mouse?
+<!-- keywords: look at mouse, aim, rotate toward cursor, twin stick aim, turret -->
+```ts
+_process() {
+  const m = this.getGlobalMousePosition();
+  const p = this.globalPosition;
+  this.rotation = Math.atan2(m.y - p.y, m.x - p.x); // radians; 0 = facing right
+}
+```
+
+## How do I click on a sprite or object in the world?
+<!-- keywords: click sprite, select unit, mouse over, hover, point and click -->
+```ts
+_process() {
+  if (!Input.isActionJustPressed("click")) return; // an action with Mouse:Left
+  const m = this.getGlobalMousePosition();
+  const sprite = this.getNode<Sprite2D>("Sprite")!;
+  if (sprite.containsPoint(m.x, m.y)) console.log("clicked", this.name);
+}
+```
+
+For physics bodies, `Physics2D.pointQuery(this.getGlobalMousePosition())` lists everything solid under the mouse.
 
 ## How do I let players change the controls?
-<!-- keywords: rebind, remap keys, custom controls -->
-**Not yet built in for players.** You choose the controls in the Input Map, and every action can have several keys and buttons.
+<!-- keywords: rebind, remap keys, custom controls, controls menu, key bindings, settings -->
+Make a menu with a **Button** for each action. When one is pressed, wait for the new key:
+
+```ts
+import { Panel, Button, Input } from "@engine/runtime";
+
+export default class ControlsMenu extends Panel {
+  actions = ["jump", "move_left", "move_right"];
+
+  _ready() {
+    Input.loadBindings(); // the player's saved choices, if any
+    for (const action of this.actions) {
+      const button = this.getNode<Button>(action)!;
+      const show = () => (button.text = `${action}: ${Input.getBindings(action).map((b) => Input.bindingLabel(b)).join(" / ")}`);
+      show();
+      button.pressed.connect(async () => {
+        button.text = `${action}: press a key…`;
+        const key = await Input.captureNextInput(); // Escape = cancel
+        if (key) {
+          Input.setBindings(action, [key]);
+          Input.saveBindings();
+        }
+        show();
+      });
+    }
+  }
+}
+```
+
+Call `Input.loadBindings()` once at startup (e.g. in an autoload) so saved controls apply everywhere.
