@@ -179,6 +179,7 @@ sprite.flipH = this.velocity.x < 0;`,
       { name: "eraseCell", signature: "eraseCell(x: number, y: number): void", doc: "Remove the tile at a cell." },
       { name: "getCell", signature: "getCell(x: number, y: number): number", doc: "Tile index at a cell, or -1 if empty." },
       { name: "isSolid", signature: "isSolid(x: number, y: number): boolean", doc: "Whether that cell's tile collides." },
+      { name: "isOneWay", signature: "isOneWay(x: number, y: number): boolean", doc: "Whether that cell's tile is a one-way (jump-through) tile." },
       { name: "globalToMap", signature: "globalToMap(p: {x, y}): {x, y}", doc: "Which cell a world point is in." },
       { name: "mapToLocal", signature: "mapToLocal(c: {x, y}): {x, y}", doc: "The top-left of a cell, in the layer's own space." },
       { name: "getUsedCells", signature: "getUsedCells(): [number, number][]", doc: "Every cell that has a tile." },
@@ -237,7 +238,10 @@ _ready() {
     extends: "Node2D",
     kind: "node",
     summary: "The shape of a physics body or area. Put one (or more) under a StaticBody2D, RigidBody2D, CharacterBody2D or Area2D.",
-    props: { shape: "Rectangle, circle or capsule, and its size in pixels." },
+    props: {
+      shape: "Rectangle, circle or capsule, and its size in pixels.",
+      oneWay: "Only block things coming from above: players jump up through it and land on top (jump-through platforms).",
+    },
   },
   {
     name: "StaticBody2D",
@@ -282,6 +286,8 @@ _ready() {
       { name: "isOnFloor", signature: "isOnFloor(): boolean", doc: "Standing on something (after the last moveAndSlide)." },
       { name: "isOnWall", signature: "isOnWall(): boolean", doc: "Touching a wall." },
       { name: "isOnCeiling", signature: "isOnCeiling(): boolean", doc: "Bumped its head." },
+      { name: "dropThrough", signature: "dropThrough(seconds = 0.25): void", doc: "Fall through one-way platforms for a moment (Down + Jump)." },
+      { name: "riding platforms", doc: "Standing on something that moves (a moving platform, even one moved by an AnimationPlayer) carries the character with it automatically." },
     ],
     example: `import { CharacterBody2D, Input } from "@engine/runtime";
 

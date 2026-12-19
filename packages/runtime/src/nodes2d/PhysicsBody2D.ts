@@ -10,7 +10,7 @@ export type Body2DHandle = {
   applyImpulse(x: number, y: number): void;
   teleport(x: number, y: number, rotation: number): void;
   /** Character bodies only: move by (dx, dy) pixels, sliding along walls. */
-  moveAndCollide?(dx: number, dy: number): { floor: boolean; wall: boolean; ceiling: boolean };
+  moveAndCollide?(dx: number, dy: number, dropping: boolean): { floor: boolean; wall: boolean; ceiling: boolean };
 };
 
 /** Inspector entries for collision layers (shown as a grid of 16 checkboxes). */
@@ -96,6 +96,12 @@ export class CharacterBody2D extends PhysicsBody2D {
   private onFloor = false;
   private onWall = false;
   private onCeiling = false;
+  private dropLeft = 0;
+
+  /** Fall through one-way platforms for a moment (e.g. when Down + Jump is pressed). */
+  dropThrough(seconds = 0.25): void {
+    this.dropLeft = seconds;
+  }
 
   /** Move by velocity for one physics step, sliding along floors and walls. */
   moveAndSlide(delta = 1 / 60): void {
@@ -105,7 +111,8 @@ export class CharacterBody2D extends PhysicsBody2D {
       this.position.y += this.velocity.y * delta;
       return;
     }
-    const hit = h.moveAndCollide(this.velocity.x * delta, this.velocity.y * delta);
+    this.dropLeft = Math.max(0, this.dropLeft - delta);
+    const hit = h.moveAndCollide(this.velocity.x * delta, this.velocity.y * delta, this.dropLeft > 0);
     this.onFloor = hit.floor;
     this.onWall = hit.wall;
     this.onCeiling = hit.ceiling;

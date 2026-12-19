@@ -365,3 +365,100 @@ describe("raycasts", () => {
     expect(ray.getCollisionPoint()!.y).toBeCloseTo(200, 0);
   });
 });
+
+describe("one-way platforms", () => {
+  /** A thin platform whose top is at y = 100, from x -50 to 50. */
+  function platform() {
+    const p = new StaticBody2D();
+    p.name = "Platform";
+    p.position.set(0, 104);
+    const s = shape("rect", 100, 8);
+    s.oneWay = true;
+    p.addChild(s);
+    return p;
+  }
+  async function setup() {
+    const root = new Node2D();
+    root.addChild(floor());
+    const plat = platform();
+    root.addChild(plat);
+    const c = new CharacterBody2D();
+    c.addChild(shape("rect", 10, 10));
+    root.addChild(c);
+    const { tree } = await world(root);
+    const step = (vy?: number) => {
+      if (vy !== undefined) c.velocity.y = vy;
+      else c.velocity.y += 980 / 60;
+      c.moveAndSlide(1 / 60);
+      tree.tick(1 / 60);
+    };
+    return { c, plat, step, root, tree };
+  }
+
+  it("a character jumps up through it and lands on top", async () => {
+    const { c, step } = await setup();
+    c.position.set(0, 190); // standing on the floor below
+    step(0);
+    step(-600); // jump
+    for (let i = 0; i < 20; i++) step();
+    expect(c.position.y).toBeLessThan(100); // went above the platform
+    for (let i = 0; i < 80; i++) step();
+    expect(c.position.y).toBeGreaterThan(90);
+    expect(c.position.y).toBeLessThan(100); // standing on top (centre 5 px above y=100)
+    expect(c.isOnFloor()).toBe(true);
+  });
+
+  it("dropThrough lets the character fall through", async () => {
+    const { c, step } = await setup();
+    c.position.set(0, 80);
+    for (let i = 0; i < 30; i++) step();
+    expect(c.position.y).toBeLessThan(100);
+    c.dropThrough();
+    for (let i = 0; i < 60; i++) step();
+    expect(c.position.y).toBeGreaterThan(180);
+  });
+
+  it("a rigid body lands on it from above", async () => {
+    const root = new Node2D();
+    root.addChild(floor());
+    root.addChild(platform());
+    const b = new RigidBody2D();
+    b.position.set(0, 40);
+    b.lockRotation = true;
+    b.addChild(shape("rect", 10, 10));
+    root.addChild(b);
+    const { run } = await world(root);
+    run(1.5);
+    expect(b.position.y).toBeLessThan(100);
+    expect(b.position.y).toBeGreaterThan(90);
+  });
+});
+
+describe("riding moving platforms", () => {
+  it("a character standing on a moving StaticBody2D goes with it", async () => {
+    const root = new Node2D();
+    const plat = new StaticBody2D();
+    plat.position.set(0, 104);
+    plat.addChild(shape("rect", 200, 8));
+    root.addChild(plat);
+    const c = new CharacterBody2D();
+    c.position.set(0, 90);
+    c.addChild(shape("rect", 10, 10));
+    root.addChild(c);
+    const { tree } = await world(root);
+    const step = () => {
+      c.velocity.y += 980 / 60;
+      c.velocity.x = 0;
+      c.moveAndSlide(1 / 60);
+      tree.tick(1 / 60);
+    };
+    for (let i = 0; i < 30; i++) step();
+    expect(c.isOnFloor()).toBe(true);
+    for (let i = 0; i < 60; i++) {
+      plat.position.x += 1; // 60 px over a second
+      step();
+    }
+    expect(c.position.x).toBeGreaterThan(50);
+    expect(c.isOnFloor()).toBe(true);
+  });
+});

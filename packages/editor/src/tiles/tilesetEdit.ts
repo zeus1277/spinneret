@@ -19,6 +19,16 @@ export function toggleSolid(ts: TileSetData, index: number): void {
   else ts.tiles[k] = { ...ts.tiles[k], solid: true };
 }
 
+/** One-way: only blocks from above (jump-through platforms). Turning it on also makes the tile solid. */
+export function toggleOneWay(ts: TileSetData, index: number): void {
+  const k = String(index);
+  const t = ts.tiles[k] ?? {};
+  if (t.oneWay) {
+    const { oneWay: _, ...rest } = t;
+    ts.tiles[k] = rest;
+  } else ts.tiles[k] = { ...t, solid: true, oneWay: true };
+}
+
 const TERRAIN_COLORS = ["#5fb045", "#c49a62", "#4fa3e8", "#db5a5a", "#a76fe0", "#f5b971"];
 
 export function addTerrain(ts: TileSetData, name: string): number {

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { TileSetData } from "@engine/runtime";
 import { registerBuffer, unregisterBuffer } from "../scripting/buffers";
 import type { Tabs } from "../state/tabs";
-import { addTerrain, blockTerrain, removeTerrain, setTileMask, tileMask, toggleSolid } from "./tilesetEdit";
+import { addTerrain, blockTerrain, removeTerrain, setTileMask, tileMask, toggleOneWay, toggleSolid } from "./tilesetEdit";
 
 export type TileSetEditorProps = {
   path: string;
@@ -112,6 +112,10 @@ export default function TileSetEditor({ path, tabs, active, readText, writeText,
       ctx.fillRect(r.x, r.y, r.w, r.h);
       ctx.fillStyle = "#ff6b6b";
       ctx.fillRect(r.x + 2, r.y + 2, 5, 5);
+      if (v.oneWay) {
+        ctx.fillStyle = "#4fa3e8";
+        ctx.fillRect(r.x, r.y, r.w, 3);
+      }
     }
     const t = ts.terrains[terrain];
     if (t) {
@@ -207,6 +211,10 @@ export default function TileSetEditor({ path, tabs, active, readText, writeText,
         <div className="prop">
           <span>Solid</span>
           <input type="checkbox" checked={!!ts.tiles[String(selected)]?.solid} onChange={() => edit((d) => toggleSolid(d, selected))} />
+        </div>
+        <div className="prop" title="Only blocks from above: players jump up through it and land on top">
+          <span>One-way</span>
+          <input type="checkbox" checked={!!ts.tiles[String(selected)]?.oneWay} onChange={() => edit((d) => toggleOneWay(d, selected))} />
         </div>
 
         <div className="panel-title">

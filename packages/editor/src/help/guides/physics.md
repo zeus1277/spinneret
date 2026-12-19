@@ -42,6 +42,11 @@ _ready() {
 
 Bodies added while the game runs (spawned with `Game.instantiate`) join the physics automatically. Removed ones leave it.
 
+## Platformer extras
+
+- **One-way platforms:** tick **One Way** on a CollisionShape2D (or **One-way** on a tile). Things pass up through it and land on top, and `dropThrough()` falls through it.
+- **Moving platforms:** move a StaticBody2D by script or AnimationPlayer. Characters standing on it ride along.
+
 ## Layers and masks
 
 Every body and area has a **Collision Layer** (what it is) and a **Collision Mask** (what it touches), as 16 numbered boxes in the Inspector. Two things touch when each one's mask includes the other's layer. The usual setup: the world and the player on layer 1, enemies on layer 2 with mask 1. Then enemies don't bump into each other.

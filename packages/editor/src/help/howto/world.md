@@ -87,8 +87,8 @@ export default class Checkpoint extends Area2D {
 When the player dies, move them to `respawn`, or reload the scene and place them there in the player's `_ready`.
 
 ## How do I make a moving platform?
-<!-- keywords: elevator, lift, sliding platform, moving floor -->
-Use a **StaticBody2D** (with its CollisionShape2D and a sprite) and move it. Its collision follows. The easiest way is an **AnimationPlayer** that animates its **position** back and forth (looping, ease in-out). Or use a script:
+<!-- keywords: elevator, lift, sliding platform, moving floor, ride platform, carry player -->
+Use a **StaticBody2D** (with its CollisionShape2D and a sprite) and move it. Its collision follows, and **characters standing on it ride along** automatically. The easiest way is an **AnimationPlayer** that animates its **position** back and forth (looping, ease in-out). Or use a script:
 
 ```ts
 import { StaticBody2D } from "@engine/runtime";
@@ -110,11 +110,22 @@ export default class Mover extends StaticBody2D {
 }
 ```
 
-**Not yet:** a character standing on it isn't carried along. To carry the player, add the platform's movement to the player's position while `isOnFloor()` and they're standing on it.
+Tick **One Way** on its CollisionShape2D to make it a jump-through moving platform.
 
 ## How do I make one-way platforms you can jump up through?
-<!-- keywords: jump through, pass through, semisolid, drop down -->
-**Not yet.** There's no one-way collision yet. Solid tiles and StaticBody2D block from every side. Use regular platforms for now.
+<!-- keywords: jump through, pass through, semisolid, cloud platform, one way -->
+- **Single platforms:** tick **One Way** on the platform's **CollisionShape2D**. Players (and rigid bodies) pass through from below and land on top.
+- **Tiles:** in the TileSet editor, select the tile and tick **One-way**; it gets a blue line along its top.
+
+## How do I drop down through a one-way platform?
+<!-- keywords: drop through, fall through, down jump, go down -->
+```ts
+if (Input.isActionPressed("move_back") && Input.isActionJustPressed("jump") && this.isOnFloor()) {
+  this.dropThrough(); // falls through one-way platforms for a quarter second
+} else if (Input.isActionJustPressed("jump") && this.isOnFloor()) {
+  this.velocity.y = this.jumpVelocity;
+}
+```
 
 ## How do I make blocks the player can break?
 <!-- keywords: destroy tile, breakable, smash, dig, mine -->

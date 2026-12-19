@@ -73,6 +73,10 @@ export class PhysicsWorld2D {
   /** Tilemaps and the version of their cells their collision body was built from. */
   private tilemaps: { node: TileMapLayer; body: RAPIER_NS.RigidBody | null; version: number }[] = [];
   private colliderOwner = new Map<number, Node2D>();
+  /** One-way colliders (only block from above). */
+  private oneWay = new Set<number>();
+  /** Half the height of each collider (metres), to find tops and bottoms. */
+  private halfH = new Map<number, number>();
   /** Layer/mask each body was built with, to notice when a script changes them. */
   private groupsOf = new Map<Node, number>();
   private events: RAPIER_NS.EventQueue;
@@ -168,8 +172,11 @@ export class PhysicsWorld2D {
         cd.setActiveCollisionTypes(R.ActiveCollisionTypes.ALL);
       }
       cd.setCollisionGroups(groupsFor(node));
+      if (s.oneWay) cd.setActiveHooks(R.ActiveHooks.FILTER_CONTACT_PAIRS);
       const col = this.world.createCollider(cd, body);
       this.colliderOwner.set(col.handle, node);
+      this.halfH.set(col.handle, kind === "circle" ? w / 2 : h / 2);
+      if (s.oneWay) this.oneWay.add(col.handle);
       colliders.push(col);
     }
 
@@ -194,9 +201,26 @@ export class PhysicsWorld2D {
     };
     if (node instanceof CharacterBody2D && colliders[0]) {
       const col = colliders[0];
-      node.physicsHandle.moveAndCollide = (dx, dy) => {
-        // Characters walk through Area2D zones (sensors) instead of bumping into them.
-        controller.computeColliderMovement(col, { x: dx / P, y: dy / P }, this.R.QueryFilterFlags.EXCLUDE_SENSORS, col.collisionGroups());
+      // What the character stood on last time, and where that was: if it moved since, carry the character with it.
+      let floorBody: RAPIER_NS.RigidBody | null = null;
+      let floorAt = { x: 0, y: 0 };
+      node.physicsHandle.moveAndCollide = (dx, dy, dropping) => {
+        let mx = dx / P;
+        let my = dy / P;
+        if (floorBody && this.world.bodies.contains(floorBody.handle)) {
+          const t = floorBody.translation();
+          mx += t.x - floorAt.x;
+          my += t.y - floorAt.y;
+        }
+        // Characters walk through Area2D zones (sensors) instead of bumping into them,
+        // and through one-way platforms unless they're above them.
+        controller.computeColliderMovement(
+          col,
+          { x: mx, y: my },
+          this.R.QueryFilterFlags.EXCLUDE_SENSORS,
+          col.collisionGroups(),
+          (other: RAPIER_NS.Collider) => !this.passesThrough(col, other, dropping),
+        );
         const mv = controller.computedMovement();
         const cur = body.translation();
         const next = { x: cur.x + mv.x, y: cur.y + mv.y };
@@ -208,14 +232,20 @@ export class PhysicsWorld2D {
         let wall = false;
         let ceiling = false;
         let floor = controller.computedGrounded();
+        let standOn: RAPIER_NS.RigidBody | null = null;
         for (let i = 0; i < controller.numComputedCollisions(); i++) {
           const hit = controller.computedCollision(i);
           if (!hit) continue;
           const n = hit.normal1;
           if (Math.abs(n.x) > 0.7) wall = true;
           if (n.y > 0.7) ceiling = true;
-          if (n.y < -0.7) floor = true;
+          if (n.y < -0.7) {
+            floor = true;
+            standOn = hit.collider?.parent() ?? null;
+          }
         }
+        floorBody = standOn;
+        if (standOn) floorAt = { ...standOn.translation() };
         this.writeBack(node, body);
         return { floor, wall, ceiling };
       };
@@ -230,21 +260,31 @@ export class PhysicsWorld2D {
 
   /** One fixed body for a tilemap's solid tiles, merged into as few boxes as possible. */
   private buildTiles(map: TileMapLayer): RAPIER_NS.RigidBody | null {
-    const solid = map.getUsedCells().filter(([x, y]) => map.isSolid(x, y));
-    if (!solid.length) return null;
+    const used = map.getUsedCells();
+    const oneWay = used.filter(([x, y]) => map.isOneWay(x, y));
+    const solid = used.filter(([x, y]) => map.isSolid(x, y) && !map.isOneWay(x, y));
+    if (!solid.length && !oneWay.length) return null;
     const R = this.R;
     const t = worldTransform(map);
     const body = this.world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(t.x / P, t.y / P).setRotation(t.rot));
     const [tw, th] = map.tileSize;
     const sx = Math.abs(t.sx);
     const sy = Math.abs(t.sy);
-    for (const r of mergeRects(solid)) {
-      const w = r.w * tw * sx;
-      const h = r.h * th * sy;
-      const cd = R.ColliderDesc.cuboid(w / 2 / P, h / 2 / P).setTranslation((r.x * tw * sx + w / 2) / P, (r.y * th * sy + h / 2) / P);
-      cd.setCollisionGroups(groupsFor(map));
-      const col = this.world.createCollider(cd, body);
-      this.colliderOwner.set(col.handle, map);
+    for (const [cells, isOneWay] of [
+      [solid, false],
+      [oneWay, true],
+    ] as const) {
+      for (const r of mergeRects(cells as [number, number][])) {
+        const w = r.w * tw * sx;
+        const h = r.h * th * sy;
+        const cd = R.ColliderDesc.cuboid(w / 2 / P, h / 2 / P).setTranslation((r.x * tw * sx + w / 2) / P, (r.y * th * sy + h / 2) / P);
+        cd.setCollisionGroups(groupsFor(map));
+        if (isOneWay) cd.setActiveHooks(R.ActiveHooks.FILTER_CONTACT_PAIRS);
+        const col = this.world.createCollider(cd, body);
+        this.colliderOwner.set(col.handle, map);
+        this.halfH.set(col.handle, h / 2 / P);
+        if (isOneWay) this.oneWay.add(col.handle);
+      }
     }
     return body;
   }
@@ -296,7 +336,12 @@ export class PhysicsWorld2D {
       }
     this.entries = this.entries.filter(({ node, body }) => {
       if (node.isInside(root)) return true;
-      for (let i = 0; i < body.numColliders(); i++) this.colliderOwner.delete(body.collider(i).handle);
+      for (let i = 0; i < body.numColliders(); i++) {
+        const h = body.collider(i).handle;
+        this.colliderOwner.delete(h);
+        this.oneWay.delete(h);
+        this.halfH.delete(h);
+      }
       this.world.removeRigidBody(body);
       this.known.delete(node);
       if (node instanceof PhysicsBody2D) node.physicsHandle = null;
@@ -328,7 +373,8 @@ export class PhysicsWorld2D {
       }
     }
     this.world.timestep = dt;
-    this.world.step(this.events);
+    this.takeSnapshot();
+    this.world.step(this.events, this.hooks);
     for (const { node, body } of this.entries) {
       if (node instanceof RigidBody2D) this.writeBack(node, body);
     }
@@ -354,6 +400,60 @@ export class PhysicsWorld2D {
         }
       }
     });
+  }
+
+  /** Should `mover` pass through `other`? Only for one-way colliders it isn't standing above (or while dropping). */
+  private passesThrough(mover: RAPIER_NS.Collider, other: RAPIER_NS.Collider, dropping: boolean): boolean {
+    if (!this.oneWay.has(other.handle)) return false;
+    if (dropping) return true;
+    const top = other.translation().y - (this.halfH.get(other.handle) ?? 0);
+    const bottom = mover.translation().y + (this.halfH.get(mover.handle) ?? 0);
+    return bottom > top + 1 / P; // started below the top (1 px of slack)
+  }
+
+  /** Rapier asks this for contacts involving one-way colliders (rigid bodies landing on them). */
+  private hooks = {
+    filterContactPair: (h1: number, h2: number, b1: number, b2: number) => {
+      try {
+        return this.oneWayContact(h1, h2);
+      } catch (e) {
+        console.error("one-way platform check failed", e, b1, b2);
+        return this.R.SolverFlags.COMPUTE_IMPULSE;
+      }
+    },
+    filterIntersectionPair: () => true,
+  };
+
+  /** Tops of one-way colliders and bottoms/speeds of moving ones, taken just before each step (the hook can't read the world). */
+  private snap = { top: new Map<number, number>(), bottom: new Map<number, number>(), vy: new Map<number, number>() };
+
+  private takeSnapshot() {
+    const { top, bottom, vy } = this.snap;
+    top.clear();
+    bottom.clear();
+    vy.clear();
+    if (!this.oneWay.size) return;
+    for (const h of this.oneWay) {
+      const c = this.world.getCollider(h);
+      if (c) top.set(h, c.translation().y - (this.halfH.get(h) ?? 0));
+    }
+    for (const { node, body } of this.entries) {
+      if (!(node instanceof RigidBody2D)) continue;
+      for (let i = 0; i < body.numColliders(); i++) {
+        const c = body.collider(i);
+        bottom.set(c.handle, c.translation().y + (this.halfH.get(c.handle) ?? 0));
+        vy.set(c.handle, body.linvel().y);
+      }
+    }
+  }
+
+  private oneWayContact(h1: number, h2: number) {
+    const [platform, mover] = this.oneWay.has(h1) ? [h1, h2] : [h2, h1];
+    const top = this.snap.top.get(platform);
+    const bottom = this.snap.bottom.get(mover);
+    if (top === undefined || bottom === undefined) return this.R.SolverFlags.COMPUTE_IMPULSE;
+    if ((this.snap.vy.get(mover) ?? 0) < -0.01) return this.R.SolverFlags.EMPTY; // going up through it
+    return bottom > top + 1 / P ? this.R.SolverFlags.EMPTY : this.R.SolverFlags.COMPUTE_IMPULSE;
   }
 
   /** The first collider along a line (pixels). */

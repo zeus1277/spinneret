@@ -4,7 +4,7 @@
 
 Select your tiles image in FileSystem and click **🧱＋**, then enter the tile size (e.g. `16x16`). In the tileset tab:
 
-- **Double-click** a tile (or tick **Solid**) to make it collide.
+- **Double-click** a tile (or tick **Solid**) to make it collide. Tick **One-way** for jump-through platforms.
 - **Terrains**: **＋** adds one (Grass, Stone…). If your sheet uses the standard 4×4 layout, select its top-left tile and click **Fill from 4×4 block**. Otherwise tick **in Grass** for each tile and choose which sides (N E S W) connect.
 - **Save** (Cmd/Ctrl+S).
 

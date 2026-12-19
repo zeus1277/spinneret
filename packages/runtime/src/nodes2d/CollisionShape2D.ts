@@ -8,7 +8,14 @@ export type Shape2D = { kind: Shape2DKind; size: [number, number] };
 /** Gives its parent body or Area2D a shape to collide with. */
 export class CollisionShape2D extends Node2D {
   static override readonly typeName: string = "CollisionShape2D";
-  static override props: PropDef[] = [...Node2D.props, { name: "shape", kind: "shape2d", options: ["rect", "circle", "capsule"] }];
+  static override props: PropDef[] = [
+    ...Node2D.props,
+    { name: "shape", kind: "shape2d", options: ["rect", "circle", "capsule"] },
+    { name: "oneWay", kind: "boolean" },
+  ];
+
+  /** Only blocks things coming from above: jump up through it, land on top (one-way platforms). */
+  oneWay = false;
 
   private _shape: Shape2D = { kind: "rect", size: [16, 16] };
   get shape(): Shape2D {

@@ -80,4 +80,4 @@ export const INTERNAL: Record<string, string> = {
  * Help sections whose heading matches one of these must no longer say "Not yet" — the feature exists now.
  * Add to this list whenever a "Not yet" feature lands.
  */
-export const LANDED: RegExp[] = [/wait a few seconds/i];
+export const LANDED: RegExp[] = [/wait a few seconds/i, /one-way platforms/i, /moving platform/i];

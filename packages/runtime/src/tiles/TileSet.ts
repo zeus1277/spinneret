@@ -10,7 +10,7 @@ import { loadTexture } from "../textures";
 export type TileSetData = {
   texture: string;
   tileSize: [number, number];
-  tiles: Record<string, { solid?: boolean }>;
+  tiles: Record<string, { solid?: boolean; oneWay?: boolean }>;
   terrains: { name: string; color: string; tiles: Record<string, number> }[];
 };
 

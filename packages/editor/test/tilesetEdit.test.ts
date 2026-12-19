@@ -55,3 +55,14 @@ describe("tileset editing", () => {
     expect(ts.terrains[0].tiles).toEqual({});
   });
 });
+
+describe("one-way tiles", () => {
+  it("toggleOneWay marks a tile as one-way (and solid), and back", async () => {
+    const { newTileSet, toggleOneWay } = await import("../src/tiles/tilesetEdit");
+    const ts = newTileSet("t.png", 16, 16);
+    toggleOneWay(ts, 3);
+    expect(ts.tiles["3"]).toEqual({ solid: true, oneWay: true });
+    toggleOneWay(ts, 3);
+    expect(ts.tiles["3"]).toEqual({ solid: true });
+  });
+});
