@@ -77,3 +77,5 @@ export type { Slot } from "./survival/Inventory";
 export { Recipes } from "./survival/recipes";
 export type { Recipe } from "./survival/recipes";
 export { CraftingStation } from "./survival/CraftingStation";
+export { Stat } from "./survival/Stat";
+export { DayNightCycle } from "./survival/DayNightCycle";

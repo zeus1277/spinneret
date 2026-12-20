@@ -100,3 +100,49 @@ export default class Furnace extends Area2D {
 ```
 
 Show `progress` (0 to 1) on a ProgressBar while it works.
+
+## How do I add health, hunger or stamina?
+<!-- keywords: health, hunger, stamina, thirst, oxygen, stat, starving, health bar, regen -->
+Add a **Stat** node for each one, as a child of the player. Set **Max**, **Value** and **Regen**. A negative regen drains it over time, which is how hunger works. Change it from scripts and it always stays between 0 and Max.
+
+```ts
+import { CharacterBody2D, Stat } from "@engine/runtime";
+
+// Children: a Stat named "Health" (Max 10) and one named "Hunger" (Max 100, Regen -1)
+export default class Survivor extends CharacterBody2D {
+  _ready() {
+    const health = this.getNode<Stat>("Health")!;
+    const hunger = this.getNode<Stat>("Hunger")!;
+    hunger.emptied.connect(() => (health.regen = -0.5)); // starving hurts
+    hunger.changed.connect((v) => {
+      if (v > 0) health.regen = 0;
+    });
+    health.emptied.connect(() => console.log("game over"));
+  }
+
+  eat(food: number) {
+    this.getNode<Stat>("Hunger")!.value += food;
+  }
+}
+```
+
+For a health bar, set a ProgressBar's value to `health.fraction` (0 to 1) whenever `changed` fires.
+
+## How do I add day and night?
+<!-- keywords: day night, time of day, night, sunset, sunrise, darkness, clock, day cycle -->
+Add a **DayNightCycle** node to the scene and set **Day Length** in seconds. It tints the whole world: bright days, warm evenings and dark blue nights. Add PointLight2D torches and they'll glow at night. Its signals tell scripts when things change.
+
+```ts
+import { Node2D, DayNightCycle } from "@engine/runtime";
+
+export default class Night extends Node2D {
+  _ready() {
+    const sky = this.getNode<DayNightCycle>("DayNight")!;
+    sky.sunset.connect(() => console.log("monsters come out"));
+    sky.sunrise.connect(() => console.log("safe again"));
+    sky.newDay.connect((day) => console.log("day", day));
+  }
+}
+```
+
+Set **Time** to choose when the game starts: 0.25 is 6 am, 0.5 is noon.

@@ -704,6 +704,53 @@ if (bag.remove("wood", 2)) console.log("used 2 wood");`,
 const bag = this.getNode<Inventory>("Inventory")!;
 if (!furnace.start("iron_bar", bag)) console.log("need 2 iron ore and 1 coal");`,
   },
+  {
+    name: "Stat",
+    extends: "Node",
+    kind: "node",
+    summary: "A number that stays between 0 and a maximum: health, hunger, stamina, oxygen. Change `value` from scripts and it's kept in range. `regen` changes it every second; a negative regen drains it, like hunger. `emptied` and `filled` fire once each time it gets there.",
+    props: { max: "The most it can be.", value: "How much there is now (kept between 0 and max).", regen: "Change per second: positive fills it back up, negative drains it." },
+    methods: [
+      { name: "fraction", doc: "value ÷ max, from 0 to 1. Put it on a ProgressBar." },
+      { name: "isEmpty", doc: "value is 0." },
+    ],
+    signals: [
+      { name: "changed", signature: "Signal<[value: number]>", doc: "The value changed." },
+      { name: "emptied", signature: "Signal<[]>", doc: "It reached 0 (out of health, starving)." },
+      { name: "filled", signature: "Signal<[]>", doc: "It reached its maximum." },
+    ],
+    example: `// A Stat child named "Health" (Max 10)
+const health = this.getNode<Stat>("Health")!;
+health.value -= 3; // ouch
+health.emptied.connect(() => this.queueFree());`,
+  },
+  {
+    name: "DayNightCycle",
+    extends: "CanvasModulate",
+    kind: "node",
+    summary: "Day and night. It tints the whole 2D world by the time of day: bright at noon, warm at sunrise and sunset, dark blue at night. Because it is a CanvasModulate, PointLight2D torches glow in the dark. Use one per scene.",
+    props: {
+      dayLength: "Seconds for one whole day and night.",
+      time: "The time of day: 0 is midnight, 0.25 is 6 am, 0.5 is noon, 0.75 is 6 pm. Set it to start at a certain time.",
+      running: "Time passes. Turn it off to hold the sky still.",
+      dayColor: "The tint at midday (white = no change).",
+      twilightColor: "The tint around sunrise and sunset.",
+      nightColor: "The tint at night.",
+    },
+    methods: [
+      { name: "hour", doc: "The time as an hour, 0 to 24." },
+      { name: "isNight", doc: "Between sunset (18:00) and sunrise (6:00)." },
+      { name: "day", doc: "Which day it is, starting at 1." },
+    ],
+    signals: [
+      { name: "sunrise", signature: "Signal<[]>", doc: "It's 6 am." },
+      { name: "sunset", signature: "Signal<[]>", doc: "It's 6 pm. A good moment to spawn monsters." },
+      { name: "newDay", signature: "Signal<[day: number]>", doc: "Midnight passed." },
+    ],
+    example: `const sky = this.getNode<DayNightCycle>("../DayNight")!;
+sky.sunset.connect(() => console.log("night is coming"));
+if (sky.isNight) this.speed = 40;`,
+  },
 
   // ---------------------------------------------------------------- animation
   {
