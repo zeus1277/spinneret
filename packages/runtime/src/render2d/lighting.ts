@@ -55,6 +55,7 @@ export function collectLighting(root: Node): LightingFrame | null {
   const visit = (n: Node) => {
     if (n instanceof Node2D && !n.visible) return;
     if (n instanceof CanvasModulate) {
+      if (!n.enabled) return;
       ambient ??= rgb(n.color);
       any = true;
     } else if (n instanceof PointLight2D) {

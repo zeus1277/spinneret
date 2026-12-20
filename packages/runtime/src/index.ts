@@ -79,3 +79,5 @@ export type { Recipe } from "./survival/recipes";
 export { CraftingStation } from "./survival/CraftingStation";
 export { Stat } from "./survival/Stat";
 export { DayNightCycle } from "./survival/DayNightCycle";
+export { loadPlugins, definePlugin } from "./plugins";
+export type { PluginManifest, PluginModule } from "./plugins";

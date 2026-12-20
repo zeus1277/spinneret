@@ -155,7 +155,9 @@
   "Recipes": "value",
   "CraftingStation": "class",
   "Stat": "class",
-  "DayNightCycle": "class"
+  "DayNightCycle": "class",
+  "loadPlugins": "value",
+  "definePlugin": "value"
  },
  "types": {
   "Node": {
@@ -1400,6 +1402,7 @@
     "dayColor",
     "dayLength",
     "detachTree",
+    "enabled",
     "findChild",
     "getNode",
     "getPath",
@@ -2077,6 +2080,7 @@
     "children",
     "color",
     "detachTree",
+    "enabled",
     "findChild",
     "getNode",
     "getPath",

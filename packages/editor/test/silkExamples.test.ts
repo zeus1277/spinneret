@@ -40,6 +40,8 @@ function convertAll() {
   for (const p of helpPages()) {
     for (const block of p.body.matchAll(/```ts\n([\s\S]*?)```/g)) {
       const code = block[1];
+      // A plugin's main module is TypeScript by design (it declares node classes); no Silk tab for those.
+      if (code.includes("definePlugin(")) continue;
       try {
         out[exampleKey(code)] = tsToSilk(code);
       } catch (e) {

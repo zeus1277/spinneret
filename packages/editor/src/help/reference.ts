@@ -193,7 +193,10 @@ this.getNode<Camera2D>("Camera2D")!.shake(8, 0.4);`,
     extends: "Node",
     kind: "node",
     summary: "Darkens (or tints) the whole 2D world, for night, caves and dungeons. Lights brighten it back up. Use one per scene.",
-    props: { color: "The colour of unlit places: #000000 = pitch black, #ffffff = no change." },
+    props: {
+      color: "The colour of unlit places: #000000 = pitch black, #ffffff = no change.",
+      enabled: "Turned off, it tints nothing. Switch between two of them, e.g. daylight outside and darkness underground.",
+    },
   },
   {
     name: "PointLight2D",
@@ -1087,6 +1090,21 @@ Items.define({ id: "berry", name: "Berry", food: 10 });`,
     ],
     example: `Recipes.add({ id: "planks", inputs: { wood: 1 }, outputs: { plank: 4 } });
 Recipes.add({ id: "iron_bar", inputs: { iron_ore: 2, coal: 1 }, outputs: { iron_bar: 1 }, station: "furnace", time: 3 });`,
+  },
+  {
+    name: "definePlugin",
+    kind: "api",
+    summary: "Write a plugin's main module with this: list the node types the plugin adds, and optionally a `start` function that runs once when the game loads the plugin. See the Plugins guide.",
+    methods: [{ name: "definePlugin", signature: "definePlugin({ nodes?, start? })", doc: "`nodes` is a list of node classes (each with a static `typeName`)." }],
+    example: `// plugins/weather/main.ts
+import { Node2D, definePlugin } from "@engine/runtime";
+
+class Rain extends Node2D {
+  static readonly typeName = "Rain";
+  strength = 1;
+}
+
+export default definePlugin({ nodes: [Rain] });`,
   },
   {
     name: "Physics2D",

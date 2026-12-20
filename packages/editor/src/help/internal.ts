@@ -11,6 +11,7 @@ export const INTERNAL: Record<string, string> = {
   treeSnapshot: "debugger: the running game's node tree for the Debugger panel",
   nodeValues: "debugger: a node's live values for the Debugger panel",
   silkDebug: "debugger: where Silk breakpoints are kept while the game runs",
+  loadPlugins: "the editor and the Play tab load a project's plugins with it (see the Plugins guide)",
   DEBUG_CHANNEL: "debugger: the channel name the Play tab and editor talk on",
   ELEVATION_PROP: "scene: the elevation property's definition",
   collectScreenShaders: "viewport: which screen shaders run this frame",

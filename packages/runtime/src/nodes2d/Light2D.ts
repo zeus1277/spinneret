@@ -6,9 +6,11 @@ import type { Shape2D } from "./CollisionShape2D";
 /** Darkens (or tints) the whole 2D world. Lights brighten it back up. Use one per scene. */
 export class CanvasModulate extends Node {
   static override readonly typeName: string = "CanvasModulate";
-  static override props: PropDef[] = [...Node.props, { name: "color", kind: "color" }];
+  static override props: PropDef[] = [...Node.props, { name: "color", kind: "color" }, { name: "enabled", kind: "boolean" }];
   /** The colour of unlit places: #000000 = pitch black, #ffffff = no change. */
   color = "#40405a";
+  /** Turned off, it doesn't tint anything (switch tints, e.g. going underground). */
+  enabled = true;
 }
 
 /** A round light: torches, lamps, glowing pickups. Walls (LightOccluder2D, tilemaps with castShadows) block it. */
