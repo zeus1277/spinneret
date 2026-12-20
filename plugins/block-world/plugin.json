@@ -1,0 +1,9 @@
+{
+  "id": "block-world",
+  "name": "Block World",
+  "version": "0.1.0",
+  "author": "Spinneret",
+  "description": "An endless isometric world of blocks: dig, build, and go down into dark caves with torches. Made from a seed.",
+  "main": "main.ts",
+  "help": ["help/block-world.md"]
+}
