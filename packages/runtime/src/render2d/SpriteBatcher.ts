@@ -35,8 +35,9 @@ export function collectDrawables(root: Node): Drawable[] {
     if (n instanceof Node2D) {
       if (!n.visible) return;
       z += n.zIndex;
-      if (n instanceof Sprite2D && n.textureObject) out.push({ s: n, z, i: order++ });
-      if (isCustomDrawable(n)) out.push({ s: n, z, i: order++ });
+      if (n instanceof Sprite2D) {
+        if (n.textureObject) out.push({ s: n, z, i: order++ });
+      } else if (isCustomDrawable(n)) out.push({ s: n, z, i: order++ });
     }
     let kids = n.children;
     if (n instanceof Node2D && n.ySort) {
@@ -166,7 +167,8 @@ export class SpriteBatcher {
       offs = [];
     };
     for (const d of collectDrawables(root)) {
-      if (d instanceof Sprite2D) {
+      if (d instanceof Sprite2D && d.shader) d.prepareDraw(); // a shaded sprite draws itself (or hides its mesh)
+      if (d instanceof Sprite2D && !d.usesShader()) {
         // A sprite inside a repeating Parallax2D is drawn once per copy.
         for (const o of parallaxCopies(d)) {
           run.push(d);
@@ -175,7 +177,7 @@ export class SpriteBatcher {
       }
       else {
         flush();
-        d.prepareDraw();
+        if (!(d instanceof Sprite2D)) d.prepareDraw();
         d.setRenderOrder(order++);
       }
     }

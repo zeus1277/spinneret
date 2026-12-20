@@ -5,7 +5,7 @@ export type ProcessMode = "inherit" | "pausable" | "always" | "whenPaused";
 
 export type PropDef = {
   name: string;
-  kind: "number" | "string" | "color" | "vector3" | "boolean" | "enum" | "mesh" | "file" | "shape" | "vector2" | "shape2d" | "animation" | "cells" | "animations" | "statemachine" | "layers";
+  kind: "number" | "string" | "color" | "vector3" | "boolean" | "enum" | "mesh" | "file" | "shape" | "vector2" | "shape2d" | "animation" | "cells" | "animations" | "statemachine" | "layers" | "shaderParams";
   /** For enum/mesh: the choices. For file: allowed extensions, e.g. [".glb"]. */
   options?: string[];
 };

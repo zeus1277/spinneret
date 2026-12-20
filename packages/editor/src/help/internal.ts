@@ -4,6 +4,12 @@
  * Moving something out of here means documenting it.
  */
 export const INTERNAL: Record<string, string> = {
+  setTextLoader: "tests: replace how text files load",
+  parseShader: "engine: reads .shader files",
+  fragmentSource: "engine: builds the GPU shader",
+  buildShaderMaterial: "engine: shader material for sprites and the screen",
+  uniformValue: "engine: shader setting → GPU value",
+  loadShader: "engine: cached .shader loading",
   collectLighting: "viewport: what to light this frame",
   tileOccluderSegments: "lighting: tile shadow edges",
   shadowTriangles: "lighting: shadow shapes",

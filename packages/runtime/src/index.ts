@@ -5,7 +5,7 @@ export { Camera3D } from "./nodes/Camera3D";
 export { DirectionalLight3D } from "./nodes/DirectionalLight3D";
 export { OmniLight3D } from "./nodes/OmniLight3D";
 export { ModelInstance3D } from "./nodes/ModelInstance3D";
-export { setResourceUrlResolver, resolveResourceUrl, setModelLoader, loadModel, setJSONLoader, loadJSON } from "./resources";
+export { setResourceUrlResolver, resolveResourceUrl, setModelLoader, loadModel, setJSONLoader, loadJSON, setTextLoader, loadText } from "./resources";
 export { registerNodeType, getNodeType, createNode, listNodeTypes, type NodeClass } from "./registry";
 export { serializeScene, deserializeScene, getPropValue, setPropValue, propsOf, PROCESS_MODE_PROP, GROUPS_PROP, type SceneJSON, type NodeJSON, type DeserializeOptions } from "./scene";
 export { collectInstancePaths, loadSceneBundle, type FetchSceneJSON } from "./instancing";
@@ -59,3 +59,4 @@ export { debugStats, collisionOutlines, CollisionDebugLines, type Outline } from
 export { AStarGrid2D, type Cell } from "./navigation/AStarGrid2D";
 export { CanvasModulate, PointLight2D, LightOccluder2D } from "./nodes2d/Light2D";
 export { collectLighting, tileOccluderSegments, shadowTriangles, LightRenderer, type LightingFrame, type LightInfo, type Segment } from "./render2d/lighting";
+export { parseShader, fragmentSource, buildShaderMaterial, uniformValue, loadShader, reloadShaders, type ParsedShader, type UniformDef, type ShaderValue } from "./render2d/shader2d";

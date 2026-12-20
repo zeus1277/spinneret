@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { AnimationPlayer, getPropValue, propsOf, type Node, type PropDef, type MeshShape } from "@engine/runtime";
+import * as THREE from "three";
+import { AnimationPlayer, getPropValue, propsOf, type Node, type PropDef, type MeshShape, type UniformDef } from "@engine/runtime";
 import type { AnimEdit } from "../anim/animEdit";
 import { insertKey, trackPath } from "../anim/ops";
 import type { EditorStore } from "../state/editorStore";
@@ -30,6 +31,66 @@ function NumberInput({ value, onChange, label }: { value: number; onChange(v: nu
   );
 }
 
+/** Linear 0–1 colour numbers → "#rrggbb" for a colour picker. */
+function toHex(v: unknown): string {
+  if (typeof v === "string") return v.slice(0, 7);
+  const a = Array.isArray(v) ? v : [1, 1, 1];
+  return "#" + new THREE.Color().setRGB(Number(a[0]) || 0, Number(a[1]) || 0, Number(a[2]) || 0).getHexString();
+}
+
+/** One row per uniform in the sprite's shader, with an editor that fits its type. */
+function ShaderParamsEditor({ node, value, onChange }: { node: Node; value: Record<string, unknown>; onChange(v: unknown): void }) {
+  const sprite = node as Node & { shaderUniforms?(): UniformDef[]; shaderLoaded?: Promise<void>; shader?: string };
+  const [, bump] = useState(0);
+  useEffect(() => {
+    let live = true;
+    void sprite.shaderLoaded?.then(() => live && bump((n) => n + 1));
+    return () => {
+      live = false;
+    };
+  }, [sprite, sprite.shader]);
+  const uniforms = sprite.shaderUniforms?.() ?? [];
+  if (!sprite.shader) return <span className="hint small">Pick a shader file above</span>;
+  if (!uniforms.length) return <span className="hint small">This shader has no settings</span>;
+  const set = (name: string, v: unknown) => onChange({ ...value, [name]: v });
+  return (
+    <div className="shader-params">
+      {uniforms.map((u) => {
+        const cur = u.name in value ? value[u.name] : u.default;
+        const changed = u.name in value;
+        let field: React.ReactNode;
+        if (u.type === "bool") field = <input type="checkbox" checked={!!cur} onChange={(e) => set(u.name, e.target.checked)} />;
+        else if (u.color) field = <input type="color" value={toHex(cur)} onChange={(e) => set(u.name, e.target.value)} />;
+        else if (u.type === "float" || u.type === "int")
+          field = <NumberInput value={Number(cur) || 0} onChange={(n) => set(u.name, u.type === "int" ? Math.round(n) : n)} />;
+        else {
+          const arr = Array.isArray(cur) ? (cur as number[]) : [];
+          field = (
+            <div className="vec3">
+              {["X", "Y", "Z", "W"].slice(0, Number(u.type.slice(3))).map((axis, i) => (
+                <NumberInput key={axis} label={axis} value={arr[i] ?? 0} onChange={(n) => set(u.name, Array.from({ length: Number(u.type.slice(3)) }, (_, j) => (j === i ? n : arr[j] ?? 0)))} />
+              ))}
+            </div>
+          );
+        }
+        return (
+          <div className="shader-param" key={u.name}>
+            <span title={u.type}>{u.name}</span>
+            {field}
+            {changed && (
+              <button className="small" title="Back to the shader's default" onClick={() => {
+                const next = { ...value };
+                delete next[u.name];
+                onChange(next);
+              }}>↺</button>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 type EditorProps = { def: PropDef; value: unknown; onChange(v: unknown): void; files: string[] };
 
 export function PropEditor({ def, value, onChange, files, node }: EditorProps & { node: Node }) {
@@ -47,6 +108,8 @@ export function PropEditor({ def, value, onChange, files, node }: EditorProps & 
         </div>
       );
     }
+    case "shaderParams":
+      return <ShaderParamsEditor node={node} value={(value as Record<string, unknown>) ?? {}} onChange={onChange} />;
     case "animations": {
       const n = Object.keys((value as object) ?? {}).length;
       return <span className="hint small">{n} animation{n === 1 ? "" : "s"} — edit in the Animation panel below</span>;

@@ -51,6 +51,7 @@ export type ProjectActions = {
   afterImageSaved(pngPath: string): Promise<void>;
   /** Make a blank .pixel sprite and open it. */
   newSprite(folder: string, name: string, width: number, height: number): Promise<string>;
+  newShader(folder: string, name: string, template: string): Promise<string>;
   /** Make a .tileset.json from an image and open it. */
   newTileSet(imagePath: string, tileW: number, tileH: number): Promise<string>;
   afterTileSetSaved(path: string): Promise<void>;
@@ -83,7 +84,7 @@ function TabBar({ tabs, onClose }: { tabs: Tabs; onClose(path: string): void }) 
       </div>
       {t.tabs.map((path) => (
         <div key={path} className={"tab" + (t.active === path ? " active" : "")} onClick={() => tabs.activate(path)} title={path}>
-          {path.endsWith(".pixel") ? "🎨" : path.endsWith(".tileset.json") ? "🧱" : "📜"} {path.split("/").pop()}
+          {path.endsWith(".pixel") ? "🎨" : path.endsWith(".tileset.json") ? "🧱" : path.endsWith(".shader") ? "✨" : "📜"} {path.split("/").pop()}
           {t.dirty.has(path) ? " •" : ""}
           <span
             className="close"
@@ -134,7 +135,7 @@ export function App({ store, tabs, project, anim, log }: AppProps) {
   const closeTab = async (path: string) => {
     if (tabs.getState().dirty.has(path) && !confirm(`Close ${path} without saving your changes?`)) return;
     tabs.close(path);
-    if (path.endsWith(".ts")) {
+    if (path.endsWith(".ts") || path.endsWith(".shader")) {
       const { disposeScript } = await import("./scripting/ScriptEditor");
       disposeScript(path);
     }

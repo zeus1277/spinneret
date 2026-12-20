@@ -84,3 +84,60 @@ _process() {
 ## How do I stop a tween?
 <!-- keywords: cancel tween, kill tween -->
 Keep it and call `kill()`: `const t = this.tween().to(...); …; t.kill();`. Tweens also stop by themselves when their node is removed.
+
+## How do I make an enemy flash white when hit?
+<!-- keywords: hit flash, damage flash, white flash, blink, shader, flash on hit -->
+1. **✨＋** in FileSystem → **Flash**. Set the enemy's Sprite **Shader** to it.
+2. When it's hit, set the flash to full and let it fade each frame:
+
+```ts
+import { CharacterBody2D, Sprite2D } from "@engine/runtime";
+
+export default class Enemy extends CharacterBody2D {
+  flash = 0;
+
+  hurt() {
+    this.flash = 1;
+  }
+
+  _process(delta: number) {
+    this.flash = Math.max(0, this.flash - delta * 5); // gone in 0.2 s
+    this.getNode<Sprite2D>("Sprite")!.setShaderParam("amount", this.flash);
+  }
+}
+```
+
+## How do I outline a sprite?
+<!-- keywords: outline, border, highlight, selected, glow edge, shader -->
+**✨＋** → **Outline**, and set it as the sprite's **Shader**. Pick the colour in **Shader Params**. The image needs at least one empty pixel around the drawing for the outline to show. Turn it on and off from code with `setShaderParam("width", 0)` / `setShaderParam("width", 1)`.
+
+## How do I make something dissolve or vanish?
+<!-- keywords: dissolve, disintegrate, fade out pixels, death effect, burn away, shader -->
+**✨＋** → **Dissolve** on the sprite, then raise `amount` from 0 to 1:
+
+```ts
+import { Node2D, Sprite2D } from "@engine/runtime";
+
+export default class Ghost extends Node2D {
+  dying = -1;
+
+  die() {
+    this.dying = 0;
+  }
+
+  _process(delta: number) {
+    if (this.dying < 0) return;
+    this.dying += delta / 0.8; // takes 0.8 s
+    this.getNode<Sprite2D>("Sprite")!.setShaderParam("amount", this.dying);
+    if (this.dying >= 1) this.queueFree();
+  }
+}
+```
+
+## How do I make water, flags or heat haze ripple?
+<!-- keywords: wave, ripple, wobble, water, flag, heat haze, distortion, shader -->
+**✨＋** → **Wave** on the sprite. **speed**, **size** and **waves** in Shader Params change the ripple.
+
+## How do I write my own shader?
+<!-- keywords: custom shader, glsl, write shader, fragment, uniform -->
+**✨＋** → **Blank**, then change `fragment()`. Read the [Shaders guide](help:guide-shaders) for what's built in.

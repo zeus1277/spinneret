@@ -14,6 +14,7 @@ const GUIDE_ORDER: [file: string, id: string][] = [
   ["tilemaps", "guide-tilemaps"],
   ["particles", "guide-particles"],
   ["lighting", "guide-lighting"],
+  ["shaders", "guide-shaders"],
   ["ui", "guide-ui"],
   ["audio", "guide-audio"],
   ["scenes", "guide-scenes"],

@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { monaco, scriptUri } from "./monaco";
 import { registerBuffer, saveScript } from "./buffers";
 import { installEngineTypes } from "./engineTypes";
+import { reloadShaders } from "@engine/runtime";
 import type { Tabs } from "../state/tabs";
 
 type Props = {
@@ -18,7 +19,8 @@ async function getModel(path: string, readText: Props["readText"], tabs: Tabs) {
   const uri = scriptUri(path);
   let model = monaco.editor.getModel(uri);
   if (!model) {
-    model = monaco.editor.createModel(await readText(path), "typescript", uri);
+    // Shaders are GLSL, which reads like C.
+    model = monaco.editor.createModel(await readText(path), path.endsWith(".shader") ? "cpp" : "typescript", uri);
     savedVersion.set(path, model.getAlternativeVersionId());
     const m = model;
     m.onDidChangeContent(() => tabs.setDirty(path, m.getAlternativeVersionId() !== savedVersion.get(path)));
@@ -70,7 +72,12 @@ export default function ScriptEditor({ path, tabs, readText, writeText }: Props)
       id: "engine.save",
       label: "Save script",
       keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
-      run: () => saveScript(path, writeText).catch((e) => alert(String(e))),
+      run: () =>
+        saveScript(path, writeText)
+          .then(() => {
+            if (path.endsWith(".shader")) reloadShaders(); // sprites in the editor pick up the change
+          })
+          .catch((e) => alert(String(e))),
     });
     return () => {
       cancelled = true;

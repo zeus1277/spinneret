@@ -323,3 +323,7 @@ button.brand { background: none; border: 0; padding: 0 4px; font-size: 16px; }
 .layer-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; }
 .layer-grid button { padding: 1px 0; font-size: 10px; min-width: 0; }
 .layer-grid button.on { background: var(--select); border-color: var(--accent); color: #fff; }
+
+.shader-params { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+.shader-param { display: grid; grid-template-columns: 80px 1fr auto; align-items: center; gap: 6px; }
+.shader-param > span { overflow: hidden; text-overflow: ellipsis; font-size: 12px; opacity: 0.85; }

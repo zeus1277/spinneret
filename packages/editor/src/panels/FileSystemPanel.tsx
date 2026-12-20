@@ -1,3 +1,4 @@
+import { SHADER_TEMPLATES } from "../scripting/shaderTemplates";
 import { useMemo, useState } from "react";
 import { getDraggedPath, isDraggingPath, setDraggedPath } from "../dnd";
 import type { ProjectActions } from "../App";
@@ -9,6 +10,7 @@ function iconFor(f: string) {
   if (f.endsWith(".tileset.json")) return "🧱";
   if (f.endsWith(".pixel")) return "🎨";
   if (f.endsWith(".ts")) return "📜";
+  if (f.endsWith(".shader")) return "✨";
   if (/\.(glb|gltf)$/i.test(f)) return "🧊";
   if (/\.(png|jpe?g|webp)$/i.test(f)) return "🖼";
   if (/\.(mp3|ogg|wav)$/i.test(f)) return "🔊";
@@ -83,6 +85,18 @@ export function FileSystemPanel({ files, project }: Props) {
     const w = m ? Math.min(512, Math.max(1, +m[1])) : 16;
     const h = m ? Math.min(512, Math.max(1, +m[2])) : 16;
     project.newSprite(selectedFolder() || "assets", name, w, h).catch(fail);
+  };
+
+  const newShader = () => {
+    if (!project) return;
+    const list = SHADER_TEMPLATES.map((t, i) => `${i + 1}. ${t.label}${t.screen ? " (whole screen)" : ""}`).join("\n");
+    const pick = prompt(`New shader — pick a starting point:\n${list}`, "1")?.trim();
+    if (!pick) return;
+    const t = SHADER_TEMPLATES[Number(pick) - 1] ?? SHADER_TEMPLATES.find((x) => x.key === pick.toLowerCase());
+    if (!t) return;
+    const name = prompt("Shader name:", t.key)?.trim();
+    if (!name) return;
+    project.newShader(selectedFolder() || "shaders", name, t.key).catch(fail);
   };
 
   const newTileSet = () => {
@@ -173,6 +187,9 @@ export function FileSystemPanel({ files, project }: Props) {
         </button>
         <button title="New pixel-art sprite (in the selected folder)" disabled={!project} onClick={newSprite}>
           🎨＋
+        </button>
+        <button title="New shader (hit flash, outline, dissolve, wave, screen effects…)" disabled={!project} onClick={newShader}>
+          ✨＋
         </button>
         <button title="New tileset from the selected image" disabled={!project} onClick={newTileSet}>
           🧱＋

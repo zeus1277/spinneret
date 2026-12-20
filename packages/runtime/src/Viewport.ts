@@ -7,6 +7,7 @@ import { getAudioListener } from "./audio/audio";
 import { Node2D } from "./nodes2d/Node2D";
 import { Camera2D, camera2dView } from "./nodes2d/Camera2D";
 import { Parallax2D } from "./nodes2d/Parallax2D";
+import { Sprite2D } from "./nodes2d/Sprite2D";
 import { CollisionDebugLines } from "./debug/debugDraw";
 import { collectLighting, LightRenderer } from "./render2d/lighting";
 import { computeDisplay, type DisplaySettings, type DisplayLayout } from "./display";
@@ -204,6 +205,7 @@ export class Viewport {
       const v = this.update2DCamera();
       followParallax(this.root, { left: v.left, right: v.right, top: v.top, bottom: v.bottom });
       this.sprites.update(this.root);
+      this.checkShaders(this.root, v);
       if (this.showCollisionShapes) {
         if (!this.debugLines) this.scene2d.add((this.debugLines = new CollisionDebugLines()).object);
         this.debugLines.update(this.root);
@@ -284,6 +286,31 @@ export class Viewport {
     this.post = { composer, pass3d, pass2d, bloom };
   }
 
+  /** Compile each new sprite shader once; one that fails goes back to the plain look and says why. */
+  private checkShaders(n: Node, cam: THREE.Camera) {
+    if (n instanceof Sprite2D) {
+      const mesh = n.shaderObject;
+      if (mesh && !mesh.material.userData.checked && this.renderer instanceof THREE.WebGLRenderer) {
+        mesh.material.userData.checked = true;
+        const r = this.renderer;
+        let failure: string | null = null;
+        const before = r.debug.onShaderError;
+        r.debug.onShaderError = (gl, program, _vs, fs) => {
+          failure = gl.getShaderInfoLog(fs) || gl.getProgramInfoLog(program) || "the shader didn't compile";
+        };
+        try {
+          r.compile(mesh, cam);
+          // three.js only checks a program for errors on first use, so use it now, inside our hook.
+          (r.properties.get(mesh.material) as { currentProgram?: { getUniforms(): unknown } }).currentProgram?.getUniforms();
+        } finally {
+          r.debug.onShaderError = before;
+        }
+        if (failure) n.shaderFailed(readableShaderError(failure));
+      }
+    }
+    for (const c of n.children) this.checkShaders(c, cam);
+  }
+
   /** A point on the page (e.g. the mouse) → 2D world coordinates, through the canvas and the 2D camera. */
   screenToWorld2D(clientX: number, clientY: number): { x: number; y: number } {
     const rect = (this.canvas as { getBoundingClientRect?: () => { left: number; top: number; width: number; height: number } }).getBoundingClientRect?.();
@@ -327,4 +354,14 @@ export class Viewport {
 function followParallax(n: Node, view: { left: number; right: number; top: number; bottom: number }) {
   if (n instanceof Parallax2D) n.followView(view);
   for (const c of n.children) followParallax(c, view);
+}
+
+/** "ERROR: 0:9: 'COLR' : undeclared identifier" → "line 9: 'COLR' : undeclared identifier". */
+export function readableShaderError(log: string): string {
+  const lines = String(log)
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => /error/i.test(l))
+    .map((l) => l.replace(/^ERROR:\s*\d+:(\d+):\s*/i, "line $1: "));
+  return lines.join("\n") || String(log).trim();
 }

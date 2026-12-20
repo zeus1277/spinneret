@@ -52,3 +52,21 @@ export function setJSONLoader(fn: JSONLoader | null): void {
 export function loadJSON<T>(path: string): Promise<T> {
   return jsonLoader(resolveResourceUrl(path)) as Promise<T>;
 }
+
+type TextLoader = (url: string) => Promise<string>;
+const defaultTextLoader: TextLoader = async (url) => {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url}: ${r.status}`);
+  return r.text();
+};
+let textLoader: TextLoader = defaultTextLoader;
+
+/** Swap how project text files (e.g. .shader) are loaded (tests). Pass null to restore the default. */
+export function setTextLoader(fn: TextLoader | null): void {
+  textLoader = fn ?? defaultTextLoader;
+}
+
+/** Load a project text file by its project path. */
+export function loadText(path: string): Promise<string> {
+  return textLoader(resolveResourceUrl(path));
+}

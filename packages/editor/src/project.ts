@@ -20,6 +20,7 @@ import type { EditorStore } from "./state/editorStore";
 import type { Tabs } from "./state/tabs";
 import { saveAllScripts } from "./scripting/buffers";
 import { scriptTemplate, toClassName } from "./scripting/templates";
+import { shaderTemplate } from "./scripting/shaderTemplates";
 import { rewriteRefs } from "./files/refs";
 import { createDoc, importRGBA, serialize as serializePixels } from "./pixel/model";
 import { pngToRGBA } from "./pixel/io";
@@ -337,6 +338,15 @@ export async function openProject(
     openScript(path: string) {
       tabs.open(path);
     },
+    /** Write a new .shader file from a template and open it. */
+    async newShader(folder: string, name: string, template: string) {
+      const t = shaderTemplate(template);
+      const path = uniquePath(folder || "shaders", name || t.key, ".shader", files);
+      await writeText(path, t.code);
+      refresh();
+      tabs.open(path);
+      return path;
+    },
     async createScriptFor(node: Node) {
       const path = uniquePath("scripts", toClassName(node.name), ".ts", files);
       await writeText(path, scriptTemplate(toClassName(node.name), node.typeName));
@@ -344,7 +354,7 @@ export async function openProject(
       tabs.open(path);
     },
     async openFile(path: string) {
-      if (path.endsWith(".ts") || path.endsWith(".pixel") || path.endsWith(".tileset.json")) {
+      if (path.endsWith(".ts") || path.endsWith(".shader") || path.endsWith(".pixel") || path.endsWith(".tileset.json")) {
         tabs.open(path);
         return;
       }
