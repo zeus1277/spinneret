@@ -344,6 +344,31 @@ def watch(thing):
     expect(s.log).toEqual([7]);
   });
 
+  it("f-strings can hold strings inside their {…}", () => {
+    const S = load(`
+extends Node
+var names = ["a", "b"]
+def label():
+    return f"got {names.join(" / ")} and {'x'} {{literal}}"
+`);
+    expect(new S().label()).toBe("got a / b and x {literal}");
+  });
+
+  it("when <own signal> (no thing in front) listens to the script's own signal", () => {
+    const S = load(`
+extends Node
+signal hit
+var log = []
+def listen():
+    when hit (amount):
+        log.push(amount)
+`);
+    const s = new S();
+    s.listen();
+    s.hit.emit(3);
+    expect(s.log).toEqual([3]);
+  });
+
   it("'delta' outside a frame hook, and 'on start' next to def _ready, are explained", () => {
     expect(errorsOf("extends Node\non start:\n    print(delta)\n")[0].message).toMatch(/every frame/);
     expect(errorsOf("extends Node\non start:\n    pass\ndef _ready():\n    pass\n")[0].message).toMatch(/either/);
@@ -366,5 +391,101 @@ every physics frame:
     expect(out.code).toContain("export default class Player extends __e.CharacterBody2D");
     expect(out.code).toContain("this.moveAndSlide(delta)");
     expect(out.code).toContain('this.getNode("Sprite").flipH');
+  });
+});
+
+describe("JavaScript-flavoured extras", () => {
+  it("?. reads a member only if the thing exists; isinstance checks a type; Math and JSON work", () => {
+    const S = load(`
+extends Node
+def go(thing, other):
+    return [thing?.name, other?.name, isinstance(thing, Node), isinstance(other, Node), Math.floor(2.7), JSON.stringify([1])]
+`);
+    const n = new Node();
+    expect(new S().go(n, null)).toEqual(["node", undefined, true, false, 2, "[1]"]);
+  });
+
+  it("lenient mode (for short Help snippets) lets unknown names through", () => {
+    const src = "extends Node\non start:\n    player.velocity.x = 5\n";
+    expect(compile(src, { file: "a.silk", engine: TABLE }).errors).toHaveLength(1);
+    expect(compile(src, { file: "a.silk", engine: TABLE, lenient: true }).errors).toEqual([]);
+  });
+});
+
+describe("defaults and option dicts", () => {
+  it("parameters can have defaults", () => {
+    const S = load(`
+extends Node
+def hit(amount, times = 2):
+    return amount * times
+`);
+    expect(new S().hit(3)).toBe(6);
+    expect(new S().hit(3, 1)).toBe(3);
+  });
+
+  it("bare dict keys use the engine's spelling, quoted keys stay as written", () => {
+    const S = load(`
+extends Node
+def go():
+    return {needs_ground: True, "my_key": 1}
+`);
+    expect(new S().go()).toEqual({ needsGround: true, my_key: 1 });
+  });
+
+  it("calling Map/Set/Date makes a new one", () => {
+    const S = load(`
+extends Node
+def go():
+    return Set([1, 1, 2]).size
+`);
+    expect(new S().go()).toBe(2);
+  });
+});
+
+describe("more JavaScript-style bits the Help examples need", () => {
+  it("?.( calls a function only if it exists", () => {
+    const S = load(`
+extends Node
+def go(a, b):
+    a.hurt?.(2)
+    b.hurt?.(2)
+    return a.got
+`);
+    const a = { got: 0, hurt(n: number) { this.got += n; } };
+    expect(new S().go(a, {})).toBe(2);
+  });
+
+  it("when works on things found with a call", () => {
+    const S = load(`
+extends Node
+var n = 0
+def watch(name):
+    when get_node(name).pressed:
+        n += 1
+`);
+    const s = new S();
+    const b = Object.assign(new Node(), { name: "B", pressed: new Signal() });
+    s.children.push(b);
+    s.watch("B");
+    b.pressed.emit();
+    expect(s.n).toBe(1);
+  });
+
+  it("an inline fn can have an indented body", () => {
+    const S = load(`
+extends Node
+var check = None
+on start:
+    check = fn(x):
+        if x > 2:
+            return "big"
+        return "small"
+    print("set")
+`);
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const s = new S();
+    s._ready();
+    log.mockRestore();
+    expect([s.check(5), s.check(1)]).toEqual(["big", "small"]);
   });
 });

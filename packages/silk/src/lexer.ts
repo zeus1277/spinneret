@@ -13,7 +13,7 @@ export class SilkError extends Error {
   }
 }
 
-const OPS = ["**=", "//=", "**", "//", "==", "!=", "<=", ">=", "+=", "-=", "*=", "/=", "%=", "(", ")", "[", "]", "{", "}", ",", ":", ".", "+", "-", "*", "/", "%", "<", ">", "="];
+const OPS = ["?.", "**=", "//=", "**", "//", "==", "!=", "<=", ">=", "+=", "-=", "*=", "/=", "%=", "(", ")", "[", "]", "{", "}", ",", ":", ".", "+", "-", "*", "/", "%", "<", ">", "="];
 const OPEN = new Set(["(", "[", "{"]);
 const CLOSE: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
 
@@ -22,7 +22,21 @@ function readString(s: string, i: number, line: number, raw: boolean): { text: s
   const q = s[i];
   let out = "";
   let j = i + 1;
-  while (j < s.length && s[j] !== q) {
+  let depth = 0; // inside an f-string's {…}, quotes start strings of their own
+  while (j < s.length && (s[j] !== q || depth > 0)) {
+    if (raw && depth > 0 && (s[j] === '"' || s[j] === "'")) {
+      const inner = readString(s, j, line, true);
+      out += s.slice(j, inner.end);
+      j = inner.end;
+      continue;
+    }
+    if (raw && depth === 0 && (s.startsWith("{{", j) || s.startsWith("}}", j))) {
+      out += s.slice(j, j + 2); // an escaped brace
+      j += 2;
+      continue;
+    }
+    if (raw && s[j] === "{") depth++;
+    if (raw && s[j] === "}" && depth > 0) depth--;
     if (s[j] === "\\" && j + 1 < s.length) {
       const c = s[j + 1];
       if (raw) out += "\\" + c;

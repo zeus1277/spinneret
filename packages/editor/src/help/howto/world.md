@@ -312,7 +312,7 @@ export default class Builder extends BuildGhost {
     this.canPlace = (cell) => {
       const player = this.getNode<Node2D>("../Player");
       const at = this.targetMap()!.mapToGlobal(cell);
-      return !!player && Math.hypot(at.x - player.globalPosition.x, at.y - player.globalPosition.y) < 80;
+      return player != null && Math.hypot(at.x - player.globalPosition.x, at.y - player.globalPosition.y) < 80;
     };
   }
 

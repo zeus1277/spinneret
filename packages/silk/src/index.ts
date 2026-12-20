@@ -77,12 +77,14 @@ function base64(s: string): string {
   return g.btoa!(unescape(encodeURIComponent(s)));
 }
 
-export function compile(source: string, opts: { file?: string; engine?: EngineTable } = {}): CompileResult {
+export function compile(source: string, opts: { file?: string; engine?: EngineTable; lenient?: boolean } = {}): CompileResult {
   const file = opts.file ?? "script.silk";
   const empty = buildMap(file, source, []);
   try {
     const program = parse(source);
-    const gen = new CodeGen(program, opts.engine ?? ENGINE_TABLE, classNameFor(file)).generate();
+    const cg = new CodeGen(program, opts.engine ?? ENGINE_TABLE, classNameFor(file));
+    cg.lenient = !!opts.lenient;
+    const gen = cg.generate();
     const map = buildMap(file, source, gen.srcLines);
     const code = gen.lines.join("\n") + `\n//# sourceMappingURL=data:application/json;base64,${base64(JSON.stringify(map))}\n`;
     return { code, errors: [], lineMap: gen.srcLines, map };

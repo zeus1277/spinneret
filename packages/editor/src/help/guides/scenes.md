@@ -31,8 +31,11 @@ import { Node } from "@engine/runtime";
 export default class Global extends Node {
   coins = 0;
 }
+```
 
-// anywhere else
+Then, from any other script:
+
+```ts
 const global = Game.autoload<Global>("Global")!;
 global.coins++;
 ```

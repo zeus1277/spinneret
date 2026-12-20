@@ -50,8 +50,11 @@ export default class Global extends Node {
   coins = 0;
   lives = 3;
 }
+```
 
-// anywhere
+Then, from any script:
+
+```ts
 const g = Game.autoload<Global>("Global")!;
 g.coins += 1;
 ```

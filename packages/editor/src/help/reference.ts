@@ -953,7 +953,8 @@ export default class Health extends Node {
   hp = 3;
 
   hurt() {
-    if (--this.hp <= 0) this.died.emit();
+    this.hp -= 1;
+    if (this.hp <= 0) this.died.emit();
   }
 }`,
   },

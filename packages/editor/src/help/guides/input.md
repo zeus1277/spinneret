@@ -5,8 +5,6 @@ Use **actions**, not keys. An action like `jump` can be Space, W or the gamepad'
 Set actions in **⚙ Project → Input Map**: name an action, then press **＋ Add input** and press the key, click or gamepad button you want.
 
 ```ts
-import { Input } from "@engine/runtime";
-
 _physicsProcess(delta: number) {
   // -1 (left) … 1 (right); analog on gamepad sticks
   const x = Input.getAxis("move_left", "move_right");

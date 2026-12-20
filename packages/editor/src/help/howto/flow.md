@@ -43,9 +43,9 @@ export default class PauseMenu extends Panel {
     if (Input.isActionJustPressed("pause")) this.toggle(!Game.paused);
   }
 
-  toggle(on: boolean) {
-    Game.paused = on;
-    this.visible = on;
+  toggle(paused: boolean) {
+    Game.paused = paused;
+    this.visible = paused;
   }
 }
 ```

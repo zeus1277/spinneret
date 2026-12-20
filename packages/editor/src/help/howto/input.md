@@ -57,7 +57,9 @@ export default class ControlsMenu extends Panel {
     Input.loadBindings(); // the player's saved choices, if any
     for (const action of this.actions) {
       const button = this.getNode<Button>(action)!;
-      const show = () => (button.text = `${action}: ${Input.getBindings(action).map((b) => Input.bindingLabel(b)).join(" / ")}`);
+      const show = () => {
+        button.text = `${action}: ${Input.getBindings(action).map((b) => Input.bindingLabel(b)).join(" / ")}`;
+      };
       show();
       button.pressed.connect(async () => {
         button.text = `${action}: press a key…`;

@@ -18,7 +18,9 @@ Timers stop while the game is paused. Without a Timer node, count down with `del
 private wait = 2;
 
 _process(delta: number) {
-  if (this.wait > 0 && (this.wait -= delta) <= 0) console.log("2 seconds later!");
+  if (this.wait <= 0) return;
+  this.wait -= delta;
+  if (this.wait <= 0) console.log("2 seconds later!");
 }
 ```
 

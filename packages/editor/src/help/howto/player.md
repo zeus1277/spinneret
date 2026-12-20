@@ -33,7 +33,11 @@ export default class Walker extends CharacterBody2D {
     let x = Input.getAxis("move_left", "move_right");
     let y = Input.getAxis("move_forward", "move_back");
     const len = Math.hypot(x, y);
-    if (len > 1) [x, y] = [x / len, y / len]; // diagonals aren't faster
+    if (len > 1) {
+      // diagonals aren't faster
+      x /= len;
+      y /= len;
+    }
     this.velocity = { x: x * this.speed, y: y * this.speed };
     this.moveAndSlide(delta);
   }
@@ -68,7 +72,8 @@ _physicsProcess(delta: number) {
   this.buffer -= delta;
   if (this.buffer > 0 && this.coyote > 0) {
     this.velocity.y = this.jumpVelocity;
-    this.buffer = this.coyote = 0;
+    this.buffer = 0;
+    this.coyote = 0;
   }
   this.moveAndSlide(delta);
 }

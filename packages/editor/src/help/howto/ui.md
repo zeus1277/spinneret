@@ -79,7 +79,7 @@ export default class Dialogue extends Panel {
   lines: string[] = [];
 
   say(lines: string[]) {
-    this.lines = [...lines];
+    this.lines = lines.slice();
     this.visible = true;
     this.next();
   }

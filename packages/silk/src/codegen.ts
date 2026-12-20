@@ -24,6 +24,7 @@ const safe = (n: string) => (JS_RESERVED.has(n) ? `${n}_` : n);
 /** Built-in functions: what they turn into. `h` marks a helper that has to be included. */
 export const BUILTINS: Record<string, { js: string; h?: string }> = {
   print: { js: "console.log" },
+  isinstance: { js: "__k.isinstance", h: "isinstance" },
   pressed: { js: "__e.Input.isActionPressed" },
   just_pressed: { js: "__e.Input.isActionJustPressed" },
   just_released: { js: "__e.Input.isActionJustReleased" },
@@ -53,6 +54,9 @@ export const BUILTINS: Record<string, { js: string; h?: string }> = {
   values: { js: "Object.values" },
   items: { js: "Object.entries" },
 };
+/** JavaScript's own globals that Silk scripts may use as they are. */
+const JS_GLOBALS = new Set(["Math", "JSON", "console", "Date", "Promise", "Object", "Array", "Number", "String", "Boolean", "Map", "Set", "setTimeout", "clearTimeout", "performance", "Infinity", "NaN", "undefined"]);
+const JS_CLASSES = new Set(["Map", "Set", "Date", "Promise"]);
 const CONSTANTS: Record<string, string> = { PI: "Math.PI", INF: "Infinity", TAU: "(Math.PI * 2)" };
 const HELPERS: Record<string, string> = {
   range: "range(a, b, s = 1) { if (b === undefined) { b = a; a = 0; } const o = []; if (s > 0) for (let i = a; i < b; i += s) o.push(i); else for (let i = a; i > b; i += s) o.push(i); return o; }",
@@ -65,6 +69,7 @@ const HELPERS: Record<string, string> = {
   wait: "wait(s) { return new Promise((r) => setTimeout(r, s * 1000)); }",
   contains: 'contains(c, x) { return c == null ? false : typeof c === "string" || Array.isArray(c) ? c.includes(x) : c instanceof Set || c instanceof Map ? c.has(x) : x in c; }',
   slice: "slice(o, a, b) { return o.slice(a ?? 0, b ?? undefined); }",
+  isinstance: "isinstance(x, T) { return x instanceof T; }",
   at: "at(o, i) { return o.at ? o.at(i) : o[i]; }",
 };
 
@@ -106,6 +111,8 @@ export class CodeGen {
   private program: Program;
   private engine: EngineTable;
   private className: string;
+  /** For short Help snippets: names defined elsewhere are allowed. */
+  lenient = false;
 
   constructor(program: Program, engine: EngineTable, className: string) {
     this.program = program;
@@ -125,8 +132,11 @@ export class CodeGen {
   }
 
   private emit(code: string, line: number) {
-    this.out.push("  ".repeat(this.indent) + code);
-    this.src.push(line);
+    // Code with line breaks (an inline fn with a body) keeps each line's own place.
+    for (const part of code.split("\n")) {
+      this.out.push("  ".repeat(this.indent) + part);
+      this.src.push(line);
+    }
   }
 
   generate(): Generated {
@@ -185,7 +195,8 @@ export class CodeGen {
       });
     }
     for (const d of hooks("def")) {
-      const params = d.params.map(safe);
+      const defaults = (d as unknown as { defaults: (Expr | null)[] }).defaults ?? [];
+      const params = d.params.map((pn, i) => (defaults[i] ? `${safe(pn)} = ${this.expr(defaults[i]!, { locals: new Set(), delta: false })}` : safe(pn)));
       const async = usesAwait(d.body);
       this.method(`${async ? "async " : ""}${toCamel(d.name)}(${params.join(", ")})`, d.line, () =>
         this.body(d.body, { locals: new Set(d.params), delta: false }, true),
@@ -322,7 +333,8 @@ export class CodeGen {
       case "list":
         return `[${e.items.map((i) => this.expr(i, scope)).join(", ")}]`;
       case "dict":
-        return `{ ${e.entries.map((en) => `${typeof en.key === "string" ? JSON.stringify(en.key) : `[${this.expr(en.key, scope)}]`}: ${this.expr(en.value, scope)}`).join(", ")} }`;
+        // Bare keys are names, so they get the engine's spelling (needs_ground → needsGround); quoted keys stay as written.
+        return `{ ${e.entries.map((en) => `${typeof en.key === "string" ? JSON.stringify(en.bare ? toCamel(en.key) : en.key) : `[${this.expr(en.key, scope)}]`}: ${this.expr(en.value, scope)}`).join(", ")} }`;
       case "unary":
         return `${e.op}(${this.expr(e.arg, scope)})`;
       case "await":
@@ -331,7 +343,17 @@ export class CodeGen {
         return `(${this.expr(e.cond, scope)} ? ${this.expr(e.then, scope)} : ${this.expr(e.else, scope)})`;
       case "lambda": {
         const inner: Scope = { locals: new Set([...scope.locals, ...e.params]), delta: scope.delta };
-        return `((${e.params.map(safe).join(", ")}) => ${this.expr(e.body, inner)})`;
+        if (!e.block) return `((${e.params.map(safe).join(", ")}) => ${this.expr(e.body!, inner)})`;
+        // A body: generate it on the side, then hand it back as several lines.
+        const saved = { out: this.out, src: this.src, indent: this.indent };
+        this.out = [];
+        this.src = [];
+        this.indent = 1;
+        this.body(e.block, inner, true);
+        const lines = this.out;
+        Object.assign(this, saved);
+        const async = usesAwait(e.block) ? "async " : "";
+        return `(${async}(${e.params.map(safe).join(", ")}) => {\n${lines.join("\n")}\n})`;
       }
       case "binary": {
         const l = this.expr(e.left, scope);
@@ -349,7 +371,7 @@ export class CodeGen {
         return `(${l} ${op} ${r})`;
       }
       case "member":
-        return `${this.expr(e.obj, scope)}.${toCamel(e.name)}`;
+        return `${this.expr(e.obj, scope)}${e.optional ? "?." : "."}${toCamel(e.name)}`;
       case "index": {
         const obj = this.expr(e.obj, scope);
         if (e.index.k === "unary" && e.index.op === "-" && e.index.arg.k === "num") {
@@ -372,15 +394,17 @@ export class CodeGen {
     const args = e.args.map((a) => this.expr(a, scope)).join(", ");
     const c = e.callee;
     if (c.k === "name" && !scope.locals.has(c.name)) {
+      if (c.name === "isinstance" && e.args.length === 2) return `(${this.expr(e.args[0], scope)} instanceof ${this.expr(e.args[1], scope)})`;
       const b = BUILTINS[c.name];
       if (b && !this.isScriptOrNodeName(c.name)) {
         if (b.h) this.helpers.add(b.h);
         return `${b.js}(${args})`;
       }
       if (this.engine.globals[c.name] === "class") return `new __e.${c.name}(${args})`;
+      if (JS_CLASSES.has(c.name)) return `new ${c.name}(${args})`;
       return `${this.name(c, scope, true)}(${args})`;
     }
-    return `${this.expr(c, scope)}(${args})`;
+    return `${this.expr(c, scope)}${e.optional ? "?." : ""}(${args})`;
   }
 
   /** A bare name: local, the script's own, the node's, the engine's, or a mistake. */
@@ -393,11 +417,13 @@ export class CodeGen {
     if (this.members.has(c)) return called ? `this.${c}` : `this.${c}`;
     if (this.engine.globals[n]) return `__e.${n}`;
     if (CONSTANTS[n]) return CONSTANTS[n];
+    if (JS_GLOBALS.has(n)) return n;
     if (BUILTINS[n]) {
       const b = BUILTINS[n];
       if (b.h) this.helpers.add(b.h);
       return b.js;
     }
+    if (this.lenient) return safe(n);
     if (n === "delta" && !scope.delta) throw new SilkError('"delta" only exists inside "every frame:" and "every physics frame:".', e.line, e.col);
     const pool = [
       ...scope.locals,

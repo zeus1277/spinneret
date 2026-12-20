@@ -10,15 +10,15 @@ export type Expr =
   | { k: "self"; line: number }
   | { k: "nodepath"; path: string; line: number }
   | { k: "list"; items: Expr[]; line: number }
-  | { k: "dict"; entries: { key: string | Expr; value: Expr }[]; line: number }
+  | { k: "dict"; entries: { key: string | Expr; value: Expr; bare?: boolean }[]; line: number }
   | { k: "unary"; op: string; arg: Expr; line: number }
   | { k: "binary"; op: string; left: Expr; right: Expr; line: number }
   | { k: "ternary"; cond: Expr; then: Expr; else: Expr; line: number }
-  | { k: "call"; callee: Expr; args: Expr[]; line: number }
-  | { k: "member"; obj: Expr; name: string; line: number; col: number }
+  | { k: "call"; callee: Expr; args: Expr[]; line: number; optional?: boolean }
+  | { k: "member"; obj: Expr; name: string; line: number; col: number; optional?: boolean }
   | { k: "index"; obj: Expr; index: Expr; line: number }
   | { k: "slice"; obj: Expr; start: Expr | null; end: Expr | null; line: number }
-  | { k: "lambda"; params: string[]; body: Expr; line: number }
+  | { k: "lambda"; params: string[]; body: Expr | null; block?: Stmt[]; line: number }
   | { k: "await"; arg: Expr; line: number };
 
 export type Stmt =
@@ -40,7 +40,7 @@ export type Hook =
 export type Item =
   | { k: "var"; name: string; init: Expr | null; line: number; col: number }
   | { k: "signal"; name: string; line: number }
-  | { k: "def"; name: string; params: string[]; body: Stmt[]; line: number; col: number }
+  | { k: "def"; name: string; params: string[]; defaults: (Expr | null)[]; body: Stmt[]; line: number; col: number }
   | Hook;
 
 export type Program = { extends: string | null; extendsLine: number; extendsCol: number; items: Item[] };
@@ -94,7 +94,14 @@ class Parser {
     if (this.tt() !== "name" || KEYWORDS.has(this.cur.value)) this.fail(`I expected ${what} here.`);
     return this.next();
   }
+  /** Set when an expression ended with an indented block (fn(x): …), which already ended the line. */
+  private closedBlock = false;
+
   private endLine() {
+    if (this.closedBlock) {
+      this.closedBlock = false;
+      return;
+    }
     if (this.tt() === "newline") this.next();
     else if (this.tt() !== "eof" && this.tt() !== "dedent") this.fail(`I didn't expect "${this.cur.value || this.tt()}" here. Each instruction goes on its own line.`);
   }
@@ -149,8 +156,9 @@ class Parser {
       this.next();
       const n = this.name("a name after def, like def jump():");
       const params = this.is("(") ? this.params() : this.fail(`A function needs ( ) after its name, like def ${n.value}():`);
+      const defaults = this.lastDefaults;
       const body = this.block(`def ${n.value}()`);
-      return { k: "def", name: n.value, params, body, line: t.line, col: n.col };
+      return { k: "def", name: n.value, params, defaults, body, line: t.line, col: n.col };
     }
     if (this.isWord("on")) {
       this.next();
@@ -190,22 +198,38 @@ class Parser {
   private when(): Item & Stmt {
     const t = this.next();
     // when <expr>.<signal> (params):
-    const target = this.postfix(this.atom(), false);
+    let target = this.postfix(this.atom(), true);
+    let params: string[] = [];
+    // "…signal (a, b)" reads like a call: plain names in brackets right after the signal are its parameters.
+    if (target.k === "call" && (target.callee.k === "member" || target.callee.k === "name") && target.args.every((a) => a.k === "name")) {
+      params = target.args.map((a) => (a as { name: string }).name);
+      target = target.callee;
+    }
+    // "when hit:" with nothing in front is the script's own signal.
+    if (target.k === "name") target = { k: "member", obj: { k: "self", line: target.line }, name: target.name, line: target.line, col: target.col };
     if (target.k !== "member") this.fail('Write "when" with a thing and its signal, like: when $Button.pressed:', t);
-    const params = this.is("(") ? this.params() : [];
     const body = this.block("when");
     return { k: "when", target: target.obj, signal: wordsToCamel([target.name]), params, body, line: t.line };
   }
 
+  /** Defaults from the last params() call (null where there's none). */
+  lastDefaults: (Expr | null)[] = [];
+
   private params(): string[] {
     this.expectOp("(", "");
     const out: string[] = [];
+    const defaults: (Expr | null)[] = [];
     while (!this.is(")")) {
       out.push(this.name("a parameter name").value);
+      if (this.is("=")) {
+        this.next();
+        defaults.push(this.expr());
+      } else defaults.push(null);
       if (this.is(",")) this.next();
       else if (!this.is(")")) this.fail('I expected "," or ")" in the list of parameters.');
     }
     this.next();
+    this.lastDefaults = defaults;
     return out;
   }
 
@@ -218,6 +242,11 @@ class Parser {
       this.endLine();
       return [s];
     }
+    return this.indented(what);
+  }
+
+  /** At a line end after ":": the indented statements underneath. */
+  private indented(what: string): Stmt[] {
     this.next();
     if (this.tt() !== "indent") this.fail(`"${what}:" needs something inside it, indented underneath. If it should do nothing yet, write "pass" indented.`);
     this.next();
@@ -313,6 +342,12 @@ class Parser {
       const t = this.next();
       const params = this.is("(") ? this.params() : [];
       this.expectOp(":", 'after "fn(…)", like fn(x): x * 2');
+      if (this.tt() === "newline") {
+        // fn(x): followed by an indented block, at the end of a line.
+        const block = this.indented("fn");
+        this.closedBlock = true;
+        return { k: "lambda", params, body: null, block, line: t.line };
+      }
       return { k: "lambda", params, body: this.expr(), line: t.line };
     }
     const e = this.or();
@@ -409,12 +444,24 @@ class Parser {
   }
   private postfix(e: Expr, calls: boolean): Expr {
     for (;;) {
-      if (this.is(".")) {
+      if (this.is("?.") && this.peek().value === "(") {
+        // thing.method?.(…): call only if it exists
         this.next();
+        const t = this.next();
+        const args: Expr[] = [];
+        while (!this.is(")")) {
+          args.push(this.expr());
+          if (this.is(",")) this.next();
+          else if (!this.is(")")) this.fail('I expected "," or ")" in this call.');
+        }
+        this.next();
+        e = { k: "call", callee: e, args, line: t.line, optional: true };
+      } else if (this.is(".") || this.is("?.")) {
+        const optional = this.next().value === "?.";
         const n = this.cur;
-        if (n.type !== "name") this.fail('I expected a name after ".".');
+        if (n.type !== "name") this.fail(`I expected a name after "${optional ? "?." : "."}".`);
         this.next();
-        e = { k: "member", obj: e, name: n.value, line: n.line, col: n.col };
+        e = { k: "member", obj: e, name: n.value, line: n.line, col: n.col, optional };
       } else if (calls && this.is("(")) {
         const t = this.next();
         const args: Expr[] = [];
@@ -487,14 +534,17 @@ class Parser {
     }
     if (this.is("{")) {
       this.next();
-      const entries: { key: string | Expr; value: Expr }[] = [];
+      const entries: { key: string | Expr; value: Expr; bare?: boolean }[] = [];
       while (!this.is("}")) {
         let key: string | Expr;
-        if (this.tt() === "name" && this.peek().value === ":") key = this.next().value;
-        else if (this.tt() === "string") key = this.next().value;
+        let bare = false;
+        if (this.tt() === "name" && this.peek().value === ":") {
+          key = this.next().value;
+          bare = true;
+        } else if (this.tt() === "string") key = this.next().value;
         else key = this.expr();
         this.expectOp(":", "between a key and its value, like {name: \"axe\"}");
-        entries.push({ key, value: this.expr() });
+        entries.push({ key, value: this.expr(), bare });
         if (this.is(",")) this.next();
         else if (!this.is("}")) this.fail('I expected "," or "}" here.');
       }

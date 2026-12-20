@@ -69,8 +69,12 @@ hurt(amount: number, fromX: number) {
   this.knockback = 0.2; // skip the input-driven velocity for 0.2 s
 }
 
-// in _physicsProcess: only steer when not being knocked back
-if ((this.knockback -= delta) <= 0) this.velocity.x = Input.getAxis("move_left", "move_right") * this.speed;
+_physicsProcess(delta: number) {
+  // only steer when not being knocked back
+  this.knockback -= delta;
+  if (this.knockback <= 0) this.velocity.x = Input.getAxis("move_left", "move_right") * this.speed;
+  this.moveAndSlide(delta);
+}
 ```
 
 ## How do I make an enemy walk back and forth?
@@ -135,7 +139,8 @@ export default class Hunter extends CharacterBody2D {
   _physicsProcess(delta: number) {
     const player = this.getNode<Node2D>("../Player");
     if (!player || !this.grid) return;
-    if ((this.rethink -= delta) <= 0) {
+    this.rethink -= delta;
+    if (this.rethink <= 0) {
       this.rethink = 0.5; // a new path twice a second is plenty
       this.path = this.grid.findPath(this.globalPosition, player.globalPosition).slice(1);
     }
@@ -176,7 +181,8 @@ export default class Animal extends CharacterBody2D {
 
   _physicsProcess(delta: number) {
     if (!this.grid) return;
-    if (!this.path.length && (this.rest -= delta) <= 0) {
+    if (!this.path.length) this.rest -= delta;
+    if (!this.path.length && this.rest <= 0) {
       // Pick a spot a few cells away and walk there.
       const here = this.grid.cellAt(this.globalPosition);
       const goal = { x: here.x + Math.round(Math.random() * 8 - 4), y: here.y + Math.round(Math.random() * 8 - 4) };
@@ -233,7 +239,8 @@ export default class Bullet extends Area2D {
 
   _process(delta: number) {
     this.position.x += this.speed * this.dir * delta;
-    if ((this.life -= delta) <= 0) this.queueFree();
+    this.life -= delta;
+    if (this.life <= 0) this.queueFree();
   }
 }
 ```
@@ -241,7 +248,9 @@ export default class Bullet extends Area2D {
 2. Fire it from the player:
 
 ```ts
-if (Input.isActionJustPressed("shoot")) void this.fire();
+_process() {
+  if (Input.isActionJustPressed("shoot")) void this.fire();
+}
 
 async fire() {
   const b = (await Game.instantiate("scenes/bullet.scene.json")) as Bullet;
@@ -274,17 +283,21 @@ The easiest way is a repeating **Timer** child (Wait Time 3, Autostart on) whose
 import { Node2D, Game } from "@engine/runtime";
 
 export default class Spawner extends Node2D {
-  every = 3; // seconds
+  interval = 3; // seconds
   private t = 0;
 
   _process(delta: number) {
-    if ((this.t += delta) < this.every) return;
+    this.t += delta;
+    if (this.t < this.interval) return;
     this.t = 0;
-    void Game.instantiate("scenes/enemy.scene.json").then((e) => {
-      const { x, y } = this.globalPosition;
-      (e as Node2D).position.set(x, y);
-      Game.currentScene?.addChild(e);
-    });
+    void this.spawn();
+  }
+
+  async spawn() {
+    const e = (await Game.instantiate("scenes/enemy.scene.json")) as Node2D;
+    const { x, y } = this.globalPosition;
+    e.position.set(x, y);
+    Game.currentScene?.addChild(e);
   }
 }
 ```
