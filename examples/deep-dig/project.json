@@ -1,0 +1,45 @@
+{
+  "name": "Deep Dig",
+  "type": "2d",
+  "mainScene": "scenes/main.scene.json",
+  "plugins": [
+    "block-world"
+  ],
+  "display": {
+    "width": 480,
+    "height": 270,
+    "stretch": "pixel"
+  },
+  "input": {
+    "move_left": [
+      "KeyA",
+      "ArrowLeft"
+    ],
+    "move_right": [
+      "KeyD",
+      "ArrowRight"
+    ],
+    "move_forward": [
+      "KeyW",
+      "ArrowUp"
+    ],
+    "move_back": [
+      "KeyS",
+      "ArrowDown"
+    ],
+    "use": [
+      "KeyE",
+      "Mouse:Left"
+    ],
+    "dig": [
+      "KeyQ"
+    ],
+    "place": [
+      "KeyT",
+      "Mouse:Right"
+    ],
+    "craft": [
+      "KeyC"
+    ]
+  }
+}

@@ -1,0 +1,13 @@
+# What level you're on and what you're carrying.
+extends Label
+
+every frame:
+    bag = $"../Player/Inventory"
+    level = $"..".level
+    where = "Surface" if level == 0 else f"Level {level} down"
+    things = ["stone", "dirt", "wood", "coal", "iron_ore", "torch"]
+    have = []
+    for t in things:
+        if bag.count(t) > 0:
+            have.push(f"{t.replace('_', ' ')} {bag.count(t)}")
+    text = where + "   " + have.join("   ")

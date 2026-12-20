@@ -1,0 +1,209 @@
+{
+ "version": 1,
+ "root": {
+  "type": "BlockWorld",
+  "name": "World",
+  "props": {
+   "position": [
+    0,
+    0
+   ],
+   "rotationDegrees": 0,
+   "scale": [
+    1,
+    1
+   ],
+   "zIndex": 0,
+   "visible": true,
+   "seed": "deep dig",
+   "follow": "Player",
+   "viewRadius": 2,
+   "startLevel": 0,
+   "deepest": 8,
+   "tileSetPath": "plugins/block-world/assets/blocks.tileset.json",
+   "undergroundColor": "#0b0b14",
+   "standardBlocks": true
+  },
+  "children": [
+   {
+    "type": "DayNightCycle",
+    "name": "DayNight",
+    "props": {
+     "dayLength": 300,
+     "time": 0.35,
+     "running": true,
+     "dayColor": "#ffffff",
+     "twilightColor": "#e39a7a",
+     "nightColor": "#28305a"
+    },
+    "children": []
+   },
+   {
+    "type": "CharacterBody2D",
+    "name": "Player",
+    "script": "scripts/Player.silk",
+    "props": {
+     "position": [
+      0,
+      0
+     ],
+     "rotationDegrees": 0,
+     "scale": [
+      1,
+      1
+     ],
+     "zIndex": 0,
+     "ySort": false,
+     "visible": true
+    },
+    "children": [
+     {
+      "type": "Sprite2D",
+      "name": "Sprite",
+      "props": {
+       "position": [
+        0,
+        0
+       ],
+       "rotationDegrees": 0,
+       "scale": [
+        1,
+        1
+       ],
+       "zIndex": 0,
+       "ySort": false,
+       "visible": true,
+       "texture": "assets/explorer.png",
+       "centered": true,
+       "offset": [
+        0,
+        -12
+       ]
+      },
+      "children": []
+     },
+     {
+      "type": "CollisionShape2D",
+      "name": "Shape",
+      "props": {
+       "position": [
+        0,
+        0
+       ],
+       "rotationDegrees": 0,
+       "scale": [
+        1,
+        1
+       ],
+       "zIndex": 0,
+       "ySort": false,
+       "visible": true,
+       "shape": {
+        "kind": "circle",
+        "size": [
+         8,
+         8
+        ]
+       }
+      },
+      "children": []
+     },
+     {
+      "type": "Camera2D",
+      "name": "Camera2D",
+      "props": {
+       "position": [
+        0,
+        0
+       ],
+       "rotationDegrees": 0,
+       "scale": [
+        1,
+        1
+       ],
+       "zIndex": 0,
+       "ySort": false,
+       "visible": true,
+       "current": true
+      },
+      "children": []
+     },
+     {
+      "type": "PointLight2D",
+      "name": "Lamp",
+      "props": {
+       "position": [
+        0,
+        -8
+       ],
+       "rotationDegrees": 0,
+       "scale": [
+        1,
+        1
+       ],
+       "zIndex": 0,
+       "ySort": false,
+       "visible": true,
+       "color": "#ffe2b0",
+       "energy": 1,
+       "range": 70,
+       "falloff": 1.5,
+       "shadows": false
+      },
+      "children": []
+     },
+     {
+      "type": "Inventory",
+      "name": "Inventory",
+      "props": {
+       "size": 16,
+       "startWith": "torch: 3"
+      },
+      "children": []
+     }
+    ]
+   },
+   {
+    "type": "Label",
+    "name": "HUD",
+    "script": "scripts/HUD.silk",
+    "props": {
+     "anchor": "top-left",
+     "offset": [
+      8,
+      6
+     ],
+     "size": [
+      0,
+      0
+     ],
+     "visible": true,
+     "text": "",
+     "fontSize": 13,
+     "color": "#ffffff"
+    },
+    "children": []
+   },
+   {
+    "type": "Label",
+    "name": "Help",
+    "props": {
+     "anchor": "bottom",
+     "offset": [
+      0,
+      10
+     ],
+     "size": [
+      0,
+      0
+     ],
+     "visible": true,
+     "text": "WASD walk \u00b7 E dig the block you face \u00b7 Q dig down / climb \u00b7 T place a torch \u00b7 C craft torches (wood + coal)",
+     "fontSize": 13,
+     "color": "#ffffff"
+    },
+    "children": []
+   }
+  ]
+ }
+}

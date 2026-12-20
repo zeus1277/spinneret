@@ -1,0 +1,69 @@
+# Walks, digs the block in front of it, digs down into caves and climbs back up, and places torches.
+# The world is the BlockWorld this player stands in ($"..").
+extends CharacterBody2D
+
+speed = 70
+facing = {x: 1, y: 0.5}  # the way it last walked: it digs the block that way
+placed = False
+
+on start:
+    Recipes.add({id: "torches", inputs: {wood: 1, coal: 1}, outputs: {torch: 4}})
+
+every physics frame:
+    if not placed:
+        start_on_open_ground()
+    x = axis("move_left", "move_right")
+    y = axis("move_forward", "move_back")
+    if x != 0 or y != 0:
+        facing = {x: x, y: y}
+        $Sprite.flip_h = x < 0 if x != 0 else $Sprite.flip_h
+    length = Math.hypot(x, y) or 1
+    velocity = {x: x / length * speed, y: y / length * speed * 0.6}
+    move_and_slide(delta)
+
+every frame:
+    world = $".."
+    here = world.cell_at(global_position)
+    if just_pressed("use"):
+        dig_ahead()
+    if just_pressed("place"):
+        place_torch()
+    if just_pressed("craft") and not Recipes.craft("torches", $Inventory):
+        print("A torch needs 1 wood and 1 coal.")
+    if just_pressed("dig"):
+        if world.is_hole(here.x, here.y):
+            world.move_to_level(world.level + 1)
+        elif world.is_ladder(here.x, here.y):
+            world.move_to_level(world.level - 1)
+        else:
+            world.dig_down(here.x, here.y)
+
+# The cell in front of the player: a short way along the way it faces.
+def cell_ahead():
+    world = $".."
+    length = Math.hypot(facing.x, facing.y) or 1
+    ahead = {x: global_position.x + facing.x / length * 20, y: global_position.y + facing.y / length * 10}
+    return world.cell_at(ahead)
+
+def dig_ahead():
+    spot = cell_ahead()
+    item = $"..".hit(spot.x, spot.y)
+    if item:
+        $Inventory.add(item, 1)
+
+def place_torch():
+    spot = cell_ahead()
+    if $Inventory.has("torch") and $"..".place(spot.x, spot.y, "torch"):
+        $Inventory.remove("torch", 1)
+
+# Start on grass near the middle of the world.
+def start_on_open_ground():
+    world = $".."
+    for r in range(30):
+        for dy in range(-r, r + 1):
+            for dx in range(-r, r + 1):
+                if world.get_floor(dx, dy) == "grass" and not world.get_block(dx, dy):
+                    spot = world.cell_center({x: dx, y: dy})
+                    position.set(spot.x, spot.y)
+                    placed = True
+                    return
