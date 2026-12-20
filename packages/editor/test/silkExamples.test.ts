@@ -51,6 +51,18 @@ function convertAll() {
   return { out, failures };
 }
 
+describe("Silk written in Help", () => {
+  it("every silk block compiles as it stands", () => {
+    const problems: string[] = [];
+    for (const p of helpPages())
+      for (const block of p.body.matchAll(/```silk\n([\s\S]*?)```/g)) {
+        const r = compile(asScript(block[1]), { file: "help.silk" });
+        if (r.errors.length) problems.push(`${p.id}: line ${r.errors[0].line}: ${r.errors[0].message}`);
+      }
+    expect(problems).toEqual([]);
+  });
+});
+
 describe("Help examples in Silk", () => {
   const { out, failures } = convertAll();
 

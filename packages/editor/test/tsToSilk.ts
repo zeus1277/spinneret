@@ -5,6 +5,7 @@
 // By file path: monaco-editor's package exports don't include this file.
 import * as tsModule from "../../../node_modules/monaco-editor/esm/vs/languages/features/typescript/lib/typescriptServices.js";
 import type * as TS from "typescript";
+import { ENGINE_TABLE } from "@engine/silk";
 
 const ts = ((tsModule as unknown as { typescript?: typeof TS }).typescript ?? (tsModule as unknown as { default?: typeof TS }).default ?? tsModule) as typeof TS;
 
@@ -15,6 +16,9 @@ const snake = (n: string) => (/^[a-z][a-zA-Z0-9]*$/.test(n) && /[A-Z]/.test(n) ?
 
 const HOOKS: Record<string, string> = { _ready: "on start", _process: "every frame", _physicsProcess: "every physics frame" };
 const INPUT_SHORT: Record<string, string> = { isActionPressed: "pressed", isActionJustPressed: "just_pressed", isActionJustReleased: "just_released", getAxis: "axis" };
+
+/** Every property or method name a node has: a local with one of these names keeps "var", so it can't be mistaken for the node's own. */
+const NODE_MEMBERS = new Set(Object.values(ENGINE_TABLE.types).flatMap((t) => t.members));
 
 /** Does a variable or parameter in the function around `at` have this name? */
 function shadowed(at: TS.Node, name: string): boolean {
@@ -188,14 +192,17 @@ export function tsToSilk(code: string): string {
     for (const x of list) stmt(x);
     depth--;
   };
+  /** Silk needs no keyword for a new value, except where the name is also one of the node's (or the script's). */
+  const fields = new Set<string>();
+  const local = (name: string) => `${NODE_MEMBERS.has(name) || fields.has(name) ? "var " : ""}${snake(name)}`;
   const varDecl = (d: TS.VariableDeclaration, tail: string) => {
-    if (ts.isIdentifier(d.name)) return line(`var ${snake(d.name.text)} = ${d.initializer ? expr(d.initializer) : "None"}${tail}`);
+    if (ts.isIdentifier(d.name)) return line(`${local(d.name.text)} = ${d.initializer ? expr(d.initializer) : "None"}${tail}`);
     if (ts.isObjectBindingPattern(d.name) && d.initializer) {
       const src = expr(d.initializer);
       for (const el of d.name.elements) {
         if (!ts.isIdentifier(el.name) || el.dotDotDotToken) fail(el, "destructuring");
         const key = el.propertyName && ts.isIdentifier(el.propertyName) ? el.propertyName.text : (el.name as TS.Identifier).text;
-        line(`var ${snake((el.name as TS.Identifier).text)} = ${src}.${snake(key)}`);
+        line(`${local((el.name as TS.Identifier).text)} = ${src}.${snake(key)}`);
       }
       return;
     }
@@ -204,7 +211,7 @@ export function tsToSilk(code: string): string {
       d.name.elements.forEach((el, i) => {
         if (ts.isOmittedExpression(el)) return;
         if (!ts.isIdentifier(el.name)) fail(el, "destructuring");
-        line(`var ${snake((el.name as TS.Identifier).text)} = ${src}[${i}]`);
+        line(`${local((el.name as TS.Identifier).text)} = ${src}[${i}]`);
       });
       return;
     }
@@ -324,6 +331,7 @@ export function tsToSilk(code: string): string {
   const cls = (c: TS.ClassDeclaration) => {
     const ext = c.heritageClauses?.[0]?.types[0]?.expression;
     if (!membersOnly) line(`extends ${ext ? ext.getText() : "Node"}`);
+    for (const m of c.members) if ((ts.isPropertyDeclaration(m) || ts.isMethodDeclaration(m)) && ts.isIdentifier(m.name)) fields.add(m.name.text);
     let prev: TS.ClassElement | undefined;
     for (const m of c.members) {
       // A blank line between members, except between fields that sit together in the TypeScript too.
@@ -334,7 +342,7 @@ export function tsToSilk(code: string): string {
       if (ts.isPropertyDeclaration(m)) {
         if (m.modifiers?.some((x) => x.kind === ts.SyntaxKind.StaticKeyword)) fail(m, "static");
         const name = ts.isIdentifier(m.name) ? m.name.text : fail(m, "property name");
-        line(`var ${snake(name)} = ${m.initializer ? expr(m.initializer) : "None"}${trailing(m)}`);
+        line(`${snake(name)} = ${m.initializer ? expr(m.initializer) : "None"}${trailing(m)}`);
         continue;
       }
       if (ts.isMethodDeclaration(m) && m.body) {
@@ -346,7 +354,7 @@ export function tsToSilk(code: string): string {
           const p = m.parameters[0];
           if (p && ts.isIdentifier(p.name) && p.name.text !== "delta") {
             depth++;
-            line(`var ${snake(p.name.text)} = delta`);
+            line(`${local(p.name.text)} = delta`);
             depth--;
           }
           block(m.body);

@@ -9,7 +9,7 @@ export function silkTemplate(type: string): string {
   if (type === "CharacterBody2D")
     return `extends CharacterBody2D
 
-var speed = 100
+speed = 100
 
 # Runs once, when the game starts.
 on start:
@@ -63,9 +63,13 @@ const HOOKS: SilkCompletion[] = [
   { label: "when", insert: "when ${1:\\$Button}.${2:pressed}:\n\t$0", kind: "snippet", detail: "Runs when something happens (a signal)", snippet: true },
   { label: "on", insert: "on ${1:body entered} (${2:body}):\n\t$0", kind: "snippet", detail: "Runs when this node's own signal fires", snippet: true },
   { label: "def", insert: "def ${1:name}():\n\t$0", kind: "snippet", detail: "Your own function", snippet: true },
-  { label: "var", insert: "var ${1:name} = ${2:0}", kind: "snippet", detail: "A value the script keeps", snippet: true },
+  { label: "int", insert: "int ${1:name} = ${2:0}", kind: "snippet", detail: "A value that is always a whole number", snippet: true },
+  { label: "float", insert: "float ${1:name} = ${2:0.0}", kind: "snippet", detail: "A value that is always a number", snippet: true },
+  { label: "str", insert: 'str ${1:name} = "${2}"', kind: "snippet", detail: "A value that is always text", snippet: true },
+  { label: "bool", insert: "bool ${1:name} = ${2:True}", kind: "snippet", detail: "A value that is always True or False", snippet: true },
+  { label: "const", insert: "const ${1:NAME} = ${2:0}", kind: "snippet", detail: "A value that never changes", snippet: true },
 ];
-const KEYWORDS = ["if", "elif", "else", "while", "for", "in", "return", "break", "continue", "pass", "and", "or", "not", "is", "await", "fn", "signal", "extends", "True", "False", "None", "self"];
+const KEYWORDS = ["var", "if", "elif", "else", "while", "for", "in", "return", "break", "continue", "pass", "and", "or", "not", "is", "await", "fn", "signal", "extends", "True", "False", "None", "self"];
 
 /** What to offer while typing: hooks, keywords, built-ins, engine names, and the node's own properties and methods. */
 export function silkCompletions(source: string): SilkCompletion[] {
@@ -112,6 +116,8 @@ export function registerSilk(monaco: typeof Monaco): void {
         [/'([^'\\]|\\.)*'/, "string"],
         [/\d+(\.\d+)?/, "number"],
         [/[A-Z]\w*/, "type"],
+        // int health = 100: a type in front of a name
+        [/\b(int|float|str|bool)(?=\s+[A-Za-z_])/, "type"],
         [/[a-z_]\w*(?=\s*\()/, { cases: { "@builtins": "predefined", "@keywords": "keyword", "@default": "function" } }],
         [/[a-z_]\w*/, { cases: { "@keywords": "keyword", "@hooks": "keyword", "@constants": "constant", "@default": "identifier" } }],
       ],

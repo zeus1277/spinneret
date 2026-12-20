@@ -21,7 +21,7 @@ describe("Silk in the editor", () => {
 
   it("completions offer the hooks, built-ins, engine names and the node's own members in Silk spelling", () => {
     const labels = silkCompletions("extends CharacterBody2D\n").map((c) => c.label);
-    for (const l of ["on start", "every frame", "every physics frame", "every 1 seconds", "when", "def", "var", "print", "just_pressed", "Input", "move_and_slide", "is_on_floor", "velocity"]) expect(labels).toContain(l);
+    for (const l of ["on start", "every frame", "every physics frame", "every 1 seconds", "when", "def", "var", "int", "const", "print", "just_pressed", "Input", "move_and_slide", "is_on_floor", "velocity"]) expect(labels).toContain(l);
     expect(labels).not.toContain("moveAndSlide");
   });
 

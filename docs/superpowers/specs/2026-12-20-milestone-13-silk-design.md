@@ -41,3 +41,11 @@ A web page can't freeze JavaScript mid-function, so Silk breakpoints are *snapsh
 
 ## Non-goals
 Silk's own package manager, classes inside Silk files, static types, mods/sandboxing (later, with plugins).
+
+## Declaring values (Zeus, voice, 2026-12-20)
+
+- No `let`. At the top of a script, `health = 100` makes a value; it can hold anything later. `var health = 100` still works.
+- `int health = 100` (also `float`, `str`, `bool`) fixes what the value holds. Putting another kind in is a compile error that names the conversion (`int(…)`, `round(…)`, `str(…)`…). A float takes ints; an int never takes a decimal; `/=` on an int asks for `//=`. A typed value with no `= …` starts at 0, "" or False.
+- `const MAX = 3` can't be set again and needs its value right away.
+- Checked when compiling, wherever the new value's kind is knowable (literals, typed values, conversions, arithmetic, comparisons); values only known while the game runs are let through.
+- Inside functions, `x = 1` makes a local unless x is the script's or the node's; `var x` forces a new local.

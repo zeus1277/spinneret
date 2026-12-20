@@ -24,7 +24,7 @@ export type Expr =
 export type Stmt =
   | { k: "expr"; expr: Expr; line: number }
   | { k: "assign"; target: Expr; op: string; value: Expr; line: number }
-  | { k: "var"; name: string; init: Expr | null; line: number; col: number }
+  | VarDecl
   | { k: "if"; branches: { cond: Expr; body: Stmt[] }[]; else: Stmt[] | null; line: number }
   | { k: "while"; cond: Expr; body: Stmt[]; line: number }
   | { k: "for"; names: string[]; iter: Expr; body: Stmt[]; line: number }
@@ -32,20 +32,27 @@ export type Stmt =
   | { k: "break" | "continue" | "pass"; line: number }
   | { k: "when"; target: Expr; signal: string; params: string[]; body: Stmt[]; line: number };
 
+/** What a typed value may hold: int health = 100. */
+export type SilkType = "int" | "float" | "str" | "bool";
+export const SILK_TYPES = new Set<string>(["int", "float", "str", "bool"]);
+
+/** var x = 1, x = 1 (at the top), int x = 1, const X = 1. */
+export type VarDecl = { k: "var"; name: string; init: Expr | null; line: number; col: number; type?: SilkType; constant?: boolean };
+
 export type Hook =
   | { k: "start" | "frame" | "physics"; body: Stmt[]; line: number }
   | { k: "every"; seconds: number; body: Stmt[]; line: number }
   | { k: "when"; target: Expr; signal: string; params: string[]; body: Stmt[]; line: number };
 
 export type Item =
-  | { k: "var"; name: string; init: Expr | null; line: number; col: number }
+  | VarDecl
   | { k: "signal"; name: string; line: number }
   | { k: "def"; name: string; params: string[]; defaults: (Expr | null)[]; body: Stmt[]; line: number; col: number }
   | Hook;
 
 export type Program = { extends: string | null; extendsLine: number; extendsCol: number; items: Item[] };
 
-const KEYWORDS = new Set(["and", "or", "not", "in", "is", "if", "elif", "else", "while", "for", "return", "break", "continue", "pass", "def", "var", "when", "on", "every", "fn", "await", "signal", "extends", "async"]);
+const KEYWORDS = new Set(["and", "or", "not", "in", "is", "if", "elif", "else", "while", "for", "return", "break", "continue", "pass", "def", "var", "when", "on", "every", "fn", "await", "signal", "extends", "async", "const"]);
 
 /** "body entered" → "bodyEntered"; "body_entered" → "bodyEntered". */
 export function wordsToCamel(words: string[]): string {
@@ -133,16 +140,10 @@ class Parser {
 
   private item(): Item {
     const t = this.cur;
-    if (this.isWord("var") || this.isWord("const")) {
-      this.next();
-      const n = this.name("a name after var, like var speed = 100");
-      let init: Expr | null = null;
-      if (this.is("=")) {
-        this.next();
-        init = this.expr();
-      }
+    const decl = this.declaration();
+    if (decl) {
       this.endLine();
-      return { k: "var", name: n.value, init, line: t.line, col: n.col };
+      return decl;
     }
     if (this.isWord("signal")) {
       this.next();
@@ -190,9 +191,35 @@ class Parser {
       return { k: "every", seconds, body: this.block(`every ${seconds} seconds`), line: t.line };
     }
     if (this.isWord("when")) return this.when();
-    if (this.tt() === "name" && !KEYWORDS.has(this.cur.value) && this.peek().value === "=")
-      this.fail(`To give your script a value at the top, write "var ${this.cur.value} = …". Other instructions go inside "on start:", "every frame:" or a def.`);
     this.fail(`At the top of a script you can have: var, def, signal, "on start:", "every frame:", "every 2 seconds:" or "when …:". Instructions like this one go inside one of those.`);
+  }
+
+  /**
+   * A value being made: "var x = 1", "const X = 1", "int x = 1" (or float, str, bool), or, at the top of a
+   * script, just "x = 1". Returns null when the line is something else.
+   */
+  private declaration(top = true): VarDecl | null {
+    const t = this.cur;
+    let type: SilkType | undefined;
+    let constant = false;
+    const nextIsName = this.peek().type === "name" && !KEYWORDS.has(this.peek().value);
+    if (this.isWord("var")) this.next();
+    else if (this.isWord("const")) {
+      this.next();
+      constant = true;
+    } else if (this.tt() === "name" && SILK_TYPES.has(this.cur.value) && nextIsName) type = this.next().value as SilkType;
+    else if (!(top && this.tt() === "name" && !KEYWORDS.has(this.cur.value) && this.peek().value === "=")) return null;
+    const n = this.name(constant ? "a name after const, like const MAX_SPEED = 300" : type ? `a name after ${type}, like ${type} health = 100` : "a name after var, like var speed = 100");
+    let init: Expr | null = null;
+    if (this.is("=")) {
+      this.next();
+      init = this.expr();
+    } else if (constant) this.fail(`A const needs its value right away, like: const ${n.value} = 3`, n);
+    else if (type) init = type === "str" ? { k: "str", value: "", line: n.line } : type === "bool" ? { k: "const", value: "false", line: n.line } : { k: "num", value: "0", line: n.line };
+    const d: VarDecl = { k: "var", name: n.value, init, line: t.line, col: n.col };
+    if (type) d.type = type;
+    if (constant) d.constant = true;
+    return d;
   }
 
   private when(): Item & Stmt {
@@ -316,16 +343,8 @@ class Parser {
       this.next();
       return { k: t.value as "break" | "continue" | "pass", line: t.line };
     }
-    if (this.isWord("var")) {
-      this.next();
-      const n = this.name("a name after var");
-      let init: Expr | null = null;
-      if (this.is("=")) {
-        this.next();
-        init = this.expr();
-      }
-      return { k: "var", name: n.value, init, line: t.line, col: n.col };
-    }
+    const decl = this.declaration(false);
+    if (decl) return decl;
     const target = this.expr();
     if (this.tt() === "op" && ["=", "+=", "-=", "*=", "/=", "%=", "**=", "//="].includes(this.cur.value)) {
       if (!["name", "member", "index"].includes(target.k)) this.fail("You can only set a name, a property (thing.x) or an item (list[0]).", t);

@@ -8,6 +8,7 @@ const GUIDE_ORDER: [file: string, id: string][] = [
   ["first-2d", "guide-first-2d"],
   ["nodes", "guide-nodes"],
   ["scripting", "guide-scripting"],
+  ["silk", "guide-silk"],
   ["input", "guide-input"],
   ["physics", "guide-physics"],
   ["animation", "guide-animation"],

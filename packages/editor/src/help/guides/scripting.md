@@ -1,6 +1,6 @@
 # Scripting basics
 
-Scripts are **TypeScript** files in `scripts/`. A script is a class that **extends a node type**; attach it to a node of that type with **Script → New** in the Inspector. The code editor knows the whole engine: hover anything for its docs, and type `this.` to see what's available.
+Scripts live in `scripts/` and are written in **Silk**, Spinneret's own easy language (see [Silk](help:guide-silk)), or in **TypeScript**. Every example below has a tab for each. A script **extends a node type**; attach it to a node of that type with **Script → New** in the Inspector (the small **TS** button makes a TypeScript one). The code editor knows the whole engine: hover anything for its docs, and type `this.` to see what's available.
 
 ```ts
 import { Node2D } from "@engine/runtime";

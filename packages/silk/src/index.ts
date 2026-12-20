@@ -8,6 +8,7 @@
  *       move_and_slide(delta)
  */
 import { SilkError } from "./lexer.ts";
+import { checkTypes } from "./types.ts";
 import { parse } from "./parser.ts";
 import { CodeGen, toCamel, toSnake, BUILTINS, type EngineTable } from "./codegen.ts";
 import engineTable from "./engine.json" with { type: "json" };
@@ -85,6 +86,7 @@ export function compile(source: string, opts: { file?: string; engine?: EngineTa
     const cg = new CodeGen(program, opts.engine ?? ENGINE_TABLE, classNameFor(file));
     cg.lenient = !!opts.lenient;
     const gen = cg.generate();
+    checkTypes(program);
     const map = buildMap(file, source, gen.srcLines);
     const code = gen.lines.join("\n") + `\n//# sourceMappingURL=data:application/json;base64,${base64(JSON.stringify(map))}\n`;
     return { code, errors: [], lineMap: gen.srcLines, map };
