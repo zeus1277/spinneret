@@ -229,13 +229,15 @@ export class SpriteBatcher {
       const us = [ul, ur, ur, ul];
       const vs = [vt, vt, vb, vb];
       color.set(s.modulate);
+      const a = Number(s.opacity);
+      const alpha = Number.isFinite(a) ? Math.min(1, Math.max(0, a)) : 1;
       const tex = batch.textures.indexOf(s.textureObject!);
       for (let c = 0; c < 4; c++) {
         const v = k * 4 + c;
         corner.set(xs[c], ys[c], 0).applyMatrix4(m);
         pos.setXYZ(v, corner.x + off.x, corner.y + off.y, 0);
         uv.setXY(v, us[c], vs[c]);
-        tint.setXYZW(v, color.r, color.g, color.b, 1);
+        tint.setXYZW(v, color.r, color.g, color.b, alpha);
         ti.setX(v, tex);
       }
     }

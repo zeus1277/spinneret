@@ -28,6 +28,8 @@ export class AnimatedSprite2D extends Sprite2D {
     { name: "flipH", kind: "boolean" },
     { name: "flipV", kind: "boolean" },
     { name: "modulate", kind: "color" },
+    { name: "opacity", kind: "number" },
+    { name: "offset", kind: "vector2" },
     { name: "shader", kind: "file", options: [".shader"] },
     { name: "shaderParams", kind: "shaderParams" },
   ];

@@ -109,6 +109,42 @@ export class TileMapLayer extends Node2D {
     this.version++;
   }
 
+  // ---------- occupancy (building) ----------
+  private occupants = new Map<string, import("../Node").Node>();
+
+  /** Mark a cell as taken by something (a placed wall, a chest). Freed nodes let go of their cell by themselves. */
+  occupy(x: number, y: number, node: import("../Node").Node): void {
+    this.occupants.set(key(x, y), node);
+  }
+  /** Free a cell. */
+  vacate(x: number, y: number): void {
+    this.occupants.delete(key(x, y));
+  }
+  /** What's on a cell (null if nothing, or if it has left the scene). */
+  occupant(x: number, y: number): import("../Node").Node | null {
+    const n = this.occupants.get(key(x, y));
+    if (!n) return null;
+    const top = (a: import("../Node").Node) => {
+      let t = a;
+      while (t.parent) t = t.parent;
+      return t;
+    };
+    if (top(n) !== top(this)) {
+      this.occupants.delete(key(x, y));
+      return null;
+    }
+    return n;
+  }
+  /**
+   * Can something be built here? The cell has a tile (unless needsGround is false), the tile isn't solid,
+   * and nothing occupies it.
+   */
+  isCellFree(x: number, y: number, opts: { needsGround?: boolean } = {}): boolean {
+    if ((opts.needsGround ?? true) && this.getCell(x, y) < 0) return false;
+    if (this.isSolid(x, y)) return false;
+    return !this.occupant(x, y);
+  }
+
   // ---------- rows (for Y Sort) ----------
   private rowMode = false;
   private rows = new Map<number, THREE.Mesh>();

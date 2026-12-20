@@ -90,6 +90,7 @@ describe("help pages", () => {
     expect(searchSections(index, "isometric")[0].heading).toMatch(/isometric/i);
     expect(searchSections(index, "cliff")[0].heading).toMatch(/cliff/i);
     expect(searchSections(index, "y sort")[0].heading).toMatch(/behind/i);
+    expect(searchSections(index, "build")[0].heading).toMatch(/build/i);
     expect(searchSections(index, "zzzz nothing")).toEqual([]);
   });
 });

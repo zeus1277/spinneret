@@ -21,6 +21,8 @@ export class Sprite2D extends Node2D {
     { name: "vframes", kind: "number" },
     { name: "frame", kind: "number" },
     { name: "modulate", kind: "color" },
+    { name: "opacity", kind: "number" },
+    { name: "offset", kind: "vector2" },
     { name: "shader", kind: "file", options: [".shader"] },
     { name: "shaderParams", kind: "shaderParams" },
   ];
@@ -30,6 +32,16 @@ export class Sprite2D extends Node2D {
   flipV = false;
   /** Tint color multiplied with the image ("#ffffff" = unchanged). */
   modulate = "#ffffff";
+  /** 1 = solid, 0 = invisible. */
+  opacity = 1;
+  private _offset: [number, number] = [0, 0];
+  /** Moves the picture (not the node), in pixels. E.g. [0, -16] puts a character's feet on its position. */
+  get offset(): [number, number] {
+    return [...this._offset] as [number, number];
+  }
+  set offset(v: [number, number]) {
+    this._offset = [Number(v?.[0]) || 0, Number(v?.[1]) || 0];
+  }
   /** The loaded image (null until loaded). */
   textureObject: THREE.Texture | null = null;
   private _loaded: Promise<void> = Promise.resolve();
@@ -115,7 +127,8 @@ export class Sprite2D extends Node2D {
   localRect(): { x: number; y: number; w: number; h: number } {
     let { w, h } = this.frameSize;
     if (!w || !h) w = h = PICK_BOX;
-    return this.centered || !this.textureObject ? { x: -w / 2, y: -h / 2, w, h } : { x: 0, y: 0, w, h };
+    const [ox, oy] = this._offset;
+    return this.centered || !this.textureObject ? { x: -w / 2 + ox, y: -h / 2 + oy, w, h } : { x: ox, y: oy, w, h };
   }
 
   // ---- shader ----
@@ -233,7 +246,7 @@ export class Sprite2D extends Node2D {
     // The current frame's area of the sheet, in the same UV space as UV (v counts up from the bottom).
     if (u.FRAME_RECT) (u.FRAME_RECT.value as THREE.Vector4).set(u0, 1 - v1, u1, 1 - v0);
     const c = new THREE.Color(this.modulate);
-    (u.MODULATE.value as THREE.Vector4).set(c.r, c.g, c.b, 1);
+    (u.MODULATE.value as THREE.Vector4).set(c.r, c.g, c.b, Math.min(1, Math.max(0, Number(this.opacity) ?? 1)));
     for (const def of p.uniforms) if (u[def.name]) u[def.name].value = uniformValue(def, this.shaderParams[def.name]);
     mesh.position.y = -elevationOf(this); // raised, like batched sprites
     mesh.visible = true;

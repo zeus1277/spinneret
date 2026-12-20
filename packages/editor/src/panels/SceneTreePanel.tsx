@@ -40,6 +40,7 @@ export const ICONS: Record<string, string> = {
   PointLight2D: "💡",
   LightOccluder2D: "▮",
   ScreenShader: "📺",
+  BuildGhost: "👻",
   Particles3D: "✨",
   Camera2D: "🎦",
   StaticBody2D: "🧱",

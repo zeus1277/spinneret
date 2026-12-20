@@ -287,3 +287,55 @@ Put a second Area2D at the bottom of the stairs that sets `elevation = 0` and `c
 ## How do I make a bridge the player can walk under?
 <!-- keywords: bridge, overpass, walk under, layered, above player -->
 Make the bridge its own TileMapLayer under the **Y Sort** Node2D with **Elevation** `16`. Leave its tiles not solid. A player on the ground (elevation 0) walking under it is drawn first, and the bridge on top; a player on the bridge (elevation 16) draws on top of it.
+
+## How do I let the player build walls and chests on the grid?
+<!-- keywords: build, building, place, placement, grid, snap, ghost, preview, construct, base building, survival -->
+1. Add a **BuildGhost** under your Y Sort node. Set **Map** to your ground layer (e.g. `../Ground`) and **Texture** to the thing's image (with the same **Offset** you'll give the real thing).
+2. Make an input action `build` (left click) and attach this script to the ghost. It places a wall tile, or a chest scene:
+
+```ts
+import { BuildGhost, Input, TileMapLayer, Node2D, Game } from "@engine/runtime";
+
+export default class Builder extends BuildGhost {
+  mode: "wall" | "chest" = "wall";
+
+  _ready() {
+    // Only build near the player (your own rule).
+    this.canPlace = (cell) => {
+      const player = this.getNode<Node2D>("../Player");
+      const at = this.targetMap()!.mapToGlobal(cell);
+      return !!player && Math.hypot(at.x - player.globalPosition.x, at.y - player.globalPosition.y) < 80;
+    };
+  }
+
+  async _process() {
+    if (!Input.isActionJustPressed("build") || !this.valid || !this.cell) return;
+    const cell = this.cell;
+    if (this.mode === "wall") {
+      this.getNode<TileMapLayer>("../Walls")!.setCell(cell.x, cell.y, 2); // a solid wall tile
+    } else {
+      const chest = (await Game.instantiate("scenes/chest.scene.json")) as Node2D;
+      chest.globalPosition = this.targetMap()!.mapToGlobal(cell);
+      this.parent!.addChild(chest);
+      this.targetMap()!.occupy(cell.x, cell.y, chest); // nothing else can be built here
+    }
+  }
+}
+```
+
+A wall tile is solid, so the ghost turns red on it by itself if the walls are on the same map; on a separate Walls layer, add `&& walls.getCell(cell.x, cell.y) < 0` to `canPlace`.
+
+## How do I remove something I built?
+<!-- keywords: remove, demolish, destroy building, pick up, deconstruct, break -->
+Find what's on the cell and free it (its cell is freed with it):
+
+```ts
+const ground = this.getNode<TileMapLayer>("../Ground")!;
+const cell = ground.globalToMap(Input.mouseWorldPosition);
+ground.occupant(cell.x, cell.y)?.queueFree();
+this.getNode<TileMapLayer>("../Walls")!.eraseCell(cell.x, cell.y);
+```
+
+## How do I put a character's feet on its position?
+<!-- keywords: offset, feet, sprite origin, pivot, anchor point, sort by feet -->
+Set the sprite's **Offset** to lift the picture, e.g. `[0, -16]` for a 32-tall character with its feet at the bottom. Its position (and so Y Sort and collisions) is then at the feet.
