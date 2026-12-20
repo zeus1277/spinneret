@@ -154,7 +154,49 @@ export default class Hunter extends CharacterBody2D {
 }
 ```
 
-Keep the enemy's collision shape smaller than a tile so it fits through gaps. Walls added at runtime: `grid.setSolid(x, y)`.
+Keep the enemy's collision shape smaller than a tile so it fits through gaps. Walls added at runtime: `grid.setSolid(x, y)`, or paint them on a layer passed as `blockers` (see the next recipe).
+
+## How do I make animals wander and walk around things on an isometric map?
+<!-- keywords: wander, roam, animal ai, npc walk, isometric pathfinding, iso navigation, cow, mob -->
+Build the grid from the ground layer with the walls as blockers. Walls and chests built later are avoided automatically:
+
+```ts
+import { CharacterBody2D, TileMapLayer, AStarGrid2D } from "@engine/runtime";
+
+export default class Animal extends CharacterBody2D {
+  speed = 30;
+  grid: AStarGrid2D | null = null;
+  path: { x: number; y: number }[] = [];
+  rest = 0;
+
+  _ready() {
+    const ground = this.getNode<TileMapLayer>("../Ground")!;
+    this.grid = AStarGrid2D.fromTileMap(ground, { needsGround: true, blockers: [this.getNode<TileMapLayer>("../Walls")!] });
+  }
+
+  _physicsProcess(delta: number) {
+    if (!this.grid) return;
+    if (!this.path.length && (this.rest -= delta) <= 0) {
+      // Pick a spot a few cells away and walk there.
+      const here = this.grid.cellAt(this.globalPosition);
+      const goal = { x: here.x + Math.round(Math.random() * 8 - 4), y: here.y + Math.round(Math.random() * 8 - 4) };
+      this.path = this.grid.findCellPath(here, goal, { allowPartial: true }).slice(1).map((c) => this.grid!.cellCenter(c));
+      this.rest = 1 + Math.random() * 2;
+    }
+    const next = this.path[0];
+    if (!next) {
+      this.velocity = { x: 0, y: 0 };
+    } else {
+      const dx = next.x - this.globalPosition.x;
+      const dy = next.y - this.globalPosition.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 2) this.path.shift();
+      this.velocity = { x: (dx / dist) * this.speed, y: (dy / dist) * this.speed };
+    }
+    this.moveAndSlide(delta);
+  }
+}
+```
 
 ## How do I stomp enemies by jumping on them?
 <!-- keywords: jump on head, mario stomp, bounce on enemy -->

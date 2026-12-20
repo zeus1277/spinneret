@@ -24,8 +24,18 @@ export class AStarGrid2D {
     this.solid = new Uint8Array(Math.max(0, width * height));
   }
 
-  /** A grid covering a tilemap's painted area (plus one free cell all round), with its solid tiles marked. */
-  static fromTileMap(layer: TileMapLayer): AStarGrid2D {
+  /** Set by fromTileMap: cells and world points convert through this layer (square or isometric). */
+  layer: TileMapLayer | null = null;
+  /** Other layers whose solid (or Block Below) tiles block the way, e.g. a Walls layer. Checked live. */
+  blockers: TileMapLayer[] = [];
+  /** Cells with no tile on the layer are holes (water, the edge of the world). */
+  needsGround = false;
+
+  /**
+   * A grid covering a tilemap's painted area (plus one cell all round), with its solid tiles marked.
+   * Things built on it (TileMapLayer.occupy) and walls painted later on `blockers` block the way too.
+   */
+  static fromTileMap(layer: TileMapLayer, opts: { needsGround?: boolean; blockers?: TileMapLayer[] } = {}): AStarGrid2D {
     const used = layer.getUsedCells();
     const xs = used.map((c) => c[0]);
     const ys = used.map((c) => c[1]);
@@ -33,10 +43,13 @@ export class AStarGrid2D {
     const minY = (used.length ? Math.min(...ys) : 0) - 1;
     const maxX = (used.length ? Math.max(...xs) : 0) + 1;
     const maxY = (used.length ? Math.max(...ys) : 0) + 1;
-    const [tw] = layer.tileSize;
-    const g = new AStarGrid2D(maxX - minX + 1, maxY - minY + 1, tw, layer.globalPosition);
+    const [cw] = layer.cellPixelSize;
+    const g = new AStarGrid2D(maxX - minX + 1, maxY - minY + 1, cw, layer.globalPosition);
     g.start = { x: minX, y: minY };
-    for (const [x, y] of used) if (layer.isSolid(x, y)) g.setSolid(x, y);
+    g.layer = layer;
+    g.needsGround = !!opts.needsGround;
+    g.blockers = opts.blockers ?? [];
+    for (const [x, y] of used) if (layer.isSolid(x, y) || layer.blockBelow) g.setSolid(x, y);
     return g;
   }
 
@@ -54,35 +67,51 @@ export class AStarGrid2D {
     if (this.inBounds(x, y)) this.solid[this.index(x, y)] = solid ? 1 : 0;
   }
 
-  /** Solid, or outside the grid. */
+  /** Blocked: solid, outside the grid, a hole (needsGround), built on, or a wall on a blocker layer. */
   isSolid(x: number, y: number): boolean {
-    return !this.inBounds(x, y) || this.solid[this.index(x, y)] === 1;
+    if (!this.inBounds(x, y) || this.solid[this.index(x, y)] === 1) return true;
+    const l = this.layer;
+    if (l) {
+      if (this.needsGround && l.getCell(x, y) < 0) return true;
+      if (l.occupant(x, y)) return true;
+    }
+    for (const b of this.blockers) if (b.getCell(x, y) >= 0 && (b.isSolid(x, y) || b.blockBelow)) return true;
+    return false;
   }
 
   /** The cell under a world point. */
   cellAt(p: Point): Cell {
+    if (this.layer) return this.layer.globalToMap(p);
     return { x: Math.floor((p.x - this.origin.x) / this.cellSize), y: Math.floor((p.y - this.origin.y) / this.cellSize) };
   }
 
   /** The middle of a cell, in world pixels. */
   cellCenter(c: Cell): Point {
+    if (this.layer) return this.layer.mapToGlobal(c);
     return { x: this.origin.x + (c.x + 0.5) * this.cellSize, y: this.origin.y + (c.y + 0.5) * this.cellSize };
   }
 
-  /** The way from one world point to another, as cell centres (start included). Empty if there's no way. */
-  findPath(from: Point, to: Point): Point[] {
-    return this.findCellPath(this.cellAt(from), this.cellAt(to)).map((c) => this.cellCenter(c));
+  /**
+   * The way from one world point to another, as cell centres (start included). Empty if there's no way.
+   * allowPartial: if the goal can't be reached (a chest, a wall), go to the reachable cell closest to it.
+   */
+  findPath(from: Point, to: Point, opts: { allowPartial?: boolean } = {}): Point[] {
+    return this.findCellPath(this.cellAt(from), this.cellAt(to), opts).map((c) => this.cellCenter(c));
   }
 
-  /** The way between two cells, both included. Empty if there's no way. */
-  findCellPath(from: Cell, to: Cell): Cell[] {
-    if (this.isSolid(from.x, from.y) || this.isSolid(to.x, to.y)) return [];
+  /** The way between two cells, both included. The start may be blocked (you're standing there). Empty if there's no way. */
+  findCellPath(from: Cell, to: Cell, opts: { allowPartial?: boolean } = {}): Cell[] {
+    if (!this.inBounds(from.x, from.y)) return [];
+    const goalBlocked = this.isSolid(to.x, to.y);
+    if (goalBlocked && !opts.allowPartial) return [];
     const n = this.width * this.height;
     const g = new Float64Array(n).fill(Infinity);
     const came = new Int32Array(n).fill(-1);
     const closed = new Uint8Array(n);
     const startI = this.index(from.x, from.y);
-    const goalI = this.index(to.x, to.y);
+    const goalI = goalBlocked ? -2 : this.index(to.x, to.y);
+    let best = startI;
+    let bestH = Infinity;
     const h = (x: number, y: number) => {
       const dx = Math.abs(x - to.x);
       const dy = Math.abs(y - to.y);
@@ -101,6 +130,11 @@ export class AStarGrid2D {
       closed[cur] = 1;
       const cx = (cur % this.width) + this.start.x;
       const cy = Math.floor(cur / this.width) + this.start.y;
+      const hc = h(cx, cy);
+      if (hc < bestH - 1e-9) {
+        bestH = hc;
+        best = cur;
+      }
       for (const [dx, dy] of steps) {
         const nx = cx + dx;
         const ny = cy + dy;
@@ -116,9 +150,13 @@ export class AStarGrid2D {
         }
       }
     }
-    if (g[goalI] === Infinity) return [];
+    let end = goalI;
+    if (goalI < 0 || g[goalI] === Infinity) {
+      if (!opts.allowPartial) return [];
+      end = best; // as close as it gets
+    }
     const path: Cell[] = [];
-    for (let i = goalI; i !== -1; i = came[i]) path.push({ x: (i % this.width) + this.start.x, y: Math.floor(i / this.width) + this.start.y });
+    for (let i = end; i !== -1; i = came[i]) path.push({ x: (i % this.width) + this.start.x, y: Math.floor(i / this.width) + this.start.y });
     return path.reverse();
   }
 }
