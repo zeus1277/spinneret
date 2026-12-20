@@ -57,3 +57,5 @@ export type { QueryOptions, RayHit } from "./physics2d/PhysicsWorld2D";
 export { RayCast2D } from "./nodes2d/RayCast2D";
 export { debugStats, collisionOutlines, CollisionDebugLines, type Outline } from "./debug/debugDraw";
 export { AStarGrid2D, type Cell } from "./navigation/AStarGrid2D";
+export { CanvasModulate, PointLight2D, LightOccluder2D } from "./nodes2d/Light2D";
+export { collectLighting, tileOccluderSegments, shadowTriangles, LightRenderer, type LightingFrame, type LightInfo, type Segment } from "./render2d/lighting";

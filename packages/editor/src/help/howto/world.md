@@ -194,3 +194,36 @@ Give a **Parallax2D** an **Autoscroll**, e.g. `[-20, 0]` (20 px per second to th
 ## How do I draw the level from tiles?
 <!-- keywords: level design, paint level, tile map -->
 See the [Tilemaps guide](help:guide-tilemaps): make a tileset with 🧱＋, drag it into the 2D view, and paint with **D**, **R** and **B**.
+
+## How do I make a dark level with lights (night, caves)?
+<!-- keywords: lighting, dark, night, cave, dungeon, light, torch, lantern, ambient, shadows -->
+1. Add a **CanvasModulate** to the scene and set **Color** to something dark, e.g. `#202038`.
+2. Add a **PointLight2D** inside the **Player** (so it follows them). Set **Range** to `110` and **Color** to a warm `#ffe0b0`.
+3. Add more **PointLight2D**s for torches.
+4. Select your **TileMapLayer** and tick **Cast Shadows**, so walls block the light.
+
+See the [Lighting guide](help:guide-lighting).
+
+## How do I make a torch flicker?
+<!-- keywords: flicker, flame, candle, fire light, pulsing light -->
+Attach a script to the **PointLight2D**:
+
+```ts
+import { PointLight2D } from "@engine/runtime";
+
+export default class Torch extends PointLight2D {
+  time = 0;
+  _process(delta: number) {
+    this.time += delta;
+    this.energy = 1.1 + Math.sin(this.time * 13) * 0.05 + Math.random() * 0.1;
+  }
+}
+```
+
+## How do I make an object block light?
+<!-- keywords: occluder, shadow, block light, cast shadow, wall shadow -->
+Add a **LightOccluder2D** inside it and give it a box or circle shape (it's drawn purple in the editor). For tile walls, tick **Cast Shadows** on the TileMapLayer instead.
+
+## How do I make a pickup glow in the dark?
+<!-- keywords: glow, glowing, emissive, light up, bright coin -->
+Put a small **PointLight2D** inside it: **Range** `24`, **Shadows** off, a colour to match. It moves with the pickup and disappears when it's freed.

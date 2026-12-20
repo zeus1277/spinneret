@@ -20,6 +20,7 @@ export class TileMapLayer extends Node2D {
     { name: "cells", kind: "cells" },
     { name: "collisionLayer", kind: "layers" },
     { name: "collisionMask", kind: "layers" },
+    { name: "castShadows", kind: "boolean" },
   ];
   /** Layers the solid tiles are on, and the layers they collide with (bit flags). */
   collisionLayer = 1;
@@ -133,6 +134,9 @@ export class TileMapLayer extends Node2D {
     const t = this.getCell(x, y);
     return t >= 0 && !!this.loadedTileSet?.data.tiles[String(t)]?.oneWay;
   }
+
+  /** Solid tiles block PointLight2D light (their outside edges cast shadows). */
+  castShadows = false;
 
   /** Is this cell's tile marked solid in the tileset? */
   isSolid(x: number, y: number): boolean {

@@ -8,6 +8,7 @@ import { Node2D } from "./nodes2d/Node2D";
 import { Camera2D, camera2dView } from "./nodes2d/Camera2D";
 import { Parallax2D } from "./nodes2d/Parallax2D";
 import { CollisionDebugLines } from "./debug/debugDraw";
+import { collectLighting, LightRenderer } from "./render2d/lighting";
 import { computeDisplay, type DisplaySettings, type DisplayLayout } from "./display";
 import { SpriteBatcher } from "./render2d/SpriteBatcher";
 import { EnvironmentParts } from "./environment/EnvironmentParts";
@@ -60,6 +61,7 @@ export class Viewport {
   /** Draw every CollisionShape2D's outline on top (the F3 debug overlay turns this on). */
   showCollisionShapes = false;
   private debugLines: CollisionDebugLines | null = null;
+  private lighting: LightRenderer | null = null;
   readonly renderer: RendererLike;
   root: Node;
   /** Set by the editor to draw through its own orbit camera instead of the game's. */
@@ -207,6 +209,12 @@ export class Viewport {
         this.debugLines.update(this.root);
         this.debugLines.object.visible = true;
       } else if (this.debugLines) this.debugLines.object.visible = false;
+      // 2D lighting: only when the scene has a CanvasModulate or lights.
+      const lit = collectLighting(this.root);
+      if (lit && this.renderer instanceof THREE.WebGLRenderer) {
+        if (!this.lighting) this.scene2d.add((this.lighting = new LightRenderer()).overlay);
+        this.lighting.render(this.renderer, lit, v, this.layout.canvasW, this.layout.canvasH);
+      } else if (this.lighting) this.lighting.overlay.visible = false;
     }
     const draw2d = this.draw2D && (this.attached2d.size > 0 || !this.draw3D);
 
@@ -311,6 +319,7 @@ export class Viewport {
     this.renderer.dispose();
     this.sprites.dispose();
     this.debugLines?.dispose();
+    this.lighting?.dispose();
     this.uiLayer?.remove();
   }
 }

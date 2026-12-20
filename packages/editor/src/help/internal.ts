@@ -4,6 +4,10 @@
  * Moving something out of here means documenting it.
  */
 export const INTERNAL: Record<string, string> = {
+  collectLighting: "viewport: what to light this frame",
+  tileOccluderSegments: "lighting: tile shadow edges",
+  shadowTriangles: "lighting: shadow shapes",
+  LightRenderer: "viewport: draws the light map",
   setTouchscreenOverride: "editor and tests: force touch controls to show",
   busGain: "audio players: bus × master volume",
   onBusChange: "audio players: re-apply volume when a bus changes",

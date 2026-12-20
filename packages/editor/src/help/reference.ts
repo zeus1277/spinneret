@@ -172,6 +172,38 @@ sprite.flipH = this.velocity.x < 0;`,
 this.getNode<Camera2D>("Camera2D")!.shake(8, 0.4);`,
   },
   {
+    name: "CanvasModulate",
+    extends: "Node",
+    kind: "node",
+    summary: "Darkens (or tints) the whole 2D world, for night, caves and dungeons. Lights brighten it back up. Use one per scene.",
+    props: { color: "The colour of unlit places: #000000 = pitch black, #ffffff = no change." },
+  },
+  {
+    name: "PointLight2D",
+    extends: "Node2D",
+    kind: "node",
+    summary: "A round light: torches, lamps, glowing pickups. LightOccluder2Ds and tilemaps with Cast Shadows block it. Put one under the player for a lantern.",
+    props: {
+      color: "The light's colour.",
+      energy: "Brightness: 1 = normal, 2 = twice as bright.",
+      range: "How far it reaches, in pixels (the dashed circle in the editor).",
+      falloff: "How quickly it fades towards the edge: 1 = smooth, 3 = a tight bright centre.",
+      shadows: "Blocked by occluders and shadow-casting tiles.",
+      enabled: "Off = no light (handy for switches).",
+    },
+    example: `// Flicker like a torch
+_process() {
+  this.energy = 1 + Math.random() * 0.15;
+}`,
+  },
+  {
+    name: "LightOccluder2D",
+    extends: "Node2D",
+    kind: "node",
+    summary: "Blocks light and casts a shadow behind it (drawn purple in the editor). For walls made of tiles, tick Cast Shadows on the TileMapLayer instead.",
+    props: { shape: "A box (rect), circle or capsule, like a CollisionShape2D." },
+  },
+  {
     name: "Label2D",
     extends: "Node2D",
     kind: "node",
@@ -215,6 +247,7 @@ this.addChild(label);`,
       cells: "The painted tiles (paint them in the 2D view; scripts use setCell / eraseCell).",
       collisionLayer: "Layers the solid tiles are on.",
       collisionMask: "Layers the solid tiles collide with.",
+      castShadows: "Solid tiles block PointLight2D light and cast shadows.",
     },
     methods: [
       { name: "setCell", signature: "setCell(x: number, y: number, tile: number): void", doc: "Put a tile (by its index in the tileset) at a cell." },

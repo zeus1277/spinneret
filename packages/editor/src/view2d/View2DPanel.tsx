@@ -4,6 +4,8 @@ import {
   Area2D,
   Camera2D,
   CollisionShape2D,
+  LightOccluder2D,
+  PointLight2D,
   Node2D,
   Sprite2D,
   TileMapLayer,
@@ -30,6 +32,8 @@ const COLORS = {
   shape: "#4fe3d4",
   area: "#7cf08a",
   marker: "#c8d0e0",
+  occluder: "#b07cff",
+  light: "#ffd86680",
 };
 
 const tmp = new THREE.Vector3();
@@ -60,7 +64,7 @@ function boxOf(n: Node2D) {
     const x0 = Math.min(...xs), y0 = Math.min(...ys);
     return { x: x0 * tw, y: y0 * th, w: (Math.max(...xs) - x0 + 1) * tw, h: (Math.max(...ys) - y0 + 1) * th };
   }
-  if (n instanceof CollisionShape2D) {
+  if (n instanceof CollisionShape2D || n instanceof LightOccluder2D) {
     const [w, h] = n.shape.size;
     return { x: -w / 2, y: -h / 2, w, h };
   }
@@ -279,8 +283,19 @@ export function View2DPanel({ store, project, active }: Props) {
         COLORS.frame,
       );
       for (const n of nodes2dInDrawOrder(root)) {
-        if (n instanceof CollisionShape2D) {
-          const color = n.parent instanceof Area2D ? COLORS.area : COLORS.shape;
+        if (n instanceof PointLight2D) {
+          // How far the light reaches.
+          const g = n.globalPosition;
+          const s = toScreen(g.x, g.y);
+          ctx.beginPath();
+          ctx.setLineDash([4, 4]);
+          ctx.arc(s.x, s.y, n.range * view().zoom, 0, Math.PI * 2);
+          ctx.strokeStyle = COLORS.light;
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        if (n instanceof CollisionShape2D || n instanceof LightOccluder2D) {
+          const color = n instanceof LightOccluder2D ? COLORS.occluder : n.parent instanceof Area2D ? COLORS.area : COLORS.shape;
           if (n.shape.kind === "circle") {
             const g = n.globalPosition;
             const s = toScreen(g.x, g.y);

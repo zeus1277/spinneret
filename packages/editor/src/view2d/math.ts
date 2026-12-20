@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CollisionShape2D, Node2D, Sprite2D, TileMapLayer, type Node } from "@engine/runtime";
+import { CollisionShape2D, LightOccluder2D, Node2D, Sprite2D, TileMapLayer, type Node } from "@engine/runtime";
 
 /** Where the 2D editor camera looks: world point at the center of the view, and pixels per world unit. */
 export type View2D = { centerX: number; centerY: number; zoom: number };
@@ -46,7 +46,7 @@ export function nodes2dInDrawOrder(root: Node): Node2D[] {
 const tmp = new THREE.Vector3();
 const inv = new THREE.Matrix4();
 
-function shapeContains(s: CollisionShape2D, x: number, y: number): boolean {
+function shapeContains(s: CollisionShape2D | LightOccluder2D, x: number, y: number): boolean {
   s.object3d.updateWorldMatrix(true, false);
   tmp.set(x, y, 0).applyMatrix4(inv.copy(s.object3d.matrixWorld).invert());
   const [w, h] = s.shape.size;
@@ -60,7 +60,7 @@ export function pickTopmost(root: Node, x: number, y: number, zoom: number): Nod
   const markerRadius = 6 / zoom;
   for (const n of list) {
     if (n instanceof Sprite2D && n.containsPoint(x, y)) return n;
-    if (n instanceof CollisionShape2D && shapeContains(n, x, y)) return n;
+    if ((n instanceof CollisionShape2D || n instanceof LightOccluder2D) && shapeContains(n, x, y)) return n;
     if (n instanceof TileMapLayer) {
       const c = n.localToMap(mapLocal(n, x, y));
       if (n.getCell(c.x, c.y) >= 0 || n.getTerrain(c.x, c.y) >= 0) return n;
