@@ -1,0 +1,21 @@
+# Stairs between the ground and the Plateau. While you're on them nothing blocks you.
+# When you step off, you're up (raised, bumps into the plateau's edge) or down
+# (bumps into the cliff), depending on where you are.
+extends Area2D
+
+height = 16
+
+on body entered (body):
+    if not isinstance(body, CharacterBody2D):
+        return
+    body.collision_mask = 0
+    body.elevation = height / 2
+
+on body exited (body):
+    if not isinstance(body, CharacterBody2D):
+        return
+    plateau = $"../Plateau"
+    cell = plateau.global_to_map(body.global_position)
+    up = plateau.get_cell(cell.x, cell.y) >= 0
+    body.elevation = height if up else 0
+    body.collision_mask = 2 if up else 1

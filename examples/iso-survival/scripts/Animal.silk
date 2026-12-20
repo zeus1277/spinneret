@@ -1,0 +1,42 @@
+# Wanders to random spots nearby, finding its way around water, stones,
+# trees and the walls you build.
+extends CharacterBody2D
+
+speed = 28
+grid = None
+path = []
+float rest = 0.5
+
+on start:
+    grid = AStarGrid2D.from_tile_map($"../Ground", {needs_ground: True, blockers: [$"../Walls", $"../Plateau"]})
+
+every physics frame:
+    if not grid:
+        return
+    if len(path) == 0:
+        rest -= delta
+        if rest <= 0:
+            pick_a_spot()
+    if len(path) == 0:
+        velocity = {x: 0, y: 0}
+    else:
+        walk_to(path[0])
+    move_and_slide(delta)
+
+def pick_a_spot():
+    here = grid.cell_at(global_position)
+    goal = {x: here.x + randint(-4, 4), y: here.y + randint(-4, 4)}
+    cells = grid.find_cell_path(here, goal, {allow_partial: True})
+    path = cells.slice(1).map(fn(c): grid.cell_center(c))
+    rest = 1 + random() * 2
+
+def walk_to(spot):
+    dx = spot.x - global_position.x
+    dy = spot.y - global_position.y
+    dist = Math.hypot(dx, dy)
+    if dist < 2:
+        path.shift()
+        return
+    velocity = {x: dx / dist * speed, y: dy / dist * speed}
+    if abs(dx) > 0.5:
+        $Sprite.flip_h = dx < 0

@@ -1561,7 +1561,7 @@
       "children": []
      }
     ],
-    "script": "scripts/Occupy.ts"
+    "script": "scripts/Occupy.silk"
    },
    {
     "type": "StaticBody2D",
@@ -1633,7 +1633,7 @@
       "children": []
      }
     ],
-    "script": "scripts/Occupy.ts"
+    "script": "scripts/Occupy.silk"
    },
    {
     "type": "StaticBody2D",
@@ -1705,7 +1705,7 @@
       "children": []
      }
     ],
-    "script": "scripts/Occupy.ts"
+    "script": "scripts/Occupy.silk"
    },
    {
     "type": "StaticBody2D",
@@ -1777,7 +1777,7 @@
       "children": []
      }
     ],
-    "script": "scripts/Occupy.ts"
+    "script": "scripts/Occupy.silk"
    },
    {
     "type": "StaticBody2D",
@@ -1849,7 +1849,7 @@
       "children": []
      }
     ],
-    "script": "scripts/Occupy.ts"
+    "script": "scripts/Occupy.silk"
    },
    {
     "type": "StaticBody2D",
@@ -1921,7 +1921,7 @@
       "children": []
      }
     ],
-    "script": "scripts/Occupy.ts"
+    "script": "scripts/Occupy.silk"
    },
    {
     "type": "CharacterBody2D",
@@ -1993,7 +1993,7 @@
       "children": []
      }
     ],
-    "script": "scripts/Animal.ts"
+    "script": "scripts/Animal.silk"
    },
    {
     "type": "CharacterBody2D",
@@ -2065,7 +2065,7 @@
       "children": []
      }
     ],
-    "script": "scripts/Animal.ts"
+    "script": "scripts/Animal.silk"
    },
    {
     "type": "Area2D",
@@ -2112,7 +2112,7 @@
       "children": []
      }
     ],
-    "script": "scripts/Stairs.ts"
+    "script": "scripts/Stairs.silk"
    },
    {
     "type": "CharacterBody2D",
@@ -2204,7 +2204,7 @@
       "children": []
      }
     ],
-    "script": "scripts/Player.ts"
+    "script": "scripts/Player.silk"
    },
    {
     "type": "BuildGhost",
@@ -2232,7 +2232,7 @@
      "followMouse": true
     },
     "children": [],
-    "script": "scripts/Builder.ts"
+    "script": "scripts/Builder.silk"
    },
    {
     "type": "Label",

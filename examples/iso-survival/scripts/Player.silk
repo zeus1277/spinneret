@@ -1,0 +1,15 @@
+# Walks in 8 directions. Its position is at its feet (the sprite has an Offset),
+# so Y Sort puts it behind walls and trees.
+extends CharacterBody2D
+
+speed = 70
+
+every physics frame:
+    x = axis("move_left", "move_right")
+    y = axis("move_forward", "move_back")
+    length = Math.hypot(x, y) or 1
+    # Isometric screens look squashed, so up and down move a little slower.
+    velocity = {x: x / length * speed, y: y / length * speed * 0.6}
+    if x != 0:
+        $Sprite.flip_h = x < 0
+    move_and_slide(delta)

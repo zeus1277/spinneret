@@ -1,0 +1,23 @@
+# Click to build a wooden wall where the ghost is green; right-click to take one down.
+extends BuildGhost
+
+const WALL_TILE = 5
+reach = 90
+
+on start:
+    can_place = fn(spot):
+        walls = $"../Walls"
+        plateau = $"../Plateau"
+        player = $"../Player"
+        at = target_map().map_to_global(spot)
+        near = Math.hypot(at.x - player.global_position.x, at.y - player.global_position.y) < reach
+        mine = target_map().global_to_map(player.global_position)
+        on_player = mine.x == spot.x and mine.y == spot.y
+        return near and not on_player and walls.get_cell(spot.x, spot.y) < 0 and plateau.get_cell(spot.x, spot.y) < 0
+
+every frame:
+    walls = $"../Walls"
+    if just_pressed("build") and valid and cell:
+        walls.set_cell(cell.x, cell.y, WALL_TILE)
+    if just_pressed("remove") and cell and walls.get_cell(cell.x, cell.y) == WALL_TILE:
+        walls.erase_cell(cell.x, cell.y)  # only walls you built; stones stay

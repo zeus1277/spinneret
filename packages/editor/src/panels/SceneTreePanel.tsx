@@ -104,7 +104,7 @@ function Row({ node, depth, store, project }: RowProps) {
               project?.openScript(node.script!);
             }}
           >
-            📜
+            {node.script?.endsWith(".silk") ? "🧵" : "📜"}
           </span>
         )}
       </div>

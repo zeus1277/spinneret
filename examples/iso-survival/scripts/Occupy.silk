@@ -1,0 +1,8 @@
+# Takes up its cell on the Ground layer, so nothing can be built there
+# and animals walk around it.
+extends StaticBody2D
+
+on start:
+    ground = $"../Ground"
+    spot = ground.global_to_map(global_position)
+    ground.occupy(spot.x, spot.y, self)

@@ -7,7 +7,7 @@ Everything in a game is a **node**. Nodes have a **name**, a **type** that says 
 ```
 Main (Node2D)
 ├─ Level (TileMapLayer)
-├─ Player (CharacterBody2D)   ← script: Player.ts
+├─ Player (CharacterBody2D)   ← script: player.silk
 │  ├─ Sprite (AnimatedSprite2D)
 │  ├─ Shape (CollisionShape2D)
 │  └─ Camera2D
