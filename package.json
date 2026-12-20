@@ -7,7 +7,7 @@
     "packages/*"
   ],
   "scripts": {
-    "test": "npm test --workspaces --if-present && vitest run scripts",
+    "test": "npm test --workspaces --if-present && vitest run scripts/ plugins/",
     "dev": "npm run dev -w packages/editor",
     "export": "node scripts/export.mjs"
   },

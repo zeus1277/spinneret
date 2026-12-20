@@ -1,0 +1,37 @@
+{
+  "texture": "plugins/block-world/assets/blocks.png",
+  "tileSize": [
+    32,
+    32
+  ],
+  "tiles": {
+    "2": {
+      "solid": true
+    },
+    "8": {
+      "solid": true
+    },
+    "9": {
+      "solid": true
+    },
+    "10": {
+      "solid": true
+    },
+    "11": {
+      "solid": true
+    },
+    "12": {
+      "solid": true
+    },
+    "13": {
+      "solid": true
+    },
+    "14": {
+      "solid": true
+    },
+    "15": {
+      "solid": true
+    }
+  },
+  "terrains": []
+}
