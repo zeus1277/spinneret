@@ -299,6 +299,14 @@ button.brand { background: none; border: 0; padding: 0 4px; font-size: 16px; }
 .help-body h3 { font-size: 15px; margin: 16px 0 4px; }
 .help-body code { background: #ffffff12; padding: 1px 5px; border-radius: 4px; font: 12.5px ui-monospace, Menlo, monospace; }
 .help-body pre { position: relative; background: #161a23; border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; overflow: auto; }
+.code-tabs { margin: 10px 0; }
+.code-tabs pre { margin: 0; border-top-left-radius: 0; }
+.code-tab-bar { display: flex; gap: 2px; }
+.code-tab-bar button { background: #11141b; color: var(--muted, #8a93a6); border: 1px solid var(--line); border-bottom: none; border-radius: 6px 6px 0 0; padding: 3px 12px; font-size: 12px; cursor: pointer; }
+.help-body.code-silk .code-tab-bar button[data-tab="silk"],
+.help-body.code-ts .code-tab-bar button[data-tab="ts"] { background: #161a23; color: var(--text, #e6e9ef); }
+.help-body.code-silk .code-tabs pre[data-pane="ts"],
+.help-body.code-ts .code-tabs pre[data-pane="silk"] { display: none; }
 .help-body pre code { background: none; padding: 0; font-size: 12.5px; line-height: 1.5; white-space: pre; }
 .help-body a { color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .help-body li { margin: 3px 0; }

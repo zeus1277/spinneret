@@ -1,3 +1,4 @@
+import { silkFor } from "./silkExamples";
 import type { HelpPage } from "./index";
 
 /** One heading of one Help page: what search looks through. */
@@ -91,7 +92,12 @@ export function indexSections(pages: HelpPage[]): Section[] {
       cur = { pageId: p.id, pageTitle: p.title, pageSection: p.section, heading, anchor: slug(heading), keywords: [], names: [], defs: [], text: "", lines: [] };
       out.push(cur);
     };
-    for (const line of p.body.split("\n")) {
+    // Each TypeScript example's Silk version is searched too.
+    const body = p.body.replace(/```ts\n([\s\S]*?)```/g, (all, code: string) => {
+      const silk = silkFor(code);
+      return silk ? `${all}\n\`\`\`silk\n${silk}\`\`\`` : all;
+    });
+    for (const line of body.split("\n")) {
       if (/^```/.test(line)) inCode = !inCode;
       const h = !inCode && line.match(/^#{1,4}\s+(.+)$/);
       if (h) {

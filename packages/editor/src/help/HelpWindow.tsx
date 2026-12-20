@@ -50,6 +50,22 @@ export function HelpWindow({ startAt, onClose }: { startAt?: string; onClose(): 
   const index = useMemo(() => indexSections(pages), [pages]);
   const [history, setHistory] = useState<Place[]>([{ id: startAt ?? "guide-start" }]);
   const [query, setQuery] = useState("");
+  // Which language the examples show in: Silk unless the reader picked TypeScript (remembered).
+  const [codeLang, setCodeLang] = useState<"silk" | "ts">(() => {
+    try {
+      return localStorage.getItem("spinneret.helpCodeLang") === "ts" ? "ts" : "silk";
+    } catch {
+      return "silk";
+    }
+  });
+  const pickLang = (l: "silk" | "ts") => {
+    setCodeLang(l);
+    try {
+      localStorage.setItem("spinneret.helpCodeLang", l);
+    } catch {
+      /* private mode: just this session */
+    }
+  };
   const bodyRef = useRef<HTMLDivElement>(null);
   const place = history[history.length - 1];
   const current = pages.find((p) => p.id === place.id) ?? pages[0];
@@ -202,9 +218,14 @@ export function HelpWindow({ startAt, onClose }: { startAt?: string; onClose(): 
                 </div>
               )}
               <div
-                className="help-body"
+                className={"help-body code-" + codeLang}
                 ref={bodyRef}
                 onClick={(e) => {
+                  const tab = (e.target as HTMLElement).closest("button[data-tab]");
+                  if (tab) {
+                    pickLang(tab.getAttribute("data-tab") === "ts" ? "ts" : "silk");
+                    return;
+                  }
                   const a = (e.target as HTMLElement).closest("a[data-help]");
                   if (a) {
                     e.preventDefault();

@@ -5,6 +5,21 @@ import { REFERENCE } from "../src/help/reference";
 import { helpPages, pageForType } from "../src/help/index";
 
 describe("markdown", () => {
+  it("shows a TypeScript example with a Silk tab (Silk first) when Help has its Silk version", () => {
+    const page = helpPages().find((p) => p.id === "howto-player")!;
+    const ts = page.body.match(/```ts\n([\s\S]*?)```/)![1];
+    const html = renderMarkdown("```ts\n" + ts + "```");
+    expect(html).toContain('<div class="code-tabs">');
+    expect(html.indexOf('data-tab="silk"')).toBeLessThan(html.indexOf('data-tab="ts"'));
+    expect(html).toContain('<pre data-lang="silk" data-pane="silk">');
+    expect(html).toContain('<pre data-lang="ts" data-pane="ts">');
+    expect(html).toContain("every physics frame:");
+  });
+
+  it("leaves code without a Silk version as one block", () => {
+    expect(renderMarkdown("```ts\nconst nothing = 'here';\n```")).not.toContain("code-tabs");
+  });
+
   it("renders headings, paragraphs, lists, code and inline styles", () => {
     const html = renderMarkdown("# Title\n\nSome **bold**, *soft* and `code`.\n\n- one\n- two\n\n1. first\n2. second\n\n```ts\nconst x = 1;\n```");
     expect(html).toContain(`<h1 id="title">Title</h1>`);

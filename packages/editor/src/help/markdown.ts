@@ -4,6 +4,7 @@
  * Links: `help:page-id` opens another Help page, http(s) opens in the browser, anything else becomes plain text.
  */
 import { slug } from "./search";
+import { silkFor } from "./silkExamples";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -47,7 +48,15 @@ export function renderMarkdown(md: string): string {
       const code: string[] = [];
       for (i++; i < lines.length && !/^```\s*$/.test(lines[i]); i++) code.push(lines[i]);
       const lang = fence[1] ? ` data-lang="${esc(fence[1])}"` : "";
-      out.push(`<pre${lang}><code>${esc(code.join("\n"))}</code></pre>`);
+      const silk = fence[1] === "ts" ? silkFor(code.join("\n")) : null;
+      if (silk)
+        // Both languages; HelpWindow shows the one the reader picked (Silk unless they chose TypeScript).
+        out.push(
+          `<div class="code-tabs"><div class="code-tab-bar"><button data-tab="silk">Silk</button><button data-tab="ts">TypeScript</button></div>` +
+            `<pre data-lang="silk" data-pane="silk"><code>${esc(silk.trimEnd())}</code></pre>` +
+            `<pre data-lang="ts" data-pane="ts"><code>${esc(code.join("\n"))}</code></pre></div>`,
+        );
+      else out.push(`<pre${lang}><code>${esc(code.join("\n"))}</code></pre>`);
       continue;
     }
     // Hidden notes for search, like <!-- keywords: pause, freeze -->

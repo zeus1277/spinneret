@@ -105,3 +105,12 @@ describe("headings get anchors, comments are hidden", () => {
     expect(html).not.toContain("keywords");
   });
 });
+
+describe("search finds Silk words", () => {
+  it("a word only in an example's Silk version finds that section", async () => {
+    const { helpPages } = await import("../src/help/index");
+    const index = indexSections(helpPages());
+    const hits = searchSections(index, "just_pressed");
+    expect(hits.length).toBeGreaterThan(0);
+  });
+});
