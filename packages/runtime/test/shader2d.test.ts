@@ -163,3 +163,12 @@ describe("shaded sprites leaving the tree", () => {
     expect(s.usesShader()).toBe(true);
   });
 });
+
+describe("shaded sprites and elevation", () => {
+  it("are raised like plain sprites", async () => {
+    const s = await shadedSprite();
+    s.elevation = 12;
+    s.prepareDraw();
+    expect(s.shaderObject!.position.y).toBe(-12);
+  });
+});

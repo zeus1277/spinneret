@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { PropDef } from "../Node";
-import { Node2D } from "../nodes2d/Node2D";
+import { Node2D, elevationOf } from "../nodes2d/Node2D";
 import { loadTileSet, tileUV, N, E, S, W, type LoadedTileSet } from "./TileSet";
 
 export const CHUNK = 16;
@@ -27,6 +27,8 @@ export class TileMapLayer extends Node2D {
     { name: "collisionLayer", kind: "layers" },
     { name: "collisionMask", kind: "layers" },
     { name: "castShadows", kind: "boolean" },
+    { name: "blockBelow", kind: "boolean" },
+    { name: "edgeLayer", kind: "layers" },
   ];
   /** Layers the solid tiles are on, and the layers they collide with (bit flags). */
   collisionLayer = 1;
@@ -34,6 +36,8 @@ export class TileMapLayer extends Node2D {
 
   /** Meshes for each 16×16 block of cells (drawn Pixi-tilemap style: one draw per block). */
   readonly chunkGroup = new THREE.Group();
+  /** Under a Y Sort parent: one mesh per row (per anti-diagonal on iso maps), sorted with the sprites. */
+  readonly rowGroup = new THREE.Group();
   /** The loaded tileset (null until loaded). */
   loadedTileSet: LoadedTileSet | null = null;
   loaded: Promise<void> = Promise.resolve();
@@ -82,6 +86,75 @@ export class TileMapLayer extends Node2D {
   constructor() {
     super();
     this.object3d.add(this.chunkGroup);
+    this.rowGroup.visible = false;
+    this.object3d.add(this.rowGroup);
+  }
+
+  private _blockBelow = false;
+  private _edgeLayer = 0;
+  /** Every painted cell is solid (on Collision Layer), whatever its tile: a raised plateau, seen from the ground. */
+  get blockBelow(): boolean {
+    return this._blockBelow;
+  }
+  set blockBelow(v: boolean) {
+    this._blockBelow = !!v;
+    this.version++;
+  }
+  /** Layers that get an invisible wall around the outside of the painted area, so things up on it can't walk off. 0 = none. */
+  get edgeLayer(): number {
+    return this._edgeLayer;
+  }
+  set edgeLayer(v: number) {
+    this._edgeLayer = Number(v) >>> 0;
+    this.version++;
+  }
+
+  // ---------- rows (for Y Sort) ----------
+  private rowMode = false;
+  private rows = new Map<number, THREE.Mesh>();
+  private dirtyRows = new Set<number>();
+  private rowHandles = new Map<number, { rowY: number; layer: TileMapLayer; prepareDraw(): void; setRenderOrder(o: number): void }>();
+
+  /** Which row a cell is drawn in: its anti-diagonal on iso maps, its y on square ones. */
+  private rowOf(x: number, y: number): number {
+    return this._shape === "isometric" ? x + y : y;
+  }
+
+  /** The engine turns this on under a Y Sort parent. */
+  setRowMode(on: boolean): void {
+    if (on === this.rowMode) return;
+    this.rowMode = on;
+    this.markAllDirty();
+  }
+
+  /** One drawable per row with tiles, each with the y it sorts by (world y of the row's cell centres). */
+  rowDrawables(): { rowY: number; layer: TileMapLayer; prepareDraw(): void; setRenderOrder(o: number): void }[] {
+    const used = new Set<number>();
+    for (const k of this.map.keys()) {
+      const [x, y] = k.split(",").map(Number);
+      used.add(this.rowOf(x, y));
+    }
+    const g = this.globalPosition;
+    const out = [];
+    for (const r of [...used].sort((a, b) => a - b)) {
+      let h = this.rowHandles.get(r);
+      if (!h) {
+        h = {
+          rowY: 0,
+          layer: this,
+          prepareDraw: () => this.prepareDraw(),
+          setRenderOrder: (o: number) => {
+            const m = this.rows.get(r);
+            if (m) m.renderOrder = o;
+          },
+        };
+        this.rowHandles.set(r, h);
+      }
+      const c = this._shape === "isometric" ? this.mapToLocal({ x: r, y: 0 }) : this.mapToLocal({ x: 0, y: r });
+      h.rowY = g.y + c.y;
+      out.push(h);
+    }
+    return out;
   }
 
   get tileSet(): string {
@@ -164,6 +237,7 @@ export class TileMapLayer extends Node2D {
     for (const k of this.map.keys()) {
       const [x, y] = k.split(",").map(Number);
       this.dirty.add(this.chunkKey(x, y));
+      this.dirtyRows.add(this.rowOf(x, y));
     }
     this.map.clear();
     this.version++;
@@ -195,6 +269,7 @@ export class TileMapLayer extends Node2D {
     for (const [x, y, tile, terrain] of list ?? []) {
       this.map.set(key(x, y), { tile, terrain: terrain ?? -1 });
       this.dirty.add(this.chunkKey(x, y));
+      this.dirtyRows.add(this.rowOf(x, y));
     }
   }
 
@@ -256,26 +331,29 @@ export class TileMapLayer extends Node2D {
   // ---------- drawing ----------
   private touch(x: number, y: number) {
     this.dirty.add(this.chunkKey(x, y));
+    this.dirtyRows?.add(this.rowOf(x, y));
     this.version++;
   }
   private markAllDirty() {
     for (const k of this.chunks.keys()) this.dirty.add(k);
+    for (const r of this.rows?.keys() ?? []) this.dirtyRows.add(r);
     for (const k of this.map.keys()) {
       const [x, y] = k.split(",").map(Number);
       this.dirty.add(this.chunkKey(x, y));
+      this.dirtyRows?.add(this.rowOf(x, y));
     }
     this.version++;
   }
 
-  /** Rebuild the meshes of blocks that changed. Returns which blocks were rebuilt. */
+  /** Rebuild the meshes of blocks (or rows, under Y Sort) that changed. Returns which were rebuilt. */
   updateMeshes(): string[] {
-    if (!this.loadedTileSet || !this.material || this.dirty.size === 0) return [];
+    if (!this.loadedTileSet || !this.material) return [];
+    this.chunkGroup.visible = !this.rowMode;
+    this.rowGroup.visible = this.rowMode;
+    if (this.rowMode) return this.updateRows();
+    if (this.dirty.size === 0) return [];
     const rebuilt = [...this.dirty];
     this.dirty.clear();
-    const ts = this.loadedTileSet;
-    const [tw, th] = ts.data.tileSize;
-    const [, ch] = this.cellPixelSize;
-    const iso = this._shape === "isometric";
     const byChunk = new Map<string, [number, number, number][]>();
     for (const ck of rebuilt) byChunk.set(ck, []);
     for (const [k, c] of this.map) {
@@ -283,53 +361,97 @@ export class TileMapLayer extends Node2D {
       const [x, y] = k.split(",").map(Number);
       byChunk.get(this.chunkKey(x, y))?.push([x, y, c.tile]);
     }
-    // A tiny inset keeps neighbouring tiles' pixels from bleeding in at the edges.
-    const img = ts.texture.image as { width: number; height: number };
-    const eu = 0.01 / img.width;
-    const ev = 0.01 / img.height;
     for (const ck of rebuilt) {
-      const cells = byChunk.get(ck)!;
       const old = this.chunks.get(ck);
       if (old) {
         old.geometry.dispose();
         this.chunkGroup.remove(old);
         this.chunks.delete(ck);
       }
-      if (!cells.length) continue;
-      if (iso) cells.sort((a, b) => a[0] + a[1] - (b[0] + b[1]) || a[0] - b[0]); // back to front
-      const pos = new Float32Array(cells.length * 12);
-      const uv = new Float32Array(cells.length * 8);
-      const idx = new Uint32Array(cells.length * 6);
-      cells.forEach(([x, y, tile], i) => {
-        // The image sits on the bottom of its cell, centred across, so taller tiles (blocks, trees) rise upward.
-        const c = this.mapToLocal({ x, y });
-        const x0 = c.x - tw / 2;
-        const x1 = x0 + tw;
-        const y1 = c.y + ch / 2;
-        const y0 = y1 - th;
-        pos.set([x0, y0, 0, x1, y0, 0, x1, y1, 0, x0, y1, 0], i * 12);
-        const { u0, v0, u1, v1 } = tileUV(ts, tile);
-        const top = 1 - v0 - ev;
-        const bottom = 1 - v1 + ev;
-        uv.set([u0 + eu, top, u1 - eu, top, u1 - eu, bottom, u0 + eu, bottom], i * 8);
-        idx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
-      });
-      const g = new THREE.BufferGeometry();
-      g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-      g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
-      g.setIndex(new THREE.BufferAttribute(idx, 1));
-      const mesh = new THREE.Mesh(g, this.material);
-      mesh.frustumCulled = false;
+      const mesh = this.buildMesh(byChunk.get(ck)!);
+      if (!mesh) continue;
       this.chunks.set(ck, mesh);
       this.chunkGroup.add(mesh);
     }
     return rebuilt;
   }
 
-  /** The batcher sets this so tilemaps and sprites draw in the right order. */
+  private updateRows(): string[] {
+    if (this.dirtyRows.size === 0) return [];
+    const rebuilt = [...this.dirtyRows];
+    this.dirtyRows.clear();
+    const byRow = new Map<number, [number, number, number][]>();
+    for (const r of rebuilt) byRow.set(r, []);
+    for (const [k, c] of this.map) {
+      if (c.tile < 0) continue;
+      const [x, y] = k.split(",").map(Number);
+      byRow.get(this.rowOf(x, y))?.push([x, y, c.tile]);
+    }
+    for (const r of rebuilt) {
+      const old = this.rows.get(r);
+      if (old) {
+        old.geometry.dispose();
+        this.rowGroup.remove(old);
+        this.rows.delete(r);
+      }
+      const mesh = this.buildMesh(byRow.get(r)!);
+      if (!mesh) continue;
+      this.rows.set(r, mesh);
+      this.rowGroup.add(mesh);
+    }
+    // Keep the group's children in row order (handy for debugging and tests).
+    this.rowGroup.children.sort((a, b) => this.rowKeyOf(a as THREE.Mesh) - this.rowKeyOf(b as THREE.Mesh));
+    return rebuilt.map(String);
+  }
+
+  private rowKeyOf(m: THREE.Mesh): number {
+    for (const [r, mesh] of this.rows) if (mesh === m) return r;
+    return 0;
+  }
+
+  /** One mesh for a set of cells: each tile image sits on the bottom of its cell, centred across. */
+  private buildMesh(cells: [number, number, number][]): THREE.Mesh | null {
+    if (!cells.length || !this.loadedTileSet || !this.material) return null;
+    const ts = this.loadedTileSet;
+    const [tw, th] = ts.data.tileSize;
+    const [, ch] = this.cellPixelSize;
+    if (this._shape === "isometric") cells.sort((a, b) => a[0] + a[1] - (b[0] + b[1]) || a[0] - b[0]); // back to front
+    // A tiny inset keeps neighbouring tiles' pixels from bleeding in at the edges.
+    const img = ts.texture.image as { width: number; height: number };
+    const eu = 0.01 / img.width;
+    const ev = 0.01 / img.height;
+    const pos = new Float32Array(cells.length * 12);
+    const uv = new Float32Array(cells.length * 8);
+    const idx = new Uint32Array(cells.length * 6);
+    cells.forEach(([x, y, tile], i) => {
+      // Taller tiles (blocks, trees) rise upward from the cell's bottom.
+      const c = this.mapToLocal({ x, y });
+      const x0 = c.x - tw / 2;
+      const x1 = x0 + tw;
+      const y1 = c.y + ch / 2;
+      const y0 = y1 - th;
+      pos.set([x0, y0, 0, x1, y0, 0, x1, y1, 0, x0, y1, 0], i * 12);
+      const { u0, v0, u1, v1 } = tileUV(ts, tile);
+      const top = 1 - v0 - ev;
+      const bottom = 1 - v1 + ev;
+      uv.set([u0 + eu, top, u1 - eu, top, u1 - eu, bottom, u0 + eu, bottom], i * 8);
+      idx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    const mesh = new THREE.Mesh(g, this.material);
+    mesh.frustumCulled = false;
+    return mesh;
+  }
+
   /** The sprite batcher calls this before drawing. */
   prepareDraw(): void {
     this.updateMeshes();
+    // Elevation raises the picture only.
+    const lift = elevationOf(this);
+    this.chunkGroup.position.y = this.rowGroup.position.y = -lift;
   }
 
   setRenderOrder(order: number): void {

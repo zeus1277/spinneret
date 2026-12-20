@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { PropDef } from "../Node";
-import { Node2D } from "./Node2D";
+import { Node2D, elevationOf } from "./Node2D";
 import { loadTexture } from "../textures";
 import { loadShader, buildShaderMaterial, uniformValue, shaderVersion, shaderTime, type ParsedShader, type ShaderValue } from "../render2d/shader2d";
 
@@ -235,6 +235,7 @@ export class Sprite2D extends Node2D {
     const c = new THREE.Color(this.modulate);
     (u.MODULATE.value as THREE.Vector4).set(c.r, c.g, c.b, 1);
     for (const def of p.uniforms) if (u[def.name]) u[def.name].value = uniformValue(def, this.shaderParams[def.name]);
+    mesh.position.y = -elevationOf(this); // raised, like batched sprites
     mesh.visible = true;
   }
 

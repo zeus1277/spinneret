@@ -38,3 +38,10 @@ Select the TileMapLayer and set **Shape** to `isometric` and **Cell Size** to yo
 - Tiles can be taller than the diamond. A 32×32 image on a 32×16 cell is a block: its bottom sits on the diamond's bottom point and the rest rises up.
 - Painting, the grid, collision (one diamond per solid tile) and light shadows all follow the diamonds.
 - Use `globalToMap` / `mapToGlobal` to go between world positions and cells: they work for both shapes.
+
+## Depth and height
+- **Behind walls and trees:** put the tilemap and the characters under one Node2D with **Y Sort** on. The map is then drawn row by row (each diamond row on iso maps), mixed in with the characters by how far down the screen they stand.
+- **Elevation** raises a picture without moving its collisions. Give a cliff-top layer an **Elevation** of one block (16 for 32×32 blocks on 32×16 diamonds), and the player too while they're up there.
+- **Block Below** makes every painted cell of a layer solid, so from the ground you can't walk into a plateau.
+- **Edge Layer** puts invisible walls around the outside of a layer's painted area, on its own collision layer, so you can't walk off the plateau once you're up there.
+- Climbing up or down (stairs, ramps) is a small script: see [World recipes](help:howto-world).

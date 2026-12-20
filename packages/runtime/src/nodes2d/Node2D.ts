@@ -27,6 +27,11 @@ export class Node2D extends Node {
   zIndex = 0;
   /** Draw children lower on screen in front (top-down games). */
   ySort = false;
+  /**
+   * How many pixels its picture is raised, for height in isometric/top-down games (standing on a cliff, a bridge).
+   * Only the drawing moves: its position, and so its collisions, stay on the ground. Sorting uses it to break ties.
+   */
+  elevation = 0;
 
   constructor() {
     super();
@@ -99,4 +104,11 @@ export class Node2D extends Node {
   override detachTree(): void {
     this.object3d.removeFromParent();
   }
+}
+
+/** How far a node's picture is raised: its elevation plus its 2D parents'. */
+export function elevationOf(n: Node): number {
+  let e = 0;
+  for (let p: Node | null = n; p; p = p.parent) if (p instanceof Node2D) e += Number(p.elevation) || 0;
+  return e;
 }

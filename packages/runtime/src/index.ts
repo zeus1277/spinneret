@@ -7,7 +7,7 @@ export { OmniLight3D } from "./nodes/OmniLight3D";
 export { ModelInstance3D } from "./nodes/ModelInstance3D";
 export { setResourceUrlResolver, resolveResourceUrl, setModelLoader, loadModel, setJSONLoader, loadJSON, setTextLoader, loadText } from "./resources";
 export { registerNodeType, getNodeType, createNode, listNodeTypes, type NodeClass } from "./registry";
-export { serializeScene, deserializeScene, getPropValue, setPropValue, propsOf, PROCESS_MODE_PROP, GROUPS_PROP, type SceneJSON, type NodeJSON, type DeserializeOptions } from "./scene";
+export { serializeScene, deserializeScene, getPropValue, setPropValue, propsOf, PROCESS_MODE_PROP, GROUPS_PROP, ELEVATION_PROP, type SceneJSON, type NodeJSON, type DeserializeOptions } from "./scene";
 export { collectInstancePaths, loadSceneBundle, type FetchSceneJSON } from "./instancing";
 export { attachScripts, type ScriptModule, type ScriptLoader } from "./scripts";
 export { SceneTree, PHYSICS_STEP, type SceneTreeOptions } from "./SceneTree";

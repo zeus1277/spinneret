@@ -261,15 +261,17 @@ export class PhysicsWorld2D {
   /** One fixed body for a tilemap's solid tiles, merged into as few boxes as possible. */
   private buildTiles(map: TileMapLayer): RAPIER_NS.RigidBody | null {
     const used = map.getUsedCells();
-    const oneWay = used.filter(([x, y]) => map.isOneWay(x, y));
-    const solid = used.filter(([x, y]) => map.isSolid(x, y) && !map.isOneWay(x, y));
-    if (!solid.length && !oneWay.length) return null;
+    const oneWay = map.blockBelow ? [] : used.filter(([x, y]) => map.isOneWay(x, y));
+    // blockBelow: every painted cell blocks, whatever its tile (a raised plateau seen from the ground).
+    const solid = used.filter(([x, y]) => map.blockBelow || (map.isSolid(x, y) && !map.isOneWay(x, y)));
+    if (!solid.length && !oneWay.length && !(map.edgeLayer && used.length)) return null;
     const R = this.R;
     const t = worldTransform(map);
     const body = this.world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(t.x / P, t.y / P).setRotation(t.rot));
     const [tw, th] = map.cellPixelSize;
     const sx = Math.abs(t.sx);
     const sy = Math.abs(t.sy);
+    if (map.edgeLayer) this.buildEdges(map, body, used, sx, sy);
     if (map.shape === "isometric") {
       // One diamond per solid cell (one-way doesn't mean anything seen from above, so those are solid too).
       const hw = (tw / 2) * sx;
@@ -304,6 +306,41 @@ export class PhysicsWorld2D {
       }
     }
     return body;
+  }
+
+  /**
+   * Thin walls along the outside of a tilemap's painted area, on its edgeLayer, so things up on a plateau
+   * (whose collision mask includes that layer) can't walk off it.
+   */
+  private buildEdges(map: TileMapLayer, body: RAPIER_NS.RigidBody, used: [number, number][], sx: number, sy: number) {
+    const R = this.R;
+    const [cw, ch] = map.cellPixelSize;
+    const painted = (x: number, y: number) => map.getCell(x, y) >= 0;
+    const iso = map.shape === "isometric";
+    // Neighbours across each edge, in the same order as the corners below (clockwise, y down).
+    const across = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+    const groups = (((map.edgeLayer & 0xffff) << 16) | (map.collisionMask & 0xffff)) >>> 0;
+    const T = 1; // half the wall's thickness, in pixels
+    for (const [x, y] of used) {
+      const c = map.mapToLocal({ x, y });
+      const pts = iso
+        ? [[c.x, c.y - ch / 2], [c.x + cw / 2, c.y], [c.x, c.y + ch / 2], [c.x - cw / 2, c.y]]
+        : [[c.x - cw / 2, c.y - ch / 2], [c.x + cw / 2, c.y - ch / 2], [c.x + cw / 2, c.y + ch / 2], [c.x - cw / 2, c.y + ch / 2]];
+      for (let i = 0; i < 4; i++) {
+        if (painted(x + across[i][0], y + across[i][1])) continue;
+        const [ax, ay] = pts[i];
+        const [bx, by] = pts[(i + 1) % 4];
+        const len = Math.hypot(bx - ax, by - ay) || 1;
+        const nx = (-(by - ay) / len) * T, ny = ((bx - ax) / len) * T;
+        const quad = [ax + nx, ay + ny, bx + nx, by + ny, bx - nx, by - ny, ax - nx, ay - ny].map((v, k) => (v * (k % 2 ? sy : sx)) / P);
+        const cd = R.ColliderDesc.convexHull(new Float32Array(quad));
+        if (!cd) continue;
+        cd.setCollisionGroups(groups);
+        const col = this.world.createCollider(cd, body);
+        this.colliderOwner.set(col.handle, map);
+        this.halfH.set(col.handle, (T * sy) / P);
+      }
+    }
   }
 
   /** Rebuild tile collisions for tilemaps whose cells changed (or whose tileset just loaded). */

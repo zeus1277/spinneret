@@ -247,3 +247,43 @@ export default class Spawner extends Node2D {
   }
 }
 ```
+
+## How do I make the player walk behind walls and trees (depth sorting)?
+<!-- keywords: y sort, depth, behind, in front, draw order, sorting, isometric sorting, overlap -->
+Put the tilemap with walls/trees and the characters under the same **Node2D**, and tick **Y Sort** on it. Things lower on the screen draw in front. Tilemaps are split into rows for this, so a wall in front of the player covers them and one behind doesn't. Sprites sort by their position, so put a character's position at their feet.
+
+## How do I make cliffs and high ground?
+<!-- keywords: cliff, height, elevation, plateau, hill, raised ground, levels, high ground, layers -->
+Use one TileMapLayer per height, all under a **Y Sort** Node2D:
+
+1. **Ground**: your normal floor.
+2. **Cliff**: the raised part, with **Elevation** `16` (one block), **Block Below** on and **Collision Layer** `1`, so from the ground it's a wall.
+3. On the same Cliff layer, set **Edge Layer** to `2`: an invisible wall on layer 2 around its edge.
+
+The player starts with **Collision Mask** `1` (bumps into cliffs). Up on the cliff they use mask `2` (bumps into its edge) and **Elevation** `16`. Stairs switch between the two: see the next recipe.
+
+## How do I make stairs or a ramp up a cliff?
+<!-- keywords: stairs, ramp, climb, go up, change level, steps, ladder -->
+Put an **Area2D** on the stairs with this script. Walking onto it from below takes you up; walking off the top keeps you up; walking back down puts you on the ground again:
+
+```ts
+import { Area2D, CharacterBody2D } from "@engine/runtime";
+
+export default class Stairs extends Area2D {
+  height = 16;
+
+  _ready() {
+    this.bodyEntered.connect((body) => {
+      if (!(body instanceof CharacterBody2D)) return;
+      body.elevation = this.height; // drawn up on the cliff
+      body.collisionMask = 2; // bumps into the cliff's edge instead of the cliff
+    });
+  }
+}
+```
+
+Put a second Area2D at the bottom of the stairs that sets `elevation = 0` and `collisionMask = 1`.
+
+## How do I make a bridge the player can walk under?
+<!-- keywords: bridge, overpass, walk under, layered, above player -->
+Make the bridge its own TileMapLayer under the **Y Sort** Node2D with **Elevation** `16`. Leave its tiles not solid. A player on the ground (elevation 0) walking under it is drawn first, and the bridge on top; a player on the bridge (elevation 16) draws on top of it.

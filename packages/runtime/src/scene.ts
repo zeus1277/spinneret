@@ -31,10 +31,15 @@ export const PROCESS_MODE_PROP: PropDef = { name: "processMode", kind: "enum", o
 
 export const GROUPS_PROP: PropDef = { name: "groups", kind: "string" };
 
+/** Raises a 2D node's picture (isometric height). Only 2D nodes have it; saved when not 0. */
+export const ELEVATION_PROP: PropDef = { name: "elevation", kind: "number" };
+
 /** The properties a node shows in the Inspector and saves: its class's list, then processMode and groups. */
 export function propsOf(node: Node): PropDef[] {
   const own = (node.constructor as typeof Node).props;
-  return own.some((d) => d.name === "processMode") ? own : [...own, PROCESS_MODE_PROP, GROUPS_PROP];
+  const is2D = typeof (node as { elevation?: unknown }).elevation === "number" && own.some((d) => d.name === "ySort");
+  const extra = is2D && !own.some((d) => d.name === "elevation") ? [ELEVATION_PROP] : [];
+  return own.some((d) => d.name === "processMode") ? [...own, ...extra] : [...own, ...extra, PROCESS_MODE_PROP, GROUPS_PROP];
 }
 
 /** Read a property in its saved/edited form (vectors as [x,y,z], rotation in degrees). */
@@ -80,6 +85,7 @@ function nodeToJSON(node: Node): NodeJSON {
       // Only save processMode when it's not the default, to keep scene files tidy.
       if (def === PROCESS_MODE_PROP && v === "inherit") continue;
       if (def === GROUPS_PROP && !v) continue;
+      if (def === ELEVATION_PROP && !v) continue;
       props[def.name] = v;
     }
   const out: NodeJSON = { type: unknown?.type ?? node.typeName, name: node.name, props, children: [] };

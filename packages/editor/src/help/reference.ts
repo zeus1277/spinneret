@@ -21,7 +21,8 @@ const TRANSFORM_2D = {
   rotationDegrees: "Turn, in degrees (clockwise, because y points down). Scripts can also use `rotation` in radians.",
   scale: "Size multiplier on x and y. `[2, 2]` is twice as big; a negative x flips it.",
   zIndex: "Draw order: higher numbers draw on top. Children add their parent's zIndex.",
-  ySort: "Draw this node's children by their height on screen (lower ones in front), for top-down games.",
+  ySort: "Draw this node's children by their height on screen (lower ones in front), for top-down and isometric games. TileMapLayers among the children are sorted row by row, so the player goes behind walls and trees.",
+  elevation: "Raise its picture by this many pixels (height in isometric/top-down games: on a cliff, over a bridge). Only the drawing moves; its position and collisions stay on the ground. With Y Sort, ties draw the higher one on top. Works for sprites and tilemaps.",
   visible: "Hide or show this node and everything under it.",
 };
 
@@ -282,6 +283,8 @@ this.addChild(label);`,
       collisionLayer: "Layers the solid tiles are on.",
       collisionMask: "Layers the solid tiles collide with.",
       castShadows: "Solid tiles block PointLight2D light and cast shadows.",
+      blockBelow: "Every painted cell is solid (on Collision Layer), whatever its tile. For a raised plateau: things on the ground can't walk into it.",
+      edgeLayer: "Layers that get an invisible wall around the outside of the painted area, so things up on it (with that layer in their mask) can't walk off.",
     },
     methods: [
       { name: "setCell", signature: "setCell(x: number, y: number, tile: number): void", doc: "Put a tile (by its index in the tileset) at a cell." },

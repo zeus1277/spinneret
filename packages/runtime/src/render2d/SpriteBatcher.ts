@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import { Node } from "../Node";
-import { Node2D } from "../nodes2d/Node2D";
+import { Node2D, elevationOf } from "../nodes2d/Node2D";
 import { Sprite2D } from "../nodes2d/Sprite2D";
 import { parallaxCopies } from "../nodes2d/Parallax2D";
+import { TileMapLayer } from "../tiles/TileMapLayer";
 
 /** Something in the 2D pass that draws itself (tilemaps, particles) but takes its turn in the sprite order. */
 export interface CustomDrawable2D extends Node2D {
@@ -13,7 +14,9 @@ export function isCustomDrawable(n: Node): n is CustomDrawable2D {
   const d = n as Partial<CustomDrawable2D>;
   return n instanceof Node2D && typeof d.prepareDraw === "function" && typeof d.setRenderOrder === "function";
 }
-export type Drawable = Sprite2D | CustomDrawable2D;
+/** One row of a tilemap drawn under a Y Sort parent. */
+export type TileRowDrawable = { rowY: number; layer: TileMapLayer; prepareDraw(): void; setRenderOrder(order: number): void };
+export type Drawable = Sprite2D | CustomDrawable2D | TileRowDrawable;
 
 export const MAX_TEXTURES = 8;
 export const MAX_SPRITES = 4096;
@@ -37,13 +40,32 @@ export function collectDrawables(root: Node): Drawable[] {
       z += n.zIndex;
       if (n instanceof Sprite2D) {
         if (n.textureObject) out.push({ s: n, z, i: order++ });
+      } else if (n instanceof TileMapLayer) {
+        // Under a Y Sort parent a tilemap is drawn row by row (see below); otherwise as one piece.
+        const rows = n.parent instanceof Node2D && n.parent.ySort;
+        n.setRowMode(rows);
+        if (!rows) out.push({ s: n, z, i: order++ });
       } else if (isCustomDrawable(n)) out.push({ s: n, z, i: order++ });
     }
-    let kids = n.children;
-    if (n instanceof Node2D && n.ySort) {
-      kids = [...kids].sort((a, b) => yOf(a) - yOf(b));
+    if (!(n instanceof Node2D && n.ySort)) {
+      for (const c of n.children) visit(c, z);
+      return;
     }
-    for (const c of kids) visit(c, z);
+    // Y Sort: children and every tilemap row, by ground y, then elevation (rows before things standing on them).
+    type Entry = { y: number; elev: number; rank: number; i: number; node?: Node; row?: TileRowDrawable };
+    const entries: Entry[] = [];
+    n.children.forEach((c, i) => {
+      if (c instanceof TileMapLayer && c.visible) {
+        const elev = elevationOf(c);
+        for (const row of c.rowDrawables()) entries.push({ y: row.rowY, elev, rank: 0, i, row });
+      }
+      entries.push({ y: yOf(c), elev: elevationOf(c), rank: 1, i, node: c });
+    });
+    entries.sort((a, b) => a.y - b.y || a.elev - b.elev || a.rank - b.rank || a.i - b.i);
+    for (const e of entries) {
+      if (e.node) visit(e.node, z);
+      else out.push({ s: e.row!, z: z + (e.row!.layer.zIndex ?? 0), i: order++ });
+    }
   };
   visit(root, 0);
   out.sort((a, b) => a.z - b.z || a.i - b.i);
@@ -53,6 +75,7 @@ export function collectDrawables(root: Node): Drawable[] {
 function yOf(n: Node): number {
   return n instanceof Node2D ? n.globalPosition.y : 0;
 }
+
 
 export type Batch = { textures: THREE.Texture[]; start: number; count: number };
 
@@ -170,9 +193,10 @@ export class SpriteBatcher {
       if (d instanceof Sprite2D && d.shader) d.prepareDraw(); // a shaded sprite draws itself (or hides its mesh)
       if (d instanceof Sprite2D && !d.usesShader()) {
         // A sprite inside a repeating Parallax2D is drawn once per copy.
+        const lift = elevationOf(d);
         for (const o of parallaxCopies(d)) {
           run.push(d);
-          offs.push(o);
+          offs.push(lift ? { x: o.x, y: o.y - lift } : o);
         }
       }
       else {
