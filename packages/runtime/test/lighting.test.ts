@@ -118,3 +118,15 @@ describe("tileOccluderSegments", () => {
     expect(tileOccluderSegments(map, { left: 200, right: 300, top: 200, bottom: 300 })).toHaveLength(0);
   });
 });
+
+describe("LightRenderer colour space", () => {
+  it("converts the light map to linear when the picture is linear (post-processing), so night stays dark", async () => {
+    const { LightRenderer } = await import("../src/index");
+    const l = new LightRenderer();
+    expect(l.overlay.material.uniforms.linearOutput.value).toBe(false);
+    l.setLinearOutput(true);
+    expect(l.overlay.material.uniforms.linearOutput.value).toBe(true);
+    expect(l.overlay.material.fragmentShader).toContain("linearOutput");
+    l.dispose();
+  });
+});

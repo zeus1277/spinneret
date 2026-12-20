@@ -214,6 +214,26 @@ _process() {
     props: { shape: "A box (rect), circle or capsule, like a CollisionShape2D." },
   },
   {
+    name: "ScreenShader",
+    extends: "Node",
+    kind: "node",
+    summary: "Runs a .shader over the whole screen after everything is drawn: an old-TV CRT look, dark corners (vignette), grayscale while paused. Same format as sprite shaders; TEXTURE is the finished picture. Several run one after another, in scene-tree order. The HUD isn't affected.",
+    props: {
+      shader: "The .shader file. Make one with ✨＋ in FileSystem (Vignette, CRT, Grayscale).",
+      shaderParams: "The shader's settings.",
+      enabled: "Off = skipped. Turn it on and off from code (e.g. while paused).",
+    },
+    methods: [
+      { name: "setShaderParam", signature: "setShaderParam(name: string, value)", doc: "Change a setting from code." },
+      { name: "getShaderParam", signature: "getShaderParam(name: string)", doc: "A setting's current value." },
+      { name: "shaderError", signature: "shaderError: string | null", doc: "Why it isn't working (also shown in Output), or null." },
+      { name: "usesShader", signature: "usesShader(): boolean", doc: "True when it loaded and compiled." },
+      { name: "shaderLoaded", signature: "shaderLoaded: Promise<void>", doc: "Resolves when the file has loaded." },
+      { name: "shaderUniforms", signature: "shaderUniforms(): UniformDef[]", doc: "The shader's settings." },
+      { name: "material / prepare / shaderObject / shaderFailed", signature: "(engine)", doc: "Used by the engine to draw and check it." },
+    ],
+  },
+  {
     name: "Label2D",
     extends: "Node2D",
     kind: "node",

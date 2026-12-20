@@ -8,6 +8,7 @@ import { Node2D } from "./nodes2d/Node2D";
 import { Camera2D, camera2dView } from "./nodes2d/Camera2D";
 import { Parallax2D } from "./nodes2d/Parallax2D";
 import { Sprite2D } from "./nodes2d/Sprite2D";
+import { ScreenShader, collectScreenShaders } from "./nodes/ScreenShader";
 import { CollisionDebugLines } from "./debug/debugDraw";
 import { collectLighting, LightRenderer } from "./render2d/lighting";
 import { computeDisplay, type DisplaySettings, type DisplayLayout } from "./display";
@@ -17,6 +18,7 @@ import { findEnvironment, type WorldEnvironment } from "./environment/WorldEnvir
 import type { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import type { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import type { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import type { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 
 /** The bits of THREE.WebGLRenderer the viewport uses (lets tests run without WebGL). */
 export type RendererLike = {
@@ -75,7 +77,14 @@ export class Viewport {
   private aspect = 16 / 9;
   private env: EnvironmentParts;
   /** Bloom: set up the first time a WorldEnvironment turns it on. */
-  private post: { composer: EffectComposer; pass3d: RenderPass; pass2d: RenderPass; bloom: UnrealBloomPass } | null = null;
+  private post: {
+    composer: EffectComposer;
+    pass3d: RenderPass;
+    pass2d: RenderPass;
+    bloom: UnrealBloomPass;
+    makeShaderPass(m: THREE.ShaderMaterial): ShaderPass;
+    screen: { material: THREE.ShaderMaterial; pass: ShaderPass }[];
+  } | null = null;
   private postLoading = false;
 
   constructor(canvas: HTMLCanvasElement, root: Node, opts: ViewportOptions = {}) {
@@ -220,7 +229,12 @@ export class Viewport {
     }
     const draw2d = this.draw2D && (this.attached2d.size > 0 || !this.draw3D);
 
-    if (env?.bloom && this.renderWithBloom(env, cam, draw2d)) return;
+    const screens = collectScreenShaders(this.root);
+    for (const sh of screens) this.checkShader(sh, cam);
+    const usable = screens.filter((sh) => sh.usesShader());
+    const viaPost = !!(env?.bloom || usable.length) && !!this.post;
+    this.lighting?.setLinearOutput(viaPost);
+    if ((env?.bloom || usable.length) && this.renderWithPost(env, cam, draw2d, usable)) return;
     if (this.draw3D) this.renderer.render(this.scene, cam);
     if (draw2d) {
       const before = this.renderer.autoClear;
@@ -241,8 +255,8 @@ export class Viewport {
     r.toneMappingExposure = env?.exposure ?? 1;
   }
 
-  /** Draw 3D, then 2D, then the glow on top. Returns false until the effect code has loaded. */
-  private renderWithBloom(env: WorldEnvironment, cam: THREE.Camera, draw2d: boolean): boolean {
+  /** Draw 3D, then 2D, then the glow and screen shaders on top. Returns false until the effect code has loaded. */
+  private renderWithPost(env: WorldEnvironment | null, cam: THREE.Camera, draw2d: boolean, screens: ScreenShader[]): boolean {
     if (!(this.renderer instanceof THREE.WebGLRenderer)) return false;
     if (!this.post) {
       if (!this.postLoading) {
@@ -251,25 +265,39 @@ export class Viewport {
       }
       return false;
     }
-    const { composer, pass3d, pass2d, bloom } = this.post;
+    const post = this.post;
+    const { composer, pass3d, pass2d, bloom } = post;
     pass3d.enabled = this.draw3D;
     pass3d.camera = cam;
     pass2d.enabled = draw2d;
     pass2d.camera = this.update2DCamera();
     pass2d.clear = !this.draw3D;
-    bloom.strength = env.bloomStrength;
-    bloom.threshold = env.bloomThreshold;
-    bloom.radius = env.bloomRadius;
+    bloom.enabled = !!env?.bloom;
+    if (env) {
+      bloom.strength = env.bloomStrength;
+      bloom.threshold = env.bloomThreshold;
+      bloom.radius = env.bloomRadius;
+    }
+    // Screen shaders go after the glow and before the final colour conversion, in tree order.
+    const want = screens.map((s) => s.material!);
+    if (want.length !== post.screen.length || want.some((m, i) => post.screen[i].material !== m)) {
+      for (const old of post.screen) composer.removePass(old.pass);
+      post.screen = want.map((material) => ({ material, pass: post.makeShaderPass(material) }));
+      const at = composer.passes.indexOf(bloom) + 1;
+      post.screen.forEach((p, i) => composer.insertPass(p.pass, at + i));
+    }
+    for (const s of screens) s.prepare(this.layout.canvasW, this.layout.canvasH);
     composer.render();
     return true;
   }
 
   private async loadPost(renderer: THREE.WebGLRenderer) {
-    const [{ EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }] = await Promise.all([
+    const [{ EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }, { ShaderPass }] = await Promise.all([
       import("three/examples/jsm/postprocessing/EffectComposer.js"),
       import("three/examples/jsm/postprocessing/RenderPass.js"),
       import("three/examples/jsm/postprocessing/UnrealBloomPass.js"),
       import("three/examples/jsm/postprocessing/OutputPass.js"),
+      import("three/examples/jsm/postprocessing/ShaderPass.js"),
     ]);
     const composer = new EffectComposer(renderer);
     const pass3d = new RenderPass(this.scene, this.activeCamera());
@@ -283,12 +311,19 @@ export class Viewport {
     composer.addPass(bloom);
     composer.addPass(new OutputPass());
     composer.setSize(this.layout.canvasW, this.layout.canvasH);
-    this.post = { composer, pass3d, pass2d, bloom };
+    // The picture so far arrives in the shader's TEXTURE.
+    const makeShaderPass = (m: THREE.ShaderMaterial) => new ShaderPass(m, "TEXTURE");
+    this.post = { composer, pass3d, pass2d, bloom, makeShaderPass, screen: [] };
   }
 
   /** Compile each new sprite shader once; one that fails goes back to the plain look and says why. */
   private checkShaders(n: Node, cam: THREE.Camera) {
-    if (n instanceof Sprite2D) {
+    if (n instanceof Sprite2D) this.checkShader(n, cam);
+    for (const c of n.children) this.checkShaders(c, cam);
+  }
+
+  private checkShader(n: Sprite2D | ScreenShader, cam: THREE.Camera) {
+    {
       const mesh = n.shaderObject;
       if (mesh && !mesh.material.userData.checked && this.renderer instanceof THREE.WebGLRenderer) {
         mesh.material.userData.checked = true;
@@ -308,7 +343,6 @@ export class Viewport {
         if (failure) n.shaderFailed(readableShaderError(failure));
       }
     }
-    for (const c of n.children) this.checkShaders(c, cam);
   }
 
   /** A point on the page (e.g. the mouse) → 2D world coordinates, through the canvas and the 2D camera. */

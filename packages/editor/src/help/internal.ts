@@ -4,6 +4,7 @@
  * Moving something out of here means documenting it.
  */
 export const INTERNAL: Record<string, string> = {
+  collectScreenShaders: "viewport: which screen shaders run this frame",
   setTextLoader: "tests: replace how text files load",
   parseShader: "engine: reads .shader files",
   fragmentSource: "engine: builds the GPU shader",

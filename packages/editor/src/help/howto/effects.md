@@ -141,3 +141,36 @@ export default class Ghost extends Node2D {
 ## How do I write my own shader?
 <!-- keywords: custom shader, glsl, write shader, fragment, uniform -->
 **✨＋** → **Blank**, then change `fragment()`. Read the [Shaders guide](help:guide-shaders) for what's built in.
+
+## How do I give my game a retro TV (CRT) look?
+<!-- keywords: crt, retro, old tv, scanlines, arcade look, screen effect, post processing, filter -->
+1. **✨＋** in FileSystem → **CRT**.
+2. Add a **ScreenShader** to your scene (or to an autoload scene, so it's on every level) and set its **Shader** to the file.
+3. Tune **scanlines**, **curve** and **fringe** in Shader Params.
+
+The HUD stays sharp, because it isn't part of the picture the shader changes.
+
+## How do I darken the corners of the screen (vignette)?
+<!-- keywords: vignette, dark edges, dark corners, focus, mood, screen effect -->
+**✨＋** → **Vignette**, on a **ScreenShader**. Raise **strength** for darker corners. Combine it with a CRT: screen shaders run one after another in scene-tree order.
+
+## How do I turn the screen grey while the game is paused?
+<!-- keywords: pause effect, grayscale pause, black and white, desaturate, paused screen -->
+**✨＋** → **Grayscale (whole screen)** on a **ScreenShader** named `PauseFx`, with **Enabled** off. Then turn it on with the pause:
+
+```ts
+import { Node, Input, Game, ScreenShader } from "@engine/runtime";
+
+export default class PauseKey extends Node {
+  _ready() {
+    this.processMode = "always";
+  }
+
+  _process() {
+    if (!Input.isActionJustPressed("pause")) return;
+    Game.paused = !Game.paused;
+    const fx = this.getNode<ScreenShader>("../PauseFx");
+    if (fx) fx.enabled = Game.paused;
+  }
+}
+```

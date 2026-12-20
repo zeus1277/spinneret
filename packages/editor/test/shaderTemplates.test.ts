@@ -9,6 +9,6 @@ describe("shader templates", () => {
       expect(p.error, t.key).toBeNull();
       expect(p.code, t.key).not.toMatch(/uniform[^;]*=/); // defaults stripped for GLSL
     }
-    expect(SHADER_TEMPLATES.map((t) => t.key)).toEqual(expect.arrayContaining(["flash", "outline", "dissolve", "wave", "grayscale"]));
+    expect(SHADER_TEMPLATES.map((t) => t.key)).toEqual(expect.arrayContaining(["flash", "outline", "dissolve", "wave", "grayscale", "vignette", "crt", "screen-grayscale"]));
   });
 });

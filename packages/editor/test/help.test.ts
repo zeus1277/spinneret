@@ -85,6 +85,8 @@ describe("help pages", () => {
     expect(searchSections(index, "mobile")[0].heading).toMatch(/phones/);
     expect(searchSections(index, "lighting")[0].heading).toMatch(/dark level|lighting/i);
     expect(searchSections(index, "shadows").length).toBeGreaterThan(1);
+    expect(searchSections(index, "crt")[0].heading).toMatch(/CRT/);
+    expect(searchSections(index, "hit flash")[0].heading).toMatch(/flash white/);
     expect(searchSections(index, "zzzz nothing")).toEqual([]);
   });
 });

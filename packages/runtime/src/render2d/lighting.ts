@@ -137,9 +137,13 @@ const lightFragment = /* glsl */ `
 `;
 const overlayFragment = /* glsl */ `
   uniform sampler2D lightMap;
+  uniform bool linearOutput;
   varying vec2 vUv;
   void main() {
-    gl_FragColor = vec4(texture2D(lightMap, vUv).rgb, 1.0);
+    vec3 f = texture2D(lightMap, vUv).rgb;
+    // The light map holds sRGB numbers. A linear picture (post-processing) needs the linear equivalent.
+    if (linearOutput) f = pow(f, vec3(2.2));
+    gl_FragColor = vec4(f, 1.0);
   }
 `;
 
@@ -199,7 +203,7 @@ export class LightRenderer {
     this.overlay = new THREE.Mesh(
       new THREE.PlaneGeometry(1, 1),
       new THREE.ShaderMaterial({
-        uniforms: { lightMap: { value: this.target.texture } },
+        uniforms: { lightMap: { value: this.target.texture }, linearOutput: { value: false } },
         vertexShader: lightVertex,
         fragmentShader: overlayFragment,
         // result = picture × light map
@@ -215,6 +219,11 @@ export class LightRenderer {
     );
     this.overlay.frustumCulled = false;
     this.overlay.renderOrder = 5e5; // over the game, under the F3 collision outlines
+  }
+
+  /** True when the 2D picture is drawn into a linear buffer (bloom / screen shaders), false when straight to the screen. */
+  setLinearOutput(linear: boolean): void {
+    this.overlay.material.uniforms.linearOutput.value = linear;
   }
 
   render(renderer: THREE.WebGLRenderer, frame: LightingFrame, cam: THREE.OrthographicCamera, width: number, height: number): void {

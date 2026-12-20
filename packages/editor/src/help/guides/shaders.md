@@ -34,4 +34,4 @@ Setting types: `float`, `int`, `bool`, `vec2`, `vec3`, `vec4`. Shaders are writt
 Save the file and the sprite updates straight away. If the shader has a mistake, the sprite goes back to its normal look and **Output** says which line is wrong, e.g. `line 6: 'COLR' : undeclared identifier`.
 
 ## The whole screen
-A **ScreenShader** node applies a shader to everything on screen (CRT lines, vignette, grayscale when paused). See [Effects recipes](help:howto-effects).
+A **ScreenShader** node runs a shader over everything on screen, after it's drawn: **✨＋** has Vignette, CRT and Grayscale to start from. In a screen shader, `TEXTURE` is the finished picture and `UV` goes from the bottom-left (0, 0) to the top-right (1, 1) of the screen. Several ScreenShaders run one after another, in scene-tree order. See [Effects recipes](help:howto-effects).

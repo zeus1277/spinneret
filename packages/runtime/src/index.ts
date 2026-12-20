@@ -60,3 +60,4 @@ export { AStarGrid2D, type Cell } from "./navigation/AStarGrid2D";
 export { CanvasModulate, PointLight2D, LightOccluder2D } from "./nodes2d/Light2D";
 export { collectLighting, tileOccluderSegments, shadowTriangles, LightRenderer, type LightingFrame, type LightInfo, type Segment } from "./render2d/lighting";
 export { parseShader, fragmentSource, buildShaderMaterial, uniformValue, loadShader, reloadShaders, type ParsedShader, type UniformDef, type ShaderValue } from "./render2d/shader2d";
+export { ScreenShader, collectScreenShaders } from "./nodes/ScreenShader";
