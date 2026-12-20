@@ -149,7 +149,9 @@
   "noiseMap": "value",
   "solveWfc": "value",
   "wfcRulesFromSockets": "value",
-  "wfcRulesFromExample": "value"
+  "wfcRulesFromExample": "value",
+  "Items": "value",
+  "Inventory": "class"
  },
  "types": {
   "Node": {
@@ -1260,6 +1262,48 @@
     "typeName",
     "uniqueChildName",
     "waitTime"
+   ]
+  },
+  "Inventory": {
+   "extends": "Node",
+   "members": [
+    "add",
+    "addChild",
+    "addToGroup",
+    "attachTree",
+    "canProcess",
+    "changed",
+    "children",
+    "clear",
+    "count",
+    "detachTree",
+    "findChild",
+    "getNode",
+    "getPath",
+    "groups",
+    "has",
+    "instance",
+    "isFull",
+    "isInGroup",
+    "isInside",
+    "load",
+    "moveSlot",
+    "name",
+    "owner",
+    "parent",
+    "processMode",
+    "queueFree",
+    "remove",
+    "removeChild",
+    "removeFromGroup",
+    "script",
+    "size",
+    "slots",
+    "startWith",
+    "toJSON",
+    "tween",
+    "typeName",
+    "uniqueChildName"
    ]
   },
   "RayCast2D": {

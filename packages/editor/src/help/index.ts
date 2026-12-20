@@ -38,6 +38,7 @@ const HOWTO_ORDER: [file: string, id: string][] = [
   ["input", "howto-input"],
   ["threed", "howto-3d"],
   ["world-gen", "howto-world-gen"],
+  ["survival", "howto-survival"],
   ["debugging", "howto-debugging"],
 ];
 

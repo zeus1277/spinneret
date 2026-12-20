@@ -658,6 +658,31 @@ _ready() {
 }`,
   },
 
+  // ---------------------------------------------------------------- survival
+  {
+    name: "Inventory",
+    extends: "Node",
+    kind: "node",
+    summary: "A bag of item stacks in numbered slots: the player's backpack, a chest, a furnace's output. Items stack up to their limit (see Items). `changed` fires whenever the contents change, so a HUD can redraw.",
+    props: { size: "How many slots.", startWith: 'Items it starts with when the game starts, written like `wood: 5, stone: 2`.' },
+    methods: [
+      { name: "add", signature: "add(item: string, count = 1): number", doc: "Put items in. Returns how many didn't fit (0 when everything did), so nothing disappears when it's full." },
+      { name: "remove", signature: "remove(item: string, count = 1): boolean", doc: "Take items out, but only if there are enough. True when they were taken." },
+      { name: "count", signature: "count(item: string): number", doc: "How many of an item it holds." },
+      { name: "has", signature: "has(item: string, count = 1): boolean", doc: "Whether it holds at least that many." },
+      { name: "isFull", signature: "isFull(): boolean", doc: "No empty slot left." },
+      { name: "slots", doc: "The slots in order, each `{ item, count }` or null. Read it to draw an inventory screen." },
+      { name: "moveSlot", signature: "moveSlot(from: number, to: number): void", doc: "Move a stack to another slot: joins the same item, or swaps." },
+      { name: "clear", signature: "clear(): void", doc: "Empty every slot." },
+      { name: "toJSON / load", signature: "toJSON() / load(data)", doc: "The contents as plain data and back, for SaveData." },
+    ],
+    signals: [{ name: "changed", signature: "Signal<[]>", doc: "The contents changed." }],
+    example: `const bag = this.getNode<Inventory>("Inventory")!;
+const left = bag.add("wood", 3);
+if (left > 0) console.log("backpack full!", left, "wood left on the ground");
+if (bag.remove("wood", 2)) console.log("used 2 wood");`,
+  },
+
   // ---------------------------------------------------------------- animation
   {
     name: "AnimationPlayer",
@@ -965,6 +990,20 @@ const rules = wfcRulesFromExample(sample.readGrid(0, 0, 8, 8));`,
     example: `const rules = wfcRulesFromExample(this.getNode<TileMapLayer>("Sample")!.readGrid(0, 0, 8, 8));
 const map = solveWfc({ width: 40, height: 30, rules, seed: 12 });
 if (map) this.getNode<TileMapLayer>("Ground")!.paintGrid(map);`,
+  },
+  {
+    name: "Items",
+    kind: "api",
+    summary: "The game's list of items: a name, and how many fit in one inventory slot (`maxStack`). Define them once, for example in an autoload's start. Items nobody defined still work, with their id as the name and stacks of 99.",
+    methods: [
+      { name: "define", signature: 'Items.define({ id, name?, maxStack?, … })', doc: "Add an item. Extra fields (an icon path, food value) are kept, for your own scripts." },
+      { name: "get", signature: "Items.get(id)", doc: "An item's definition: `{ id, name, maxStack, … }`." },
+      { name: "all", signature: "Items.all()", doc: "Every defined item." },
+      { name: "clear", signature: "Items.clear()", doc: "Forget every definition." },
+    ],
+    example: `Items.define({ id: "wood", name: "Wood", maxStack: 50 });
+Items.define({ id: "sword", name: "Iron sword", maxStack: 1 });
+Items.define({ id: "berry", name: "Berry", food: 10 });`,
   },
   {
     name: "Physics2D",
