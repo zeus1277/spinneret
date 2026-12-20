@@ -1,4 +1,4 @@
-# A tiny Kite script, run by the real engine in scripts/kite.test.ts.
+# A tiny Silk script, run by the real engine in scripts/silk.test.ts.
 extends CharacterBody2D
 
 var speed = 120

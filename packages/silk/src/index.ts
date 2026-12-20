@@ -1,5 +1,5 @@
 /**
- * Kite: the engine's own scripting language. Python-style and readable by anyone, compiled to JavaScript.
+ * Silk: the engine's own scripting language. Python-style and readable by anyone, compiled to JavaScript.
  *
  *   extends CharacterBody2D
  *   var speed = 95
@@ -7,29 +7,29 @@
  *       velocity.x = axis("move_left", "move_right") * speed
  *       move_and_slide(delta)
  */
-import { KiteError } from "./lexer.ts";
+import { SilkError } from "./lexer.ts";
 import { parse } from "./parser.ts";
 import { CodeGen, toCamel, toSnake, type EngineTable } from "./codegen.ts";
 import engineTable from "./engine.json" with { type: "json" };
 
-export { toCamel, toSnake, KiteError, type EngineTable };
+export { toCamel, toSnake, SilkError, type EngineTable };
 export { parse } from "./parser.ts";
 export { tokenize } from "./lexer.ts";
 
-export type KiteDiagnostic = { line: number; col: number; message: string };
+export type SilkDiagnostic = { line: number; col: number; message: string };
 export type SourceMapV3 = { version: 3; file: string; sources: string[]; sourcesContent: string[]; names: string[]; mappings: string };
 export type CompileResult = {
   /** The JavaScript module (with an inline source map). Empty when there are errors. */
   code: string;
-  errors: KiteDiagnostic[];
-  /** For each line of `code` (0-based), the Kite line (1-based) it came from. */
+  errors: SilkDiagnostic[];
+  /** For each line of `code` (0-based), the Silk line (1-based) it came from. */
   lineMap: number[];
   map: SourceMapV3;
 };
 
 export const ENGINE_TABLE = engineTable as EngineTable;
 
-/** "scripts/player_movement.kite" → "PlayerMovement". */
+/** "scripts/player_movement.silk" → "PlayerMovement". */
 function classNameFor(file: string): string {
   const base = file.split(/[\\/]/).pop()!.replace(/\.[^.]+$/, "");
   const name = base
@@ -53,7 +53,7 @@ function vlq(n: number): string {
   return out;
 }
 
-/** One segment per generated line, pointing at column 0 of its Kite line. */
+/** One segment per generated line, pointing at column 0 of its Silk line. */
 function buildMap(file: string, source: string, srcLines: number[]): SourceMapV3 {
   let prev = 0;
   const mappings = srcLines
@@ -64,7 +64,7 @@ function buildMap(file: string, source: string, srcLines: number[]): SourceMapV3
       return seg;
     })
     .join(";");
-  return { version: 3, file: file.replace(/\.kite$/, ".js"), sources: [file], sourcesContent: [source], names: [], mappings };
+  return { version: 3, file: file.replace(/\.silk$/, ".js"), sources: [file], sourcesContent: [source], names: [], mappings };
 }
 
 function base64(s: string): string {
@@ -74,7 +74,7 @@ function base64(s: string): string {
 }
 
 export function compile(source: string, opts: { file?: string; engine?: EngineTable } = {}): CompileResult {
-  const file = opts.file ?? "script.kite";
+  const file = opts.file ?? "script.silk";
   const empty = buildMap(file, source, []);
   try {
     const program = parse(source);
@@ -83,7 +83,7 @@ export function compile(source: string, opts: { file?: string; engine?: EngineTa
     const code = gen.lines.join("\n") + `\n//# sourceMappingURL=data:application/json;base64,${base64(JSON.stringify(map))}\n`;
     return { code, errors: [], lineMap: gen.srcLines, map };
   } catch (e) {
-    if (e instanceof KiteError) return { code: "", errors: [{ line: e.line, col: e.col, message: e.message }], lineMap: [], map: empty };
+    if (e instanceof SilkError) return { code: "", errors: [{ line: e.line, col: e.col, message: e.message }], lineMap: [], map: empty };
     throw e;
   }
 }

@@ -1,5 +1,5 @@
 import { defineConfig } from "vitest/config";
-import { kitePlugin } from "./packages/kite/src/vite.ts";
+import { silkPlugin } from "./packages/silk/src/vite.ts";
 
-// For the end-to-end game tests in scripts/: .kite scripts compile like they do in the editor.
-export default defineConfig({ plugins: [kitePlugin()] });
+// For the end-to-end game tests in scripts/: .silk scripts compile like they do in the editor.
+export default defineConfig({ plugins: [silkPlugin()] });

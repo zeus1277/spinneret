@@ -1,6 +1,6 @@
 # Getting started
 
-Welcome! This engine makes games that run in the browser, built on three.js, and it works a lot like Godot. **2D comes first**, and 3D works too.
+Welcome to **Spinneret**! It makes games that run in the browser, built on three.js, and it works a lot like Godot. **2D comes first**, and 3D works too. Scripts are written in **Silk**, Spinneret's own easy language, or in JavaScript/TypeScript if you prefer.
 
 ## The editor at a glance
 

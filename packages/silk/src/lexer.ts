@@ -1,9 +1,9 @@
-/** Kite's tokenizer: Python-style indentation becomes INDENT/DEDENT tokens. */
+/** Silk's tokenizer: Python-style indentation becomes INDENT/DEDENT tokens. */
 
 export type TokenType = "name" | "number" | "string" | "fstring" | "nodepath" | "op" | "newline" | "indent" | "dedent" | "eof";
 export type Token = { type: TokenType; value: string; line: number; col: number };
 
-export class KiteError extends Error {
+export class SilkError extends Error {
   line: number;
   col: number;
   constructor(message: string, line: number, col: number) {
@@ -32,7 +32,7 @@ function readString(s: string, i: number, line: number, raw: boolean): { text: s
     }
     out += s[j++];
   }
-  if (j >= s.length) throw new KiteError(`This string never ends: add a closing ${q}.`, line, i + 1);
+  if (j >= s.length) throw new SilkError(`This string never ends: add a closing ${q}.`, line, i + 1);
   return { text: out, end: j + 1 };
 }
 
@@ -65,7 +65,7 @@ export function tokenize(source: string): Token[] {
           push("dedent", "", line, 1);
         }
         if (indents[indents.length - 1] !== width)
-          throw new KiteError("This line's indentation doesn't line up with the lines above it. Use the same number of spaces as the block it belongs to.", line, 1);
+          throw new SilkError("This line's indentation doesn't line up with the lines above it. Use the same number of spaces as the block it belongs to.", line, 1);
       }
     }
     while (i < text.length) {
@@ -113,17 +113,17 @@ export function tokenize(source: string): Token[] {
         let j = i + 1;
         // Dots only as part of ".." or "./" (so $Button.pressed is the Button's signal, and $"../Ground" still works).
         while (j < text.length && (/[A-Za-z0-9_/]/.test(text[j]) || (text[j] === "." && (text[j + 1] === "." || text[j + 1] === "/" || text[j - 1] === ".")))) j++;
-        if (j === i + 1) throw new KiteError("$ needs a node path after it, like $Player or $UI/Score.", line, col);
+        if (j === i + 1) throw new SilkError("$ needs a node path after it, like $Player or $UI/Score.", line, col);
         push("nodepath", text.slice(i + 1, j), line, col);
         i = j;
         continue;
       }
       const op = OPS.find((o) => text.startsWith(o, i));
-      if (!op) throw new KiteError(`I don't understand the character "${c}" here.`, line, col);
+      if (!op) throw new SilkError(`I don't understand the character "${c}" here.`, line, col);
       if (OPEN.has(op)) brackets.push({ ch: op, line, col });
       if (CLOSE[op]) {
         const open = brackets.pop();
-        if (!open || open.ch !== CLOSE[op]) throw new KiteError(`There's a "${op}" here without a matching "${CLOSE[op]}" before it.`, line, col);
+        if (!open || open.ch !== CLOSE[op]) throw new SilkError(`There's a "${op}" here without a matching "${CLOSE[op]}" before it.`, line, col);
       }
       push("op", op, line, col);
       i += op.length;
@@ -133,7 +133,7 @@ export function tokenize(source: string): Token[] {
   if (brackets.length) {
     const b = brackets[brackets.length - 1];
     const close = { "(": ")", "[": "]", "{": "}" }[b.ch];
-    throw new KiteError(`This "${b.ch}" is never closed: add a "${close}".`, b.line, b.col);
+    throw new SilkError(`This "${b.ch}" is never closed: add a "${close}".`, b.line, b.col);
   }
   const last = lines.length;
   while (indents.length > 1) {

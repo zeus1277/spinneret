@@ -1,5 +1,5 @@
-/** Kite syntax tree → a JavaScript module, with a line map back to the Kite source. */
-import { KiteError } from "./lexer.ts";
+/** Silk syntax tree → a JavaScript module, with a line map back to the Silk source. */
+import { SilkError } from "./lexer.ts";
 import type { Expr, Item, Program, Stmt } from "./parser.ts";
 
 export type EngineTable = {
@@ -12,7 +12,7 @@ export function toCamel(name: string): string {
   if (!/^[a-z][a-z0-9]*(_[a-z0-9]+)+$/.test(name)) return name;
   return name.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase());
 }
-/** moveAndSlide → move_and_slide (for messages, so suggestions look like Kite). */
+/** moveAndSlide → move_and_slide (for messages, so suggestions look like Silk). */
 export function toSnake(name: string): string {
   if (!/^[a-z][a-zA-Z0-9]*$/.test(name)) return name;
   return name.replace(/[A-Z]/g, (c) => "_" + c.toLowerCase());
@@ -114,7 +114,7 @@ export class CodeGen {
     const base = program.extends ?? "Node";
     if (!engine.types[base] && engine.globals[base] !== "class") {
       const s = suggest(base, Object.keys(engine.types));
-      throw new KiteError(`I don't know a node type called "${base}".${s ? ` Did you mean ${s}?` : ""}`, program.extendsLine, program.extendsCol);
+      throw new SilkError(`I don't know a node type called "${base}".${s ? ` Did you mean ${s}?` : ""}`, program.extendsLine, program.extendsCol);
     }
     this.members = new Set(engine.types[base]?.members ?? engine.types.Node?.members ?? []);
     for (const it of program.items) {
@@ -142,7 +142,7 @@ export class CodeGen {
     const hooks = (k: string) => p.items.filter((i) => i.k === k) as unknown as AnyHook[];
     const defNames = new Set(hooks("def").map((d) => toCamel(d.name)));
     const clash = (hook: string, method: string, line: number) => {
-      if (defNames.has(method)) throw new KiteError(`Use either "${hook}:" or "def ${method}()", not both.`, line, 1);
+      if (defNames.has(method)) throw new SilkError(`Use either "${hook}:" or "def ${method}()", not both.`, line, 1);
     };
     // every N seconds: a counter each
     const everys = hooks("every").map((h) => ({ h, field: `__every${this.everyCount++}` }));
@@ -299,7 +299,7 @@ export class CodeGen {
       if (scope.locals.has(e.name)) return safe(e.name);
       const c = toCamel(e.name);
       if (this.fields.has(c) || this.members.has(c)) return `this.${c}`;
-      if (this.engine.globals[e.name]) throw new KiteError(`"${e.name}" belongs to the engine and can't be changed.`, e.line, e.col);
+      if (this.engine.globals[e.name]) throw new SilkError(`"${e.name}" belongs to the engine and can't be changed.`, e.line, e.col);
       return safe(e.name);
     }
     return this.expr(e, scope);
@@ -398,7 +398,7 @@ export class CodeGen {
       if (b.h) this.helpers.add(b.h);
       return b.js;
     }
-    if (n === "delta" && !scope.delta) throw new KiteError('"delta" only exists inside "every frame:" and "every physics frame:".', e.line, e.col);
+    if (n === "delta" && !scope.delta) throw new SilkError('"delta" only exists inside "every frame:" and "every physics frame:".', e.line, e.col);
     const pool = [
       ...scope.locals,
       ...[...this.fields, ...this.methods, ...this.members].map(toSnake),
@@ -406,7 +406,7 @@ export class CodeGen {
       ...Object.keys(BUILTINS),
     ];
     const s = suggest(n, pool);
-    throw new KiteError(`I don't know what "${n}" is.${s ? ` Did you mean "${s}"?` : " Give it a value first, or check the spelling."}`, e.line, e.col);
+    throw new SilkError(`I don't know what "${n}" is.${s ? ` Did you mean "${s}"?` : " Give it a value first, or check the spelling."}`, e.line, e.col);
   }
 }
 

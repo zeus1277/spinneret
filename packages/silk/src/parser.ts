@@ -1,5 +1,5 @@
-/** Kite's parser: tokens → a small syntax tree. */
-import { KiteError, tokenize, type Token } from "./lexer.ts";
+/** Silk's parser: tokens → a small syntax tree. */
+import { SilkError, tokenize, type Token } from "./lexer.ts";
 
 export type Expr =
   | { k: "name"; name: string; line: number; col: number }
@@ -84,7 +84,7 @@ class Parser {
     return this.tt() === "name" && this.cur.value === w;
   }
   private fail(msg: string, tok: Token = this.cur): never {
-    throw new KiteError(msg, tok.line, tok.col);
+    throw new SilkError(msg, tok.line, tok.col);
   }
   private expectOp(op: string, what: string): Token {
     if (!this.is(op)) this.fail(`I expected "${op}" ${what}${this.tt() === "newline" ? " before the end of the line" : ""}.`);
@@ -520,7 +520,7 @@ function parseFString(t: Token): (string | Expr)[] {
       i++;
     } else if (s[i] === "{") {
       const end = s.indexOf("}", i);
-      if (end < 0) throw new KiteError("A { in this f-string is never closed.", t.line, t.col);
+      if (end < 0) throw new SilkError("A { in this f-string is never closed.", t.line, t.col);
       if (text) parts.push(text.replace(/\\n/g, "\n").replace(/\\t/g, "\t").replace(/\\(.)/g, "$1"));
       text = "";
       const inner = s.slice(i + 1, end);

@@ -81,7 +81,7 @@ function ProjectList({ list, onNew }: { list: Listing; onNew: () => void }) {
   return (
     <div className="pm-list">
       <div className="pm-head">
-        <h1>Projects</h1>
+        <h1>🕸 Spinneret <span className="pm-sub">Projects</span></h1>
         <div className="spacer" />
         <button className="play" onClick={onNew}>
           ＋ New project

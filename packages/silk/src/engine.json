@@ -136,8 +136,8 @@
   "ScreenShader": "class",
   "collectScreenShaders": "value",
   "BuildGhost": "class",
-  "registerKiteLines": "value",
-  "kiteLocation": "value"
+  "registerSilkLines": "value",
+  "silkLocation": "value"
  },
  "types": {
   "Node": {

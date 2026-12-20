@@ -1,9 +1,9 @@
-# Milestone 13 — Kite, our own scripting language (+ debugger)
+# Milestone 13 — Silk, our own scripting language (+ debugger)
 
-Zeus wants the engine's own language: Python-simple, JavaScript underneath, readable by someone who doesn't code ("even someone that doesn't code should be able to guess what that says"), with plain-English hooks (`on start:`, `every frame:`). JavaScript/TypeScript keep working side by side. Help shows every example in both languages with a tab, remembered. A real debugger is built alongside, because Kite compiles to JS and errors/breakpoints must point at the Kite line. He left the look to me ("you know how I want it"); he'll change things later. Name: **Kite**, files `.kite`.
+Zeus wants the engine's own language: Python-simple, JavaScript underneath, readable by someone who doesn't code ("even someone that doesn't code should be able to guess what that says"), with plain-English hooks (`on start:`, `every frame:`). JavaScript/TypeScript keep working side by side. Help shows every example in both languages with a tab, remembered. A real debugger is built alongside, because Silk compiles to JS and errors/breakpoints must point at the Silk line. He left the look to me ("you know how I want it"); he'll change things later. Name: **Silk**, files `.silk`.
 
 ## The language (my calls)
-```kite
+```silk
 extends CharacterBody2D
 
 var speed = 95
@@ -37,7 +37,7 @@ def take_damage(amount):
 - Compiles to an ES module (`export default class … extends …`) with an inline source map (line-accurate).
 
 ## Debugger (my calls)
-A web page can't freeze JavaScript mid-function, so Kite breakpoints are *snapshot* breakpoints: when the line runs, the debugger records the local values and the game pauses at the end of that frame. Plus: a live scene tree of the running game with its properties, pause/resume/step one frame, and errors whose Kite line you click to open. TypeScript scripts get the live tree, pausing and errors; breakpoints are Kite-only for now (browser devtools still work for TS).
+A web page can't freeze JavaScript mid-function, so Silk breakpoints are *snapshot* breakpoints: when the line runs, the debugger records the local values and the game pauses at the end of that frame. Plus: a live scene tree of the running game with its properties, pause/resume/step one frame, and errors whose Silk line you click to open. TypeScript scripts get the live tree, pausing and errors; breakpoints are Silk-only for now (browser devtools still work for TS).
 
 ## Non-goals
-Kite's own package manager, classes inside Kite files, static types, mods/sandboxing (later, with plugins).
+Silk's own package manager, classes inside Silk files, static types, mods/sandboxing (later, with plugins).

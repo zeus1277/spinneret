@@ -1,15 +1,15 @@
 import { Node } from "./Node";
 import { getPropValue, propsOf, setPropValue } from "./scene";
-import { registerKiteLines } from "./kiteLines";
+import { registerSilkLines } from "./silkLines";
 
-/** A script file's default export is a class that extends a node type. Kite scripts also bring their line map. */
-export type ScriptModule = { default: new () => Node; __kiteLines?: number[] };
+/** A script file's default export is a class that extends a node type. Silk scripts also bring their line map. */
+export type ScriptModule = { default: new () => Node; __silkLines?: number[] };
 
 export type ScriptLoader = (path: string) => Promise<ScriptModule>;
 
 async function swapIn(node: Node, load: ScriptLoader): Promise<Node> {
   const mod = await load(node.script!);
-  if (mod.__kiteLines) registerKiteLines(node.script!, mod.__kiteLines);
+  if (mod.__silkLines) registerSilkLines(node.script!, mod.__silkLines);
   const instance = new mod.default();
   instance.script = node.script;
   if (!(instance instanceof (node.constructor as typeof Node))) {

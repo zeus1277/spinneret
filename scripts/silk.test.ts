@@ -1,14 +1,14 @@
-/** The real engine running real .kite scripts (compiled by the same plugin the editor uses). */
+/** The real engine running real .silk scripts (compiled by the same plugin the editor uses). */
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { createGameRuntime, Input, PhysicsWorld2D, sceneHas2DPhysics, CharacterBody2D, type Node, type ScriptModule } from "@engine/runtime";
 
-const PROJECT = path.resolve(__dirname, "fixtures/kite-game");
+const PROJECT = path.resolve(__dirname, "fixtures/silk-game");
 const read = (p: string) => JSON.parse(fs.readFileSync(path.join(PROJECT, p), "utf8"));
 
-describe("Kite in the game", () => {
-  it("a Kite script runs its hooks, moves with input, and reacts to signals", async () => {
+describe("Silk in the game", () => {
+  it("a Silk script runs its hooks, moves with input, and reacts to signals", async () => {
     Input.reset();
     Input.setActions(read("project.json").input);
     let physics: PhysicsWorld2D | undefined;
@@ -38,7 +38,7 @@ describe("Kite in the game", () => {
     expect(rt.tree.errors).toEqual([]);
   });
 
-  it("a Kite mistake is reported with the file and line", async () => {
-    await expect(import(path.join(PROJECT, "scripts/broken.kite"))).rejects.toThrow(/scripts\/broken\.kite line 4: I don't know what "positon" is\. Did you mean "position"\?/);
+  it("a Silk mistake is reported with the file and line", async () => {
+    await expect(import(path.join(PROJECT, "scripts/broken.silk"))).rejects.toThrow(/scripts\/broken\.silk line 4: I don't know what "positon" is\. Did you mean "position"\?/);
   });
 });

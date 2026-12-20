@@ -62,4 +62,4 @@ export { collectLighting, tileOccluderSegments, shadowTriangles, LightRenderer, 
 export { parseShader, fragmentSource, buildShaderMaterial, uniformValue, loadShader, reloadShaders, type ParsedShader, type UniformDef, type ShaderValue } from "./render2d/shader2d";
 export { ScreenShader, collectScreenShaders } from "./nodes/ScreenShader";
 export { BuildGhost } from "./nodes2d/BuildGhost";
-export { registerKiteLines, kiteLocation } from "./kiteLines";
+export { registerSilkLines, silkLocation } from "./silkLines";

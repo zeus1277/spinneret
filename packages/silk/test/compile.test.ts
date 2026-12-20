@@ -52,7 +52,7 @@ const TABLE = {
 
 /** Compile and load a script class against the stand-in engine. */
 function load(src: string) {
-  const out = compile(src, { file: "test.kite", engine: TABLE });
+  const out = compile(src, { file: "test.silk", engine: TABLE });
   if (out.errors.length) throw new Error(out.errors.map((e) => `${e.line}:${e.col} ${e.message}`).join("\n"));
   const body = out.code
     .replace(/^import \* as __e from "@engine\/runtime";$/m, "")
@@ -60,7 +60,7 @@ function load(src: string) {
     .replace("export default class", "return class");
   return new Function("__e", body)(ENGINE) as new () => CharacterBody2D & Record<string, any>;
 }
-const errorsOf = (src: string) => compile(src, { file: "test.kite", engine: TABLE }).errors;
+const errorsOf = (src: string) => compile(src, { file: "test.silk", engine: TABLE }).errors;
 
 describe("names", () => {
   it("snake_case becomes camelCase; camelCase and _hooks stay", () => {
@@ -259,7 +259,7 @@ on start:
 });
 
 describe("friendly errors", () => {
-  it("unknown names, with a suggestion in Kite spelling", () => {
+  it("unknown names, with a suggestion in Silk spelling", () => {
     const [e] = errorsOf(`extends CharacterBody2D
 every frame:
     velocty.x = 1
@@ -288,12 +288,12 @@ on start:
 });
 
 describe("source map", () => {
-  it("points generated lines back at Kite lines", () => {
-    const out = compile("extends Node\n\non start:\n    print(1)\n", { file: "a.kite", engine: TABLE });
+  it("points generated lines back at Silk lines", () => {
+    const out = compile("extends Node\n\non start:\n    print(1)\n", { file: "a.silk", engine: TABLE });
     expect(out.code).toContain("sourceMappingURL=data:application/json;base64,");
     const genLine = out.code.split("\n").findIndex((l) => l.includes("console.log(1)"));
     expect(out.lineMap[genLine]).toBe(4);
-    expect(out.map.sources).toEqual(["a.kite"]);
+    expect(out.map.sources).toEqual(["a.silk"]);
   });
 });
 
@@ -323,7 +323,7 @@ def go():
     for key, value in items({c: 3}):
         out.push(key + str(value))
     if len(out) > 2: out.push("big")
-    new = "fine"  # 'new' is a JavaScript word, but OK in Kite
+    new = "fine"  # 'new' is a JavaScript word, but OK in Silk
     return [out, new, 1 is not None, "x" not in out]
 `);
     expect(new S().go()).toEqual([["a", "b", "c3", "big"], "fine", true, true]);
@@ -360,7 +360,7 @@ every physics frame:
     move_and_slide(delta)
     $Sprite.flip_h = velocity.x < 0
 `,
-      { file: "scripts/player.kite" },
+      { file: "scripts/player.silk" },
     );
     expect(out.errors).toEqual([]);
     expect(out.code).toContain("export default class Player extends __e.CharacterBody2D");

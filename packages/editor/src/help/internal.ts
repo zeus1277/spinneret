@@ -4,8 +4,8 @@
  * Moving something out of here means documenting it.
  */
 export const INTERNAL: Record<string, string> = {
-  registerKiteLines: "script loader: a compiled Kite script's line map",
-  kiteLocation: "error messages: which Kite line an error came from",
+  registerSilkLines: "script loader: a compiled Silk script's line map",
+  silkLocation: "error messages: which Silk line an error came from",
   ELEVATION_PROP: "scene: the elevation property's definition",
   collectScreenShaders: "viewport: which screen shaders run this frame",
   setTextLoader: "tests: replace how text files load",

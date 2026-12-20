@@ -327,3 +327,5 @@ button.brand { background: none; border: 0; padding: 0 4px; font-size: 16px; }
 .shader-params { display: flex; flex-direction: column; gap: 4px; width: 100%; }
 .shader-param { display: grid; grid-template-columns: 80px 1fr auto; align-items: center; gap: 6px; }
 .shader-param > span { overflow: hidden; text-overflow: ellipsis; font-size: 12px; opacity: 0.85; }
+
+.pm-sub { font-weight: 400; opacity: 0.6; margin-left: 8px; font-size: 0.7em; }

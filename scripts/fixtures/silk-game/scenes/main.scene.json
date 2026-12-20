@@ -21,7 +21,7 @@
    {
     "type": "CharacterBody2D",
     "name": "Hero",
-    "script": "scripts/hero.kite",
+    "script": "scripts/hero.silk",
     "props": {
      "position": [
       0,
