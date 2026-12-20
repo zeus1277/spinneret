@@ -1,5 +1,6 @@
 {
-  "name": "three-engine",
+  "name": "spinneret",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "workspaces": [

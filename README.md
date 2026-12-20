@@ -1,6 +1,6 @@
-# three-engine
+# Spinneret
 
-A Godot-style game engine built on three.js.
+A Godot-style game engine built on three.js, with its own easy scripting language, **Silk** (`.silk`). TypeScript works too.
 
 ## Run the editor
 
@@ -276,3 +276,7 @@ my-game/
 ```bash
 npm test
 ```
+
+## License
+
+MIT. See [LICENSE](LICENSE).

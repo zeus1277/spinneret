@@ -1,4 +1,4 @@
-# three-engine — working rules
+# Spinneret — working rules
 
 ## Help must stay in step with the engine (Zeus's rule)
 
