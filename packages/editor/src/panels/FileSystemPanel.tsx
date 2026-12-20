@@ -10,6 +10,7 @@ function iconFor(f: string) {
   if (f.endsWith(".tileset.json")) return "🧱";
   if (f.endsWith(".pixel")) return "🎨";
   if (f.endsWith(".ts")) return "📜";
+  if (f.endsWith(".silk")) return "🧵";
   if (f.endsWith(".shader")) return "✨";
   if (/\.(glb|gltf)$/i.test(f)) return "🧊";
   if (/\.(png|jpe?g|webp)$/i.test(f)) return "🖼";

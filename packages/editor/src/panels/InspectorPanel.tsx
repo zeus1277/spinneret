@@ -6,6 +6,7 @@ import { insertKey, trackPath } from "../anim/ops";
 import type { EditorStore } from "../state/editorStore";
 import { useEditorState } from "../useStore";
 import type { ProjectActions } from "../App";
+import { isScriptFile } from "../scripting/silk";
 
 function round(n: number) {
   return Math.round(n * 1000) / 1000;
@@ -278,7 +279,7 @@ export function InspectorPanel({
   anim?: AnimEdit;
   onHelp?(page: string): void;
 }) {
-  const scripts = files.filter((f) => f.endsWith(".ts"));
+  const scripts = files.filter(isScriptFile);
   const { selected } = useEditorState(store);
   const animState = useSyncExternalStore((anim ?? noAnim).subscribe, (anim ?? noAnim).getState);
   const keying = animState?.player && animState.anim && animState.player.animations[animState.anim] ? animState : null;
@@ -355,13 +356,23 @@ export function InspectorPanel({
                 Edit
               </button>
             ) : (
-              <button
-                title="Create a new script for this node"
-                disabled={!project}
-                onClick={() => project?.createScriptFor(node).catch((e) => alert(String(e)))}
-              >
-                New
-              </button>
+              <>
+                <button
+                  title="Create a new Silk script for this node (Spinneret's own easy language)"
+                  disabled={!project}
+                  onClick={() => project?.createScriptFor(node, "silk").catch((e) => alert(String(e)))}
+                >
+                  New
+                </button>
+                <button
+                  className="small"
+                  title="Create a new TypeScript script instead"
+                  disabled={!project}
+                  onClick={() => project?.createScriptFor(node, "ts").catch((e) => alert(String(e)))}
+                >
+                  TS
+                </button>
+              </>
             )}
           </div>
         </div>

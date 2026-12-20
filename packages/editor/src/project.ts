@@ -21,6 +21,7 @@ import type { Tabs } from "./state/tabs";
 import { saveAllScripts } from "./scripting/buffers";
 import { scriptTemplate, toClassName } from "./scripting/templates";
 import { shaderTemplate } from "./scripting/shaderTemplates";
+import { silkTemplate, isScriptFile } from "./scripting/silk";
 import { rewriteRefs } from "./files/refs";
 import { createDoc, importRGBA, serialize as serializePixels } from "./pixel/model";
 import { pngToRGBA } from "./pixel/io";
@@ -347,14 +348,15 @@ export async function openProject(
       tabs.open(path);
       return path;
     },
-    async createScriptFor(node: Node) {
-      const path = uniquePath("scripts", toClassName(node.name), ".ts", files);
-      await writeText(path, scriptTemplate(toClassName(node.name), node.typeName));
+    async createScriptFor(node: Node, language: "silk" | "ts" = "silk") {
+      const silk = language === "silk";
+      const path = uniquePath("scripts", toClassName(node.name), silk ? ".silk" : ".ts", files);
+      await writeText(path, silk ? silkTemplate(node.typeName) : scriptTemplate(toClassName(node.name), node.typeName));
       store.setScript(node, path);
       tabs.open(path);
     },
     async openFile(path: string) {
-      if (path.endsWith(".ts") || path.endsWith(".shader") || path.endsWith(".pixel") || path.endsWith(".tileset.json")) {
+      if (isScriptFile(path) || path.endsWith(".shader") || path.endsWith(".pixel") || path.endsWith(".tileset.json")) {
         tabs.open(path);
         return;
       }

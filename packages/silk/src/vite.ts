@@ -1,3 +1,4 @@
+/// <reference types="node" />
 /** Vite plugin: .silk files are compiled to JavaScript when the game (or the editor) loads them. */
 import { compile } from "./index.ts";
 import fs from "node:fs";

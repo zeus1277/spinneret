@@ -58,7 +58,7 @@ export type ProjectActions = {
   readText(path: string): Promise<string>;
   writeText(path: string, text: string): Promise<void>;
   /** Make scripts/<Name>.ts from a template, attach it to the node and open it. */
-  createScriptFor(node: Node): Promise<void>;
+  createScriptFor(node: Node, language?: "silk" | "ts"): Promise<void>;
   openScript(path: string): void;
   /** The project's input actions (project.json). */
   input: InputMap;
@@ -84,7 +84,7 @@ function TabBar({ tabs, onClose }: { tabs: Tabs; onClose(path: string): void }) 
       </div>
       {t.tabs.map((path) => (
         <div key={path} className={"tab" + (t.active === path ? " active" : "")} onClick={() => tabs.activate(path)} title={path}>
-          {path.endsWith(".pixel") ? "🎨" : path.endsWith(".tileset.json") ? "🧱" : path.endsWith(".shader") ? "✨" : "📜"} {path.split("/").pop()}
+          {path.endsWith(".pixel") ? "🎨" : path.endsWith(".tileset.json") ? "🧱" : path.endsWith(".shader") ? "✨" : path.endsWith(".silk") ? "🧵" : "📜"} {path.split("/").pop()}
           {t.dirty.has(path) ? " •" : ""}
           <span
             className="close"
@@ -135,7 +135,7 @@ export function App({ store, tabs, project, anim, log }: AppProps) {
   const closeTab = async (path: string) => {
     if (tabs.getState().dirty.has(path) && !confirm(`Close ${path} without saving your changes?`)) return;
     tabs.close(path);
-    if (path.endsWith(".ts") || path.endsWith(".shader")) {
+    if (path.endsWith(".ts") || path.endsWith(".silk") || path.endsWith(".shader")) {
       const { disposeScript } = await import("./scripting/ScriptEditor");
       disposeScript(path);
     }

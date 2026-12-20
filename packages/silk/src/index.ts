@@ -9,7 +9,7 @@
  */
 import { SilkError } from "./lexer.ts";
 import { parse } from "./parser.ts";
-import { CodeGen, toCamel, toSnake, type EngineTable } from "./codegen.ts";
+import { CodeGen, toCamel, toSnake, BUILTINS, type EngineTable } from "./codegen.ts";
 import engineTable from "./engine.json" with { type: "json" };
 
 export { toCamel, toSnake, SilkError, type EngineTable };
@@ -28,6 +28,10 @@ export type CompileResult = {
 };
 
 export const ENGINE_TABLE = engineTable as EngineTable;
+/** The engine table (every engine name and every node type's members), for the editor. */
+export const SILK_ENGINE = ENGINE_TABLE;
+/** Silk's built-in functions (print, pressed, range…). */
+export const BUILTIN_NAMES = Object.keys(BUILTINS);
 
 /** "scripts/player_movement.silk" → "PlayerMovement". */
 function classNameFor(file: string): string {

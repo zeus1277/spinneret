@@ -22,7 +22,7 @@ const JS_RESERVED = new Set("arguments await break case catch class const debugg
 const safe = (n: string) => (JS_RESERVED.has(n) ? `${n}_` : n);
 
 /** Built-in functions: what they turn into. `h` marks a helper that has to be included. */
-const BUILTINS: Record<string, { js: string; h?: string }> = {
+export const BUILTINS: Record<string, { js: string; h?: string }> = {
   print: { js: "console.log" },
   pressed: { js: "__e.Input.isActionPressed" },
   just_pressed: { js: "__e.Input.isActionJustPressed" },

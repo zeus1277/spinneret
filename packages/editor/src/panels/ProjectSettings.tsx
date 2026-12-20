@@ -1,3 +1,4 @@
+import { isScriptFile } from "../scripting/silk";
 import { useEffect, useState } from "react";
 import { GAMEPAD_BUTTONS, type Autoload, type InputMap } from "@engine/runtime";
 import { addAutoload, autoloadNameFor, moveAutoload, removeAutoload, renameAutoload } from "../state/autoload";
@@ -169,7 +170,7 @@ export function ProjectSettings({ input, onChange, onClose, autoload, onAutoload
 
 /** Scripts or scenes that are always loaded, whatever scene is running (score keepers, music, menus). */
 function AutoloadTab({ list, onChange, files }: { list: Autoload[]; onChange(next: Autoload[]): void; files: string[] }) {
-  const choices = files.filter((f) => f.endsWith(".ts") || f.endsWith(".scene.json"));
+  const choices = files.filter((f) => isScriptFile(f) || f.endsWith(".scene.json"));
   const [path, setPath] = useState("");
   const [name, setName] = useState("");
   return (
