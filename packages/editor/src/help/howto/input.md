@@ -74,3 +74,25 @@ export default class ControlsMenu extends Panel {
 ```
 
 Call `Input.loadBindings()` once at startup (e.g. in an autoload) so saved controls apply everywhere.
+
+## How do I make my game work on phones and tablets?
+<!-- keywords: mobile, phone, tablet, touch, touchscreen, on-screen controls, virtual joystick, ios, android -->
+Add on-screen controls to the HUD. They press the same actions as the keyboard, so your scripts stay the same:
+
+1. Add a **VirtualJoystick** to your HUD Panel, **Anchor** `bottom-left`, **Offset** `[24, -24]`.
+2. Add a **TouchButton**, **Anchor** `bottom-right`, **Action** `jump`, **Text** `▲`.
+3. Leave **Show On** at `touch`: they only appear on touch screens (and in the editor, so you can place them).
+
+Taps on the game also count as the left mouse button. Pinch-zoom and page scrolling are switched off on the game page.
+
+## How do I add my own on-screen button, like "shoot"?
+<!-- keywords: touch button, fire button, mobile button, custom touch control -->
+Add a **TouchButton** and set **Action** to `shoot`. Anything that checks `Input.isActionPressed("shoot")` now works with it. From code you can press actions yourself:
+
+```ts
+import { Input } from "@engine/runtime";
+
+Input.pressAction("shoot");
+Input.releaseAction("shoot");
+if (Input.isTouchscreen()) console.log("playing on a phone");
+```

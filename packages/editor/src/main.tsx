@@ -8,7 +8,11 @@ import { openProject } from "./project";
 import { createAnimEdit } from "./anim/animEdit";
 import { captureConsole, createOutputLog, OUTPUT_CHANNEL, type OutputMessage } from "./bottom/output";
 import { ProjectManager } from "./projects/ProjectManager";
+import { setTouchscreenOverride } from "@engine/runtime";
 import "./styles.css";
+
+// Always show on-screen touch controls while editing, so they can be placed (Play still detects the device).
+setTouchscreenOverride(true);
 
 const store = createEditorStore(createDefaultScene());
 const tabs = createTabs();

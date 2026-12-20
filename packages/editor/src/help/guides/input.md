@@ -24,3 +24,6 @@ _physicsProcess(delta: number) {
 - Players can change controls in your game with `Input.captureNextInput()`, `Input.setBindings()` and `Input.saveBindings()` (see [Controls](help:howto-input)).
 
 New projects come with `move_left`, `move_right`, `move_forward`, `move_back`, `jump` and `ui_accept`. See [Input](help:ref-Input) for everything.
+
+## Phones and tablets
+Add a **VirtualJoystick** and **TouchButton**s to your HUD. They press the same actions as keys, so `Input.isActionPressed` and `Input.getAxis` just work. See [Input recipes](help:howto-input).

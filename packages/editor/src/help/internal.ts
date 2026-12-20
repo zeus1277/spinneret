@@ -4,6 +4,7 @@
  * Moving something out of here means documenting it.
  */
 export const INTERNAL: Record<string, string> = {
+  setTouchscreenOverride: "editor and tests: force touch controls to show",
   busGain: "audio players: bus × master volume",
   onBusChange: "audio players: re-apply volume when a bus changes",
   setTextRasterizer: "tests: replace how Label2D draws text",

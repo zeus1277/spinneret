@@ -24,6 +24,11 @@ const mousePosition = { x: 0, y: 0 };
 const mouseDelta = { x: 0, y: 0 };
 /** Waiting for "press the new key" in a controls menu. */
 let capturing: ((binding: string | null) => void) | null = null;
+/** Forces isTouchscreen() (the editor shows touch controls; tests). null = detect. */
+let touchOverride: boolean | null = null;
+export function setTouchscreenOverride(v: boolean | null): void {
+  touchOverride = v;
+}
 /** Turns page coordinates into world coordinates (set by the player from the 2D camera). */
 let pointerMapper: ((x: number, y: number) => { x: number; y: number }) | null = null;
 
@@ -50,6 +55,7 @@ function known(action: string): boolean {
 function strength(action: string): number {
   let s = 0;
   for (const b of actions[action] ?? []) s = Math.max(s, held.get(b) ?? 0);
+  s = Math.max(s, held.get(`Action:${action}`) ?? 0); // on-screen controls
   return s;
 }
 
@@ -159,6 +165,25 @@ export const Input = {
     if (capturing) for (const b of now.keys()) if (!held.has(b) && captured(b)) return;
     for (const b of [...held.keys()]) if (b.startsWith("Gamepad:") && !now.has(b)) release(b);
     for (const [b, v] of now) press(b, v);
+  },
+
+  /** Press an action from code, e.g. an on-screen button. Stays pressed until releaseAction. */
+  pressAction(action: string, strength = 1) {
+    const v = Math.min(1, Math.max(0, Number(strength) || 0));
+    if (v > 0) press(`Action:${action}`, v);
+    else release(`Action:${action}`);
+  },
+
+  /** Let go of an action pressed with pressAction. */
+  releaseAction(action: string) {
+    release(`Action:${action}`);
+  },
+
+  /** True on phones and tablets (anything with a touch screen). */
+  isTouchscreen(): boolean {
+    if (touchOverride !== null) return touchOverride;
+    const g = globalThis as { matchMedia?: (q: string) => { matches: boolean }; navigator?: { maxTouchPoints?: number } };
+    return !!g.matchMedia?.("(pointer: coarse)").matches || (g.navigator?.maxTouchPoints ?? 0) > 0;
   },
 
   /** The keys/buttons bound to an action. */

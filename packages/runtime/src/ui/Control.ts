@@ -70,7 +70,16 @@ export class Control extends Node {
   }
   set visible(v: boolean) {
     this._visible = !!v;
-    if (this.element) this.element.style.display = v ? "" : "none";
+    this.applyDisplay();
+  }
+
+  /** Whether the element is shown; subclasses can add their own conditions. */
+  protected shown(): boolean {
+    return this._visible;
+  }
+
+  protected applyDisplay(): void {
+    if (this.element) this.element.style.display = this.shown() ? "" : "none";
   }
 
   private layout() {

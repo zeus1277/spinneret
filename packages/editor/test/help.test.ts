@@ -81,6 +81,8 @@ describe("help pages", () => {
     expect(searchSections(index, "CharacterBody2D")[0].pageTitle).toBe("CharacterBody2D");
     expect(searchSections(index, "isActionJustPressed")[0].pageTitle).toBe("Input");
     expect(searchSections(index, "processMode")[0].pageTitle).toBe("Node");
+    expect(searchSections(index, "phone")[0].heading).toMatch(/phones/);
+    expect(searchSections(index, "mobile")[0].heading).toMatch(/phones/);
     expect(searchSections(index, "zzzz nothing")).toEqual([]);
   });
 });
