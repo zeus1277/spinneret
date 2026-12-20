@@ -77,7 +77,8 @@ export class Label2D extends Node2D {
 
   private drawnKey = "";
   private texture: THREE.Texture | null = null;
-  private readonly material = new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false });
+  // DoubleSide: the mesh is flipped (y points down in 2D), which turns its front face away.
+  private readonly material = new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
   private readonly mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.material);
 
   constructor() {

@@ -19,6 +19,6 @@ export default class Title extends Node2D {
   private start() {
     if (this.starting) return;
     this.starting = true;
-    void Game.changeScene("scenes/main.scene.json");
+    void Game.changeScene("scenes/main.scene.json", { fade: 0.5 });
   }
 }

@@ -60,3 +60,12 @@ describe("Label2D opacity", () => {
     expect((l.object3d.children[0] as unknown as { material: { opacity: number } }).material.opacity).toBe(0.25);
   });
 });
+
+describe("Label2D drawing", () => {
+  it("draws both faces, because the y-flip turns the mesh's front face away (found in the browser)", async () => {
+    const THREE = await import("three");
+    const l = new Label2D();
+    const mesh = l.object3d.children[0] as unknown as { material: { side: number } };
+    expect(mesh.material.side).toBe(THREE.DoubleSide);
+  });
+});

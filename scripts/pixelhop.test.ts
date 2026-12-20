@@ -17,6 +17,9 @@ import {
   Area2D,
   Button,
   Label,
+  Label2D,
+  StaticBody2D,
+  TileMapLayer,
   type Node,
   type ScriptModule,
 } from "@engine/runtime";
@@ -95,12 +98,25 @@ describe("Pixel Hop, start to finish", () => {
     const player = rt.currentScene!.getNode("Player")!;
     expect(Game.autoload("Global")).toBeTruthy();
 
+    // M10 extras: one-way planks, a lift you can ride, coins in a group.
+    const level = rt.currentScene!.getNode<TileMapLayer>("Level")!;
+    expect(level.getUsedCells().some(([x, y]) => level.isOneWay(x, y))).toBe(true);
+    const lift = rt.currentScene!.getNode<StaticBody2D>("Lift")!;
+    const liftY = lift.position.y;
+    expect(Game.getNodesInGroup("coins")).toHaveLength(6);
+
     // Touch every coin.
     const coins = rt.currentScene!.getNode("Coins")!.children.filter((c): c is Area2D => c instanceof Area2D);
     expect(coins).toHaveLength(6);
     await tick(rt, 1);
-    for (const c of coins) c.bodyEntered.emit(player as never);
-    await tick(rt, 0.3);
+    expect(lift.position.y).not.toBeCloseTo(liftY, 0); // it's going up and down
+    coins[0].bodyEntered.emit(player as never);
+    await tick(rt, 0.1);
+    const popups = () => rt.currentScene!.children.filter((c) => c instanceof Label2D) as Label2D[];
+    expect(popups().map((l) => l.text)).toEqual(["+1"]);
+    for (const c of coins.slice(1)) c.bodyEntered.emit(player as never);
+    await tick(rt, 1);
+    expect(popups()).toHaveLength(0); // they float away and are freed
     expect(rt.currentScene!.getNode("Coins")!.children).toHaveLength(0);
     expect(rt.currentScene!.getNode<Label>("HUD/Score")?.text).toMatch(/All coins in [\d.]+s — new best/);
 

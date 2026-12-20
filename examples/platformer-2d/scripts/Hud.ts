@@ -10,7 +10,7 @@ export default class Hud extends Panel {
   private leaveIn = 0;
 
   _ready() {
-    this.total = this.getNode("../Coins")?.children.length ?? 0;
+    this.total = Game.getNodesInGroup("coins").length;
     this.refresh();
   }
 
@@ -20,7 +20,7 @@ export default class Hud extends Panel {
       this.refresh();
     } else if ((this.leaveIn -= delta) <= 0 && this.leaveIn > -1) {
       this.leaveIn = -1;
-      void Game.changeScene("scenes/title.scene.json");
+      void Game.changeScene("scenes/title.scene.json", { fade: 0.8 });
     }
   }
 

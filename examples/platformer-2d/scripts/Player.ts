@@ -38,6 +38,8 @@ export default class Player extends CharacterBody2D {
       this.jumpBuffer = 0;
       this.jumpSound?.play();
     }
+    // Down on a one-way plank or the lift drops through it.
+    if (Input.isActionJustPressed("move_back") && this.isOnFloor()) this.dropThrough();
     // Let go of jump early for a short hop.
     if (!Input.isActionPressed("jump") && this.velocity.y < -100) this.velocity.y = -100;
 

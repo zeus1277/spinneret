@@ -81,7 +81,7 @@ export async function runPlayer(opts: PlayerOptions): Promise<{ stop(): void; tr
     overlay = document.createElement("div");
     overlay.className = "engine-debug";
     Object.assign(overlay.style, {
-      position: "absolute", left: "6px", top: "6px", padding: "4px 8px", zIndex: "1000",
+      position: "absolute", right: "6px", top: "6px", padding: "4px 8px", zIndex: "1000",
       font: "12px/1.4 monospace", color: "#9f9", background: "rgba(0,0,0,0.6)", pointerEvents: "none", whiteSpace: "pre",
     });
     overlay.textContent = "…";

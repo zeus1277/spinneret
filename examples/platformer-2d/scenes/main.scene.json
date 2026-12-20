@@ -19,8 +19,8 @@
     },
     "children": [
       {
-        "type": "Sprite2D",
-        "name": "Background",
+        "type": "Parallax2D",
+        "name": "Sky",
         "props": {
           "position": [
             0,
@@ -34,16 +34,48 @@
           "zIndex": -10,
           "ySort": false,
           "visible": true,
-          "texture": "assets/background.png",
-          "centered": false,
-          "flipH": false,
-          "flipV": false,
-          "hframes": 1,
-          "vframes": 1,
-          "frame": 0,
-          "modulate": "#ffffff"
+          "scrollScale": [
+            0.5,
+            1
+          ],
+          "repeatSize": [
+            640,
+            0
+          ],
+          "autoscroll": [
+            0,
+            0
+          ]
         },
-        "children": []
+        "children": [
+          {
+            "type": "Sprite2D",
+            "name": "Background",
+            "props": {
+              "position": [
+                0,
+                0
+              ],
+              "rotationDegrees": 0,
+              "scale": [
+                1,
+                1
+              ],
+              "zIndex": 0,
+              "ySort": false,
+              "visible": true,
+              "texture": "assets/background.png",
+              "centered": false,
+              "flipH": false,
+              "flipV": false,
+              "hframes": 1,
+              "vframes": 1,
+              "frame": 0,
+              "modulate": "#ffffff"
+            },
+            "children": []
+          }
+        ]
       },
       {
         "type": "TileMapLayer",
@@ -732,6 +764,21 @@
               11,
               17,
               0
+            ],
+            [
+              20,
+              8,
+              13
+            ],
+            [
+              21,
+              8,
+              13
+            ],
+            [
+              22,
+              8,
+              13
             ]
           ]
         },
@@ -830,6 +877,135 @@
         ]
       },
       {
+        "type": "StaticBody2D",
+        "name": "Lift",
+        "script": "scripts/Lift.ts",
+        "props": {
+          "position": [
+            248,
+            136
+          ],
+          "rotationDegrees": 0,
+          "scale": [
+            1,
+            1
+          ],
+          "zIndex": 0,
+          "ySort": false,
+          "visible": true
+        },
+        "children": [
+          {
+            "type": "CollisionShape2D",
+            "name": "Shape",
+            "props": {
+              "position": [
+                0,
+                -5
+              ],
+              "rotationDegrees": 0,
+              "scale": [
+                1,
+                1
+              ],
+              "zIndex": 0,
+              "ySort": false,
+              "visible": true,
+              "shape": {
+                "kind": "rect",
+                "size": [
+                  48,
+                  6
+                ]
+              },
+              "oneWay": true
+            },
+            "children": []
+          },
+          {
+            "type": "Sprite2D",
+            "name": "Plank-16",
+            "props": {
+              "position": [
+                -16,
+                0
+              ],
+              "rotationDegrees": 0,
+              "scale": [
+                1,
+                1
+              ],
+              "zIndex": 0,
+              "ySort": false,
+              "visible": true,
+              "texture": "assets/tiles.png",
+              "centered": true,
+              "flipH": false,
+              "flipV": false,
+              "hframes": 8,
+              "vframes": 4,
+              "frame": 13,
+              "modulate": "#ffffff"
+            },
+            "children": []
+          },
+          {
+            "type": "Sprite2D",
+            "name": "Plank0",
+            "props": {
+              "position": [
+                0,
+                0
+              ],
+              "rotationDegrees": 0,
+              "scale": [
+                1,
+                1
+              ],
+              "zIndex": 0,
+              "ySort": false,
+              "visible": true,
+              "texture": "assets/tiles.png",
+              "centered": true,
+              "flipH": false,
+              "flipV": false,
+              "hframes": 8,
+              "vframes": 4,
+              "frame": 13,
+              "modulate": "#ffffff"
+            },
+            "children": []
+          },
+          {
+            "type": "Sprite2D",
+            "name": "Plank16",
+            "props": {
+              "position": [
+                16,
+                0
+              ],
+              "rotationDegrees": 0,
+              "scale": [
+                1,
+                1
+              ],
+              "zIndex": 0,
+              "ySort": false,
+              "visible": true,
+              "texture": "assets/tiles.png",
+              "centered": true,
+              "flipH": false,
+              "flipV": false,
+              "hframes": 8,
+              "vframes": 4,
+              "frame": 13,
+              "modulate": "#ffffff"
+            },
+            "children": []
+          }
+        ]
+      },
+      {
         "type": "Node2D",
         "name": "Coins",
         "props": {
@@ -863,7 +1039,8 @@
               ],
               "zIndex": 0,
               "ySort": false,
-              "visible": true
+              "visible": true,
+              "groups": "coins"
             },
             "children": [
               {
@@ -937,7 +1114,8 @@
               ],
               "zIndex": 0,
               "ySort": false,
-              "visible": true
+              "visible": true,
+              "groups": "coins"
             },
             "children": [
               {
@@ -1011,7 +1189,8 @@
               ],
               "zIndex": 0,
               "ySort": false,
-              "visible": true
+              "visible": true,
+              "groups": "coins"
             },
             "children": [
               {
@@ -1085,7 +1264,8 @@
               ],
               "zIndex": 0,
               "ySort": false,
-              "visible": true
+              "visible": true,
+              "groups": "coins"
             },
             "children": [
               {
@@ -1159,7 +1339,8 @@
               ],
               "zIndex": 0,
               "ySort": false,
-              "visible": true
+              "visible": true,
+              "groups": "coins"
             },
             "children": [
               {
@@ -1233,7 +1414,8 @@
               ],
               "zIndex": 0,
               "ySort": false,
-              "visible": true
+              "visible": true,
+              "groups": "coins"
             },
             "children": [
               {
@@ -1720,7 +1902,7 @@
             0
           ],
           "visible": true,
-          "text": "A/D or \u2190/\u2192 to run  \u00b7  Space to jump",
+          "text": "A/D or \u2190/\u2192 to run  \u00b7  Space to jump  \u00b7  \u2193 to drop through planks",
           "fontSize": 14,
           "color": "#ffffff"
         },
