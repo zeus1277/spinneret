@@ -1,5 +1,5 @@
 /** Kite's parser: tokens → a small syntax tree. */
-import { KiteError, tokenize, type Token } from "./lexer";
+import { KiteError, tokenize, type Token } from "./lexer.ts";
 
 export type Expr =
   | { k: "name"; name: string; line: number; col: number }
@@ -59,7 +59,10 @@ export function parse(source: string): Program {
 
 class Parser {
   private i = 0;
-  constructor(private t: Token[]) {}
+  private t: Token[];
+  constructor(t: Token[]) {
+    this.t = t;
+  }
 
   private get cur(): Token {
     return this.t[this.i];

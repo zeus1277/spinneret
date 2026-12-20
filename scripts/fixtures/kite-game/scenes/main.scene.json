@@ -1,0 +1,162 @@
+{
+ "version": 1,
+ "root": {
+  "type": "Node2D",
+  "name": "Main",
+  "props": {
+   "position": [
+    0,
+    0
+   ],
+   "rotationDegrees": 0,
+   "scale": [
+    1,
+    1
+   ],
+   "zIndex": 0,
+   "ySort": false,
+   "visible": true
+  },
+  "children": [
+   {
+    "type": "CharacterBody2D",
+    "name": "Hero",
+    "script": "scripts/hero.kite",
+    "props": {
+     "position": [
+      0,
+      0
+     ],
+     "rotationDegrees": 0,
+     "scale": [
+      1,
+      1
+     ],
+     "zIndex": 0,
+     "ySort": false,
+     "visible": true
+    },
+    "children": [
+     {
+      "type": "CollisionShape2D",
+      "name": "Shape",
+      "props": {
+       "position": [
+        0,
+        0
+       ],
+       "rotationDegrees": 0,
+       "scale": [
+        1,
+        1
+       ],
+       "zIndex": 0,
+       "ySort": false,
+       "visible": true,
+       "shape": {
+        "kind": "rect",
+        "size": [
+         8,
+         8
+        ]
+       }
+      },
+      "children": []
+     },
+     {
+      "type": "Area2D",
+      "name": "Sensor",
+      "props": {
+       "position": [
+        0,
+        0
+       ],
+       "rotationDegrees": 0,
+       "scale": [
+        1,
+        1
+       ],
+       "zIndex": 0,
+       "ySort": false,
+       "visible": true
+      },
+      "children": [
+       {
+        "type": "CollisionShape2D",
+        "name": "Shape",
+        "props": {
+         "position": [
+          0,
+          0
+         ],
+         "rotationDegrees": 0,
+         "scale": [
+          1,
+          1
+         ],
+         "zIndex": 0,
+         "ySort": false,
+         "visible": true,
+         "shape": {
+          "kind": "rect",
+          "size": [
+           10,
+           10
+          ]
+         }
+        },
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "StaticBody2D",
+    "name": "Rock",
+    "props": {
+     "position": [
+      100,
+      0
+     ],
+     "rotationDegrees": 0,
+     "scale": [
+      1,
+      1
+     ],
+     "zIndex": 0,
+     "ySort": false,
+     "visible": true
+    },
+    "children": [
+     {
+      "type": "CollisionShape2D",
+      "name": "Shape",
+      "props": {
+       "position": [
+        0,
+        0
+       ],
+       "rotationDegrees": 0,
+       "scale": [
+        1,
+        1
+       ],
+       "zIndex": 0,
+       "ySort": false,
+       "visible": true,
+       "shape": {
+        "kind": "rect",
+        "size": [
+         8,
+         8
+        ]
+       }
+      },
+      "children": []
+     }
+    ]
+   }
+  ]
+ }
+}

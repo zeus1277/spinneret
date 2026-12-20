@@ -135,7 +135,9 @@
   "reloadShaders": "value",
   "ScreenShader": "class",
   "collectScreenShaders": "value",
-  "BuildGhost": "class"
+  "BuildGhost": "class",
+  "registerKiteLines": "value",
+  "kiteLocation": "value"
  },
  "types": {
   "Node": {

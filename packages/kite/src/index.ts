@@ -7,14 +7,14 @@
  *       velocity.x = axis("move_left", "move_right") * speed
  *       move_and_slide(delta)
  */
-import { KiteError } from "./lexer";
-import { parse } from "./parser";
-import { CodeGen, toCamel, toSnake, type EngineTable } from "./codegen";
-import engineTable from "./engine.json";
+import { KiteError } from "./lexer.ts";
+import { parse } from "./parser.ts";
+import { CodeGen, toCamel, toSnake, type EngineTable } from "./codegen.ts";
+import engineTable from "./engine.json" with { type: "json" };
 
 export { toCamel, toSnake, KiteError, type EngineTable };
-export { parse } from "./parser";
-export { tokenize } from "./lexer";
+export { parse } from "./parser.ts";
+export { tokenize } from "./lexer.ts";
 
 export type KiteDiagnostic = { line: number; col: number; message: string };
 export type SourceMapV3 = { version: 3; file: string; sources: string[]; sourcesContent: string[]; names: string[]; mappings: string };

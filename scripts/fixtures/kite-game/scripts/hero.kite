@@ -1,0 +1,22 @@
+# A tiny Kite script, run by the real engine in scripts/kite.test.ts.
+extends CharacterBody2D
+
+var speed = 120
+var started = false
+var seconds = 0
+var log = []
+
+on start:
+    started = true
+    log.push(f"hello from {name}")
+
+every frame:
+    velocity.x = axis("move_left", "move_right") * speed
+    velocity.y = 0
+    move_and_slide(delta)
+
+every second:
+    seconds += 1
+
+when $Sensor.body_entered (body):
+    log.push(f"touched {body.name}")

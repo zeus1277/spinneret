@@ -1,6 +1,6 @@
 /** Kite syntax tree → a JavaScript module, with a line map back to the Kite source. */
-import { KiteError } from "./lexer";
-import type { Expr, Item, Program, Stmt } from "./parser";
+import { KiteError } from "./lexer.ts";
+import type { Expr, Item, Program, Stmt } from "./parser.ts";
 
 export type EngineTable = {
   globals: Record<string, "class" | "value">;
@@ -103,11 +103,14 @@ export class CodeGen {
   private members: Set<string>;
   private everyCount = 0;
 
-  constructor(
-    private program: Program,
-    private engine: EngineTable,
-    private className: string,
-  ) {
+  private program: Program;
+  private engine: EngineTable;
+  private className: string;
+
+  constructor(program: Program, engine: EngineTable, className: string) {
+    this.program = program;
+    this.engine = engine;
+    this.className = className;
     const base = program.extends ?? "Node";
     if (!engine.types[base] && engine.globals[base] !== "class") {
       const s = suggest(base, Object.keys(engine.types));

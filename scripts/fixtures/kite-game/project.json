@@ -1,0 +1,1 @@
+{ "name": "Kite Test", "type": "2d", "mainScene": "scenes/main.scene.json", "input": { "move_left": ["KeyA"], "move_right": ["KeyD"], "jump": ["Space"] } }

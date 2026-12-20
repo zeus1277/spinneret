@@ -1,3 +1,4 @@
+import { kiteLocation } from "./kiteLines";
 import { Node } from "./Node";
 import type { PhysicsWorld } from "./physics/PhysicsWorld";
 import type { PhysicsWorld2D } from "./physics2d/PhysicsWorld2D";
@@ -108,7 +109,9 @@ export class SceneTree {
       this.broken.add(node);
       const path = node.getPath();
       this.errors.push({ path, error });
-      console.error(`Script error in ${path} — this node's script has been stopped.`, error);
+      const at = node.script ? kiteLocation(error, node.script) : null;
+      const where = at ? ` (${at.file} line ${at.line})` : "";
+      console.error(`Script error in ${path}${where} — this node's script has been stopped.`, error);
     }
   }
 }

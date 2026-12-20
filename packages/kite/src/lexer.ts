@@ -4,12 +4,12 @@ export type TokenType = "name" | "number" | "string" | "fstring" | "nodepath" | 
 export type Token = { type: TokenType; value: string; line: number; col: number };
 
 export class KiteError extends Error {
-  constructor(
-    message: string,
-    public line: number,
-    public col: number,
-  ) {
+  line: number;
+  col: number;
+  constructor(message: string, line: number, col: number) {
     super(message);
+    this.line = line;
+    this.col = col;
   }
 }
 

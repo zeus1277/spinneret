@@ -1,3 +1,4 @@
+/// <reference types="node" />
 /**
  * Kite (the engine's own language) needs to know every node type's properties and methods, and every engine
  * global, to tell `velocity` from a typo. This builds that table from the real engine and checks the copy

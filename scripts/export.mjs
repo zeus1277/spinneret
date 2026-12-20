@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "vite";
+import { kitePlugin } from "../packages/kite/src/vite.ts";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const runtimeEntry = path.join(repo, "packages/runtime/src/index.ts");
@@ -17,7 +18,7 @@ function listScripts(dir, rel = "scripts") {
   for (const e of fs.readdirSync(full, { withFileTypes: true })) {
     const child = `${rel}/${e.name}`;
     if (e.isDirectory()) out.push(...listScripts(dir, child));
-    else if (/\.(ts|js)$/.test(e.name)) out.push(child);
+    else if (/\.(ts|js|kite)$/.test(e.name)) out.push(child);
   }
   return out;
 }
@@ -111,6 +112,7 @@ runPlayer({
       base: "./",
       logLevel: "warn",
       configFile: false,
+      plugins: [kitePlugin()],
       resolve: { alias: { "@engine/runtime": runtimeEntry } },
       server: { fs: { allow: [tmp, project, repo] } },
       build: { outDir: out, emptyOutDir: true, assetsDir: "engine" },

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { compile, toCamel } from "../src/index";
+import { compile, toCamel } from "../src/index.ts";
 
 /** A tiny stand-in for the engine, to run compiled scripts. */
 class Signal {
