@@ -129,6 +129,7 @@ describe("Wild Isle", () => {
 
     // Eating a berry fills hunger.
     hunger.value = 50;
+    bag.remove("berry", bag.count("berry")); // chopping sometimes drops one; start from none
     bag.add("berry", 1);
     await tap(rt, "eat");
     expect(hunger.value).toBeGreaterThan(75);
