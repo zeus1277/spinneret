@@ -74,3 +74,6 @@ export { Items } from "./survival/items";
 export type { ItemDef } from "./survival/items";
 export { Inventory } from "./survival/Inventory";
 export type { Slot } from "./survival/Inventory";
+export { Recipes } from "./survival/recipes";
+export type { Recipe } from "./survival/recipes";
+export { CraftingStation } from "./survival/CraftingStation";

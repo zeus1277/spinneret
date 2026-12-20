@@ -32,6 +32,7 @@ export const ICONS: Record<string, string> = {
   Particles2D: "✨",
   Timer: "⏲",
   Inventory: "🎒",
+  CraftingStation: "🔥",
   RayCast2D: "↘",
   Parallax2D: "🏔",
   Label2D: "🅣",

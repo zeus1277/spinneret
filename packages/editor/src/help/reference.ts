@@ -682,6 +682,28 @@ const left = bag.add("wood", 3);
 if (left > 0) console.log("backpack full!", left, "wood left on the ground");
 if (bag.remove("wood", 2)) console.log("used 2 wood");`,
   },
+  {
+    name: "CraftingStation",
+    extends: "Node",
+    kind: "node",
+    summary: "Something that crafts over time: a furnace, kiln, workbench or anvil. `start` takes a recipe's inputs right away, and after the recipe's time the outputs go into the inventory. If the inventory is full they wait until there's room, so nothing is lost. Several jobs queue up.",
+    props: { station: 'Which recipes it makes: those added with this station, like `"furnace"`.' },
+    methods: [
+      { name: "start", signature: "start(recipe: string, from: Inventory, into = from): boolean", doc: "Begin a recipe, taking its inputs from `from`. False if it's not this station's recipe or the inputs aren't there." },
+      { name: "busy", doc: "Something is being made." },
+      { name: "current", doc: "The recipe being made now (or null)." },
+      { name: "progress", doc: "How far the current job is, 0 to 1. Good for a ProgressBar." },
+      { name: "queued", doc: "Jobs waiting behind the current one." },
+      { name: "cancel", signature: "cancel(): void", doc: "Stop everything (inputs already taken are not given back)." },
+    ],
+    signals: [
+      { name: "started", signature: "Signal<[id: string]>", doc: "A job began." },
+      { name: "crafted", signature: "Signal<[id: string]>", doc: "A job finished and its outputs went into the inventory." },
+    ],
+    example: `const furnace = this.getNode<CraftingStation>("../Furnace")!;
+const bag = this.getNode<Inventory>("Inventory")!;
+if (!furnace.start("iron_bar", bag)) console.log("need 2 iron ore and 1 coal");`,
+  },
 
   // ---------------------------------------------------------------- animation
   {
@@ -1004,6 +1026,20 @@ if (map) this.getNode<TileMapLayer>("Ground")!.paintGrid(map);`,
     example: `Items.define({ id: "wood", name: "Wood", maxStack: 50 });
 Items.define({ id: "sword", name: "Iron sword", maxStack: 1 });
 Items.define({ id: "berry", name: "Berry", food: 10 });`,
+  },
+  {
+    name: "Recipes",
+    kind: "api",
+    summary: "The game's crafting recipes: what goes in, what comes out, and optionally which station makes it and how long it takes. Craft by hand with `craft`, or over time at a CraftingStation.",
+    methods: [
+      { name: "add", signature: "Recipes.add({ id, inputs, outputs, station?, time? })", doc: 'Inputs and outputs are like `{ wood: 2 }`. `station` (like `"furnace"`) means only that CraftingStation makes it; `time` is its seconds there.' },
+      { name: "craft", signature: "Recipes.craft(id, inventory): boolean", doc: "Craft right now: takes the inputs and gives the outputs. False, with nothing changed, if the inputs aren't there or the result wouldn't fit." },
+      { name: "canCraft", signature: "Recipes.canCraft(id, inventory): boolean", doc: "Whether craft would work." },
+      { name: "available", signature: 'Recipes.available(inventory, station = "")', doc: "The recipes you could make right now, by hand or at a station. Good for a crafting menu." },
+      { name: "get / all / clear", signature: "Recipes.get(id) / Recipes.all() / Recipes.clear()", doc: "Look up, list or forget recipes." },
+    ],
+    example: `Recipes.add({ id: "planks", inputs: { wood: 1 }, outputs: { plank: 4 } });
+Recipes.add({ id: "iron_bar", inputs: { iron_ore: 2, coal: 1 }, outputs: { iron_bar: 1 }, station: "furnace", time: 3 });`,
   },
   {
     name: "Physics2D",

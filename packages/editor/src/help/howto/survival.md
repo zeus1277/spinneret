@@ -53,3 +53,50 @@ export default class BagText extends Label {
 SaveData.set("bag", bag.toJSON()); // save
 bag.load(SaveData.get("bag", { slots: [] })); // load
 ```
+
+## How do I let the player craft things?
+<!-- keywords: crafting, recipe, craft, workbench, make items, crafting menu -->
+Add recipes once, then craft from the player's inventory. `craft` only works when the inputs are there and the result fits, and it changes nothing otherwise.
+
+```ts
+import { CharacterBody2D, Input, Inventory, Recipes } from "@engine/runtime";
+
+export default class Crafter extends CharacterBody2D {
+  _ready() {
+    Recipes.add({ id: "planks", inputs: { wood: 1 }, outputs: { plank: 4 } });
+    Recipes.add({ id: "wall", inputs: { plank: 2 }, outputs: { wall: 1 } });
+  }
+
+  _process() {
+    const bag = this.getNode<Inventory>("Inventory")!;
+    if (Input.isActionJustPressed("craft")) {
+      if (!Recipes.craft("planks", bag)) console.log("you need wood");
+    }
+  }
+}
+```
+
+`Recipes.available(bag)` lists everything the player can make right now, which is handy for a crafting menu.
+
+## How do I make a furnace that smelts over time?
+<!-- keywords: furnace, smelt, kiln, anvil, crafting station, cook, timed crafting, ore -->
+Add a **CraftingStation** node and set its **Station** to `furnace`. Give recipes `station: "furnace"` and a `time` in seconds. `start` takes the inputs straight away, and the results arrive when the time is up.
+
+```ts
+import { Area2D, CraftingStation, Inventory, Recipes } from "@engine/runtime";
+
+// On the furnace: smelt whenever the player walks up with ore
+export default class Furnace extends Area2D {
+  _ready() {
+    Recipes.add({ id: "iron_bar", inputs: { iron_ore: 2, coal: 1 }, outputs: { iron_bar: 1 }, station: "furnace", time: 3 });
+    const station = this.getNode<CraftingStation>("Station")!;
+    station.crafted.connect((id) => console.log("made", id));
+    this.bodyEntered.connect((body) => {
+      const bag = body.getNode<Inventory>("Inventory");
+      if (bag) station.start("iron_bar", bag);
+    });
+  }
+}
+```
+
+Show `progress` (0 to 1) on a ProgressBar while it works.

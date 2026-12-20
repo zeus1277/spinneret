@@ -151,7 +151,9 @@
   "wfcRulesFromSockets": "value",
   "wfcRulesFromExample": "value",
   "Items": "value",
-  "Inventory": "class"
+  "Inventory": "class",
+  "Recipes": "value",
+  "CraftingStation": "class"
  },
  "types": {
   "Node": {
@@ -1304,6 +1306,46 @@
     "tween",
     "typeName",
     "uniqueChildName"
+   ]
+  },
+  "CraftingStation": {
+   "extends": "Node",
+   "members": [
+    "addChild",
+    "addToGroup",
+    "attachTree",
+    "busy",
+    "canProcess",
+    "cancel",
+    "children",
+    "crafted",
+    "current",
+    "detachTree",
+    "findChild",
+    "getNode",
+    "getPath",
+    "groups",
+    "instance",
+    "isInGroup",
+    "isInside",
+    "jobs",
+    "name",
+    "owner",
+    "parent",
+    "processMode",
+    "progress",
+    "queueFree",
+    "queued",
+    "removeChild",
+    "removeFromGroup",
+    "script",
+    "start",
+    "started",
+    "station",
+    "tween",
+    "typeName",
+    "uniqueChildName",
+    "waiting"
    ]
   },
   "RayCast2D": {
