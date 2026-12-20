@@ -78,10 +78,26 @@ export function collectLighting(root: Node): LightingFrame | null {
 
 /** The outside edges of a tilemap's solid tiles inside `area` (edges between two solid tiles don't block anything). */
 export function tileOccluderSegments(layer: TileMapLayer, area: Rect): Segment[] {
-  const [tw, th] = layer.tileSize;
+  const [tw, th] = layer.cellPixelSize;
   const g = layer.globalPosition;
   const solid = (x: number, y: number) => layer.getCell(x, y) >= 0 && layer.isSolid(x, y);
   const out: Segment[] = [];
+  if (layer.shape === "isometric") {
+    for (const [x, y] of layer.getUsedCells()) {
+      if (!solid(x, y)) continue;
+      const c = layer.mapToLocal({ x, y });
+      const cx = g.x + c.x, cy = g.y + c.y;
+      if (cx + tw / 2 < area.left || cx - tw / 2 > area.right || cy + th / 2 < area.top || cy - th / 2 > area.bottom) continue;
+      const top: [number, number] = [cx, cy - th / 2], right: [number, number] = [cx + tw / 2, cy];
+      const bottom: [number, number] = [cx, cy + th / 2], left: [number, number] = [cx - tw / 2, cy];
+      // Clockwise, each edge with the neighbour across it.
+      if (!solid(x, y - 1)) out.push([...top, ...right]);
+      if (!solid(x + 1, y)) out.push([...right, ...bottom]);
+      if (!solid(x, y + 1)) out.push([...bottom, ...left]);
+      if (!solid(x - 1, y)) out.push([...left, ...top]);
+    }
+    return out;
+  }
   for (const [x, y] of layer.getUsedCells()) {
     const l = g.x + x * tw, t = g.y + y * th, r = l + tw, b = t + th;
     if (r < area.left || l > area.right || b < area.top || t > area.bottom) continue;

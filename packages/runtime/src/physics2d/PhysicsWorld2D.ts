@@ -267,9 +267,26 @@ export class PhysicsWorld2D {
     const R = this.R;
     const t = worldTransform(map);
     const body = this.world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(t.x / P, t.y / P).setRotation(t.rot));
-    const [tw, th] = map.tileSize;
+    const [tw, th] = map.cellPixelSize;
     const sx = Math.abs(t.sx);
     const sy = Math.abs(t.sy);
+    if (map.shape === "isometric") {
+      // One diamond per solid cell (one-way doesn't mean anything seen from above, so those are solid too).
+      const hw = (tw / 2) * sx;
+      const hh = (th / 2) * sy;
+      const diamond = new Float32Array([0, -hh / P, hw / P, 0, 0, hh / P, -hw / P, 0]);
+      for (const [x, y] of [...solid, ...oneWay]) {
+        const c = map.mapToLocal({ x, y });
+        const cd = R.ColliderDesc.convexHull(diamond);
+        if (!cd) continue;
+        cd.setTranslation((c.x * sx) / P, (c.y * sy) / P);
+        cd.setCollisionGroups(groupsFor(map));
+        const col = this.world.createCollider(cd, body);
+        this.colliderOwner.set(col.handle, map);
+        this.halfH.set(col.handle, hh / P);
+      }
+      return body;
+    }
     for (const [cells, isOneWay] of [
       [solid, false],
       [oneWay, true],

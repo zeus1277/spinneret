@@ -53,12 +53,44 @@ function corners(n: Node2D, rect: { x: number; y: number; w: number; h: number }
   });
 }
 
+/** Points in a node's own space → world. */
+function toWorldPts(n: Node2D, pts: { x: number; y: number }[]) {
+  n.object3d.updateWorldMatrix(true, false);
+  const m = n.object3d.matrixWorld;
+  return pts.map((p) => {
+    tmp.set(p.x, p.y, 0).applyMatrix4(m);
+    return { x: tmp.x, y: tmp.y };
+  });
+}
+
+/** A cell's outline in world space: a square, or a diamond on iso maps. */
+function cellOutline(map: TileMapLayer, x: number, y: number) {
+  const [cw, ch] = map.cellPixelSize;
+  const c = map.mapToLocal({ x, y });
+  if (map.shape === "isometric")
+    return toWorldPts(map, [
+      { x: c.x, y: c.y - ch / 2 },
+      { x: c.x + cw / 2, y: c.y },
+      { x: c.x, y: c.y + ch / 2 },
+      { x: c.x - cw / 2, y: c.y },
+    ]);
+  return corners(map, { x: c.x - cw / 2, y: c.y - ch / 2, w: cw, h: ch });
+}
+
 function boxOf(n: Node2D) {
   if (n instanceof Sprite2D) return n.localRect();
   if (n instanceof TileMapLayer) {
     const used = n.getUsedCells();
     if (!used.length) return { x: -6, y: -6, w: 12, h: 12 };
-    const [tw, th] = n.tileSize;
+    if (n.shape === "isometric") {
+      const [cw, ch] = n.cellPixelSize;
+      const th = n.tileSize[1];
+      const pts = used.map(([x, y]) => n.mapToLocal({ x, y }));
+      const x0 = Math.min(...pts.map((p) => p.x)) - cw / 2, x1 = Math.max(...pts.map((p) => p.x)) + cw / 2;
+      const y0 = Math.min(...pts.map((p) => p.y)) + ch / 2 - th, y1 = Math.max(...pts.map((p) => p.y)) + ch / 2;
+      return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+    }
+    const [tw, th] = n.cellPixelSize;
     const xs = used.map((c) => c[0]);
     const ys = used.map((c) => c[1]);
     const x0 = Math.min(...xs), y0 = Math.min(...ys);
@@ -222,7 +254,7 @@ export function View2DPanel({ store, project, active }: Props) {
       return map.localToMap(mapLocal(map, w.x, w.y));
     };
     const cellBox = (map: TileMapLayer, cells: Cell[]) => {
-      const [tw, th] = map.tileSize;
+      const [tw, th] = map.cellPixelSize;
       const xs = cells.map((c) => c[0]);
       const ys = cells.map((c) => c[1]);
       const x0 = Math.min(...xs), y0 = Math.min(...ys);
@@ -231,9 +263,25 @@ export function View2DPanel({ store, project, active }: Props) {
     let hover: { x: number; y: number } | null = null;
 
     const drawTileOverlay = (map: TileMapLayer) => {
-      const [tw, th] = map.tileSize;
+      const [tw, th] = map.cellPixelSize;
       // Faint cell grid when cells are big enough on screen.
-      if (tw * view().zoom >= 8) {
+      if (map.shape === "isometric" && tw * view().zoom >= 8) {
+        const cs = [cellAt(map, 0, 0), cellAt(map, W, 0), cellAt(map, 0, H), cellAt(map, W, H)];
+        const x0 = Math.min(...cs.map((c) => c.x)) - 1, x1 = Math.max(...cs.map((c) => c.x)) + 1;
+        const y0 = Math.min(...cs.map((c) => c.y)) - 1, y1 = Math.max(...cs.map((c) => c.y)) + 1;
+        // Continuous cell coordinates (X, Y) → local point; cell borders are the half-way lines.
+        const at = (X: number, Y: number) => ({ x: ((X - Y) * tw) / 2, y: ((X + Y) * th) / 2 });
+        ctx.strokeStyle = "#ffffff14";
+        ctx.beginPath();
+        const line = (a: { x: number; y: number }, b: { x: number; y: number }) => {
+          const [p, q] = toWorldPts(map, [a, b]).map((w) => toScreen(w.x, w.y));
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(q.x, q.y);
+        };
+        for (let x = x0; x <= x1 + 1; x++) line(at(x - 0.5, y0 - 0.5), at(x - 0.5, y1 + 0.5));
+        for (let y = y0; y <= y1 + 1; y++) line(at(x0 - 0.5, y - 0.5), at(x1 + 0.5, y - 0.5));
+        ctx.stroke();
+      } else if (tw * view().zoom >= 8) {
         const a = cellAt(map, 0, 0), b = cellAt(map, W, H);
         ctx.strokeStyle = "#ffffff14";
         ctx.beginPath();
@@ -255,16 +303,19 @@ export function View2DPanel({ store, project, active }: Props) {
       const cells: Cell[] = drag?.kind === "rect" ? rectCells(drag.start, hover) : [[hover.x, hover.y]];
       const t = paintRef.current.tool;
       const color = t === "erase" ? "#ff6b6b" : t === "pick" ? "#4fe3d4" : COLORS.select;
-      const box = cellBox(map, cells);
-      ctx.fillStyle = color + "33";
-      ctx.beginPath();
-      box.forEach((p, i) => {
-        const q = toScreen(p.x, p.y);
-        i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y);
-      });
-      ctx.closePath();
-      ctx.fill();
-      poly(box, color);
+      const fillPoly = (box: { x: number; y: number }[]) => {
+        ctx.fillStyle = color + "33";
+        ctx.beginPath();
+        box.forEach((p, i) => {
+          const q = toScreen(p.x, p.y);
+          i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y);
+        });
+        ctx.closePath();
+        ctx.fill();
+        poly(box, color);
+      };
+      if (map.shape === "isometric") for (const [x, y] of cells) fillPoly(cellOutline(map, x, y));
+      else fillPoly(cellBox(map, cells));
     };
 
     const draw = () => {

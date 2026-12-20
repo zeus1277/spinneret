@@ -227,3 +227,23 @@ Add a **LightOccluder2D** inside it and give it a box or circle shape (it's draw
 ## How do I make a pickup glow in the dark?
 <!-- keywords: glow, glowing, emissive, light up, bright coin -->
 Put a small **PointLight2D** inside it: **Range** `24`, **Shadows** off, a colour to match. It moves with the pickup and disappears when it's freed.
+
+## How do I make an isometric map?
+<!-- keywords: isometric, iso, diamond tiles, 2.5d, top down angled, isometric tilemap, isometric game -->
+1. Make a tileset whose tiles are drawn as diamonds (and blocks, trees or walls that rise above them). Images 32 pixels wide work well.
+2. Add a **TileMapLayer**, set **Tile Set**, **Shape** `isometric` and **Cell Size** `[32, 16]`.
+3. Paint as usual: the grid, brush and collision follow the diamonds.
+
+To put something on a cell from code:
+
+```ts
+import { Node2D, TileMapLayer } from "@engine/runtime";
+
+export default class Spawner extends Node2D {
+  _ready() {
+    const ground = this.getNode<TileMapLayer>("../Ground")!;
+    const p = ground.mapToGlobal({ x: 3, y: 5 });
+    this.globalPosition = p;
+  }
+}
+```

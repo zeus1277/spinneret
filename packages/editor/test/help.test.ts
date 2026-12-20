@@ -87,6 +87,7 @@ describe("help pages", () => {
     expect(searchSections(index, "shadows").length).toBeGreaterThan(1);
     expect(searchSections(index, "crt")[0].heading).toMatch(/CRT/);
     expect(searchSections(index, "hit flash")[0].heading).toMatch(/flash white/);
+    expect(searchSections(index, "isometric")[0].heading).toMatch(/isometric/i);
     expect(searchSections(index, "zzzz nothing")).toEqual([]);
   });
 });

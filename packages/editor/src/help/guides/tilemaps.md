@@ -31,3 +31,10 @@ Solid tiles become collision automatically, and neighbouring tiles merge into a 
 
 ## Pathfinding on a tilemap
 `AStarGrid2D.fromTileMap(layer)` turns the layer's solid tiles into walls for grid pathfinding: `grid.findPath(from, to)` gives the way around them ([AStarGrid2D](help:ref-AStarGrid2D)).
+
+## Isometric maps
+Select the TileMapLayer and set **Shape** to `isometric` and **Cell Size** to your diamond, e.g. `[32, 16]`. Cells become diamonds: cell (x, y) sits at `((x − y) × 16, (x + y) × 8)` for a 32×16 diamond.
+
+- Tiles can be taller than the diamond. A 32×32 image on a 32×16 cell is a block: its bottom sits on the diamond's bottom point and the rest rises up.
+- Painting, the grid, collision (one diamond per solid tile) and light shadows all follow the diamonds.
+- Use `globalToMap` / `mapToGlobal` to go between world positions and cells: they work for both shapes.

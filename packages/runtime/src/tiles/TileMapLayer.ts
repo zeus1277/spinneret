@@ -6,7 +6,11 @@ import { loadTileSet, tileUV, N, E, S, W, type LoadedTileSet } from "./TileSet";
 export const CHUNK = 16;
 type Cell = { tile: number; terrain: number };
 const key = (x: number, y: number) => `${x},${y}`;
-const chunkKey = (x: number, y: number) => `${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)}`;
+const squareChunk = (x: number, y: number) => `${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)}`;
+/** Iso blocks are bands of anti-diagonals (x + y), so drawing them in band order is back to front. */
+const isoChunk = (x: number, y: number) => `d${Math.floor((x + y) / CHUNK)}`;
+
+export type GridShape = "square" | "isometric";
 
 /**
  * A grid of tiles from a TileSet (like Godot's TileMapLayer). Paint it in the 2D view, or from a script:
@@ -17,6 +21,8 @@ export class TileMapLayer extends Node2D {
   static override props: PropDef[] = [
     ...Node2D.props,
     { name: "tileSet", kind: "file", options: [".tileset.json"] },
+    { name: "shape", kind: "enum", options: ["square", "isometric"] },
+    { name: "cellSize", kind: "vector2" },
     { name: "cells", kind: "cells" },
     { name: "collisionLayer", kind: "layers" },
     { name: "collisionMask", kind: "layers" },
@@ -35,6 +41,39 @@ export class TileMapLayer extends Node2D {
   version = 0;
 
   private _tileSet = "";
+  private _shape: GridShape = "square";
+  private _cellSize: [number, number] = [0, 0];
+
+  /** square = a normal grid; isometric = diamonds, for isometric games. */
+  get shape(): GridShape {
+    return this._shape;
+  }
+  set shape(v: GridShape) {
+    const next: GridShape = v === "isometric" ? "isometric" : "square";
+    if (next === this._shape) return;
+    for (const k of this.chunks.keys()) this.dirty.add(k);
+    this._shape = next;
+    this.markAllDirty();
+  }
+
+  /** Size of one grid cell in pixels; [0, 0] = the tile size. Iso maps usually use a 2:1 diamond, e.g. [32, 16]. */
+  get cellSize(): [number, number] {
+    return [...this._cellSize] as [number, number];
+  }
+  set cellSize(v: [number, number]) {
+    this._cellSize = [Math.max(0, Number(v?.[0]) || 0), Math.max(0, Number(v?.[1]) || 0)];
+    this.markAllDirty();
+  }
+
+  /** The cell size actually used: cellSize, or the tile size where cellSize is 0. */
+  get cellPixelSize(): [number, number] {
+    const [tw, th] = this.tileSize;
+    return [this._cellSize[0] || tw, this._cellSize[1] || th];
+  }
+
+  private chunkKey(x: number, y: number): string {
+    return this._shape === "isometric" ? isoChunk(x, y) : squareChunk(x, y);
+  }
   private map = new Map<string, Cell>();
   private dirty = new Set<string>();
   private chunks = new Map<string, THREE.Mesh>();
@@ -124,7 +163,7 @@ export class TileMapLayer extends Node2D {
   clear(): void {
     for (const k of this.map.keys()) {
       const [x, y] = k.split(",").map(Number);
-      this.dirty.add(chunkKey(x, y));
+      this.dirty.add(this.chunkKey(x, y));
     }
     this.map.clear();
     this.version++;
@@ -155,13 +194,20 @@ export class TileMapLayer extends Node2D {
     this.clear();
     for (const [x, y, tile, terrain] of list ?? []) {
       this.map.set(key(x, y), { tile, terrain: terrain ?? -1 });
-      this.dirty.add(chunkKey(x, y));
+      this.dirty.add(this.chunkKey(x, y));
     }
   }
 
+  /** The cell under a point in the layer's own space. */
   localToMap(p: { x: number; y: number }) {
-    const [tw, th] = this.tileSize;
-    return { x: Math.floor(p.x / tw), y: Math.floor(p.y / th) };
+    const [cw, ch] = this.cellPixelSize;
+    if (this._shape === "isometric") {
+      // Undo centre = ((x − y)·w/2, (x + y)·h/2); the diamond becomes a unit square around (x, y).
+      const a = p.x / (cw / 2);
+      const b = p.y / (ch / 2);
+      return { x: Math.floor((a + b) / 2 + 0.5), y: Math.floor((b - a) / 2 + 0.5) };
+    }
+    return { x: Math.floor(p.x / cw), y: Math.floor(p.y / ch) };
   }
   /** The cell under a point in world (global) coordinates. */
   globalToMap(p: { x: number; y: number }) {
@@ -169,9 +215,19 @@ export class TileMapLayer extends Node2D {
     const v = new THREE.Vector3(p.x, p.y, 0).applyMatrix4(new THREE.Matrix4().copy(this.object3d.matrixWorld).invert());
     return this.localToMap(v);
   }
+  /** The centre of a cell in the layer's own space. */
   mapToLocal(c: { x: number; y: number }) {
-    const [tw, th] = this.tileSize;
-    return { x: c.x * tw + tw / 2, y: c.y * th + th / 2 };
+    const [cw, ch] = this.cellPixelSize;
+    if (this._shape === "isometric") return { x: ((c.x - c.y) * cw) / 2, y: ((c.x + c.y) * ch) / 2 };
+    return { x: c.x * cw + cw / 2, y: c.y * ch + ch / 2 };
+  }
+
+  /** The centre of a cell in world coordinates. */
+  mapToGlobal(c: { x: number; y: number }) {
+    const l = this.mapToLocal(c);
+    this.object3d.updateWorldMatrix(true, false);
+    const v = new THREE.Vector3(l.x, l.y, 0).applyMatrix4(this.object3d.matrixWorld);
+    return { x: v.x, y: v.y };
   }
 
   // ---------- auto-tiling ----------
@@ -199,14 +255,14 @@ export class TileMapLayer extends Node2D {
 
   // ---------- drawing ----------
   private touch(x: number, y: number) {
-    this.dirty.add(chunkKey(x, y));
+    this.dirty.add(this.chunkKey(x, y));
     this.version++;
   }
   private markAllDirty() {
     for (const k of this.chunks.keys()) this.dirty.add(k);
     for (const k of this.map.keys()) {
       const [x, y] = k.split(",").map(Number);
-      this.dirty.add(chunkKey(x, y));
+      this.dirty.add(this.chunkKey(x, y));
     }
     this.version++;
   }
@@ -218,12 +274,14 @@ export class TileMapLayer extends Node2D {
     this.dirty.clear();
     const ts = this.loadedTileSet;
     const [tw, th] = ts.data.tileSize;
+    const [, ch] = this.cellPixelSize;
+    const iso = this._shape === "isometric";
     const byChunk = new Map<string, [number, number, number][]>();
     for (const ck of rebuilt) byChunk.set(ck, []);
     for (const [k, c] of this.map) {
       if (c.tile < 0) continue;
       const [x, y] = k.split(",").map(Number);
-      byChunk.get(chunkKey(x, y))?.push([x, y, c.tile]);
+      byChunk.get(this.chunkKey(x, y))?.push([x, y, c.tile]);
     }
     // A tiny inset keeps neighbouring tiles' pixels from bleeding in at the edges.
     const img = ts.texture.image as { width: number; height: number };
@@ -238,14 +296,17 @@ export class TileMapLayer extends Node2D {
         this.chunks.delete(ck);
       }
       if (!cells.length) continue;
+      if (iso) cells.sort((a, b) => a[0] + a[1] - (b[0] + b[1]) || a[0] - b[0]); // back to front
       const pos = new Float32Array(cells.length * 12);
       const uv = new Float32Array(cells.length * 8);
       const idx = new Uint32Array(cells.length * 6);
       cells.forEach(([x, y, tile], i) => {
-        const x0 = x * tw;
-        const y0 = y * th;
+        // The image sits on the bottom of its cell, centred across, so taller tiles (blocks, trees) rise upward.
+        const c = this.mapToLocal({ x, y });
+        const x0 = c.x - tw / 2;
         const x1 = x0 + tw;
-        const y1 = y0 + th;
+        const y1 = c.y + ch / 2;
+        const y0 = y1 - th;
         pos.set([x0, y0, 0, x1, y0, 0, x1, y1, 0, x0, y1, 0], i * 12);
         const { u0, v0, u1, v1 } = tileUV(ts, tile);
         const top = 1 - v0 - ev;
@@ -272,6 +333,10 @@ export class TileMapLayer extends Node2D {
   }
 
   setRenderOrder(order: number): void {
-    for (const m of this.chunks.values()) m.renderOrder = order;
+    for (const [k, m] of this.chunks) {
+      // Iso bands draw back to front within the layer's slot.
+      const band = k.startsWith("d") ? Number(k.slice(1)) : 0;
+      m.renderOrder = order + (band + 1e5) / 1e7;
+    }
   }
 }
