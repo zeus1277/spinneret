@@ -10,15 +10,16 @@ export default class Title extends Node2D {
     const label = this.getNode<Label>("Best");
     if (label) label.text = best ? `Best time: ${best.toFixed(1)}s` : "Collect every coin as fast as you can!";
     this.getNode<Button>("Play")?.pressed.connect(() => this.start());
+    this.getNode<Button>("Night")?.pressed.connect(() => this.start("scenes/night.scene.json"));
   }
 
   _process() {
     if (Input.isActionJustPressed("ui_accept")) this.start();
   }
 
-  private start() {
+  private start(scene = "scenes/main.scene.json") {
     if (this.starting) return;
     this.starting = true;
-    void Game.changeScene("scenes/main.scene.json", { fade: 0.5 });
+    void Game.changeScene(scene, { fade: 0.5 });
   }
 }

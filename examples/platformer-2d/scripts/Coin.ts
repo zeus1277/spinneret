@@ -5,6 +5,7 @@ export default class Coin extends Area2D {
   _ready() {
     this.bodyEntered.connect((body) => {
       if (body.name !== "Player") return;
+      (body as Node & { flash?(): void }).flash?.();
       this.getNode<Node & { addCoin(): void }>("../../HUD")?.addCoin();
       void this.sparkle();
       this.popText("+1");

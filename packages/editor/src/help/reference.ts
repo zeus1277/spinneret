@@ -139,6 +139,8 @@ _process(delta: number) {
     summary:
       "Plays animations from a .sprite.json made in the pixel editor (tag frames as idle, run…). For switching animations by rules, add an AnimationTree.",
     props: {
+      shader: "A .shader file that changes how it looks (see Sprite2D).",
+      shaderParams: "The shader's settings.",
       spriteFrames: "The .sprite.json with the sheet and its animations.",
       animation: "Which animation to show / play.",
       autoplay: "Start playing when the game starts.",

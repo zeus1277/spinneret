@@ -131,3 +131,35 @@ describe("readableShaderError", () => {
     );
   });
 });
+
+describe("AnimatedSprite2D shaders", () => {
+  it("has the shader properties too, saved with the scene", async () => {
+    const { AnimatedSprite2D } = await import("../src/index");
+    const a = new AnimatedSprite2D();
+    a.shader = "flash.shader";
+    a.shaderParams = { amount: 0.5 };
+    const copy = deserializeScene(serializeScene(a)) as InstanceType<typeof AnimatedSprite2D>;
+    expect(copy.shader).toBe("flash.shader");
+    expect(copy.shaderParams).toEqual({ amount: 0.5 });
+  });
+});
+
+describe("shaded sprites leaving the tree", () => {
+  it("free their GPU mesh, and rebuild it if they come back", async () => {
+    const s = await shadedSprite();
+    const root = new Node2D();
+    root.addChild(s);
+    s.prepareDraw();
+    const mesh = s.shaderObject!;
+    let disposed = 0;
+    mesh.geometry.addEventListener("dispose", () => disposed++);
+    mesh.material.addEventListener("dispose", () => disposed++);
+    root.removeChild(s);
+    expect(disposed).toBe(2);
+    expect(s.shaderObject).toBeNull();
+    root.addChild(s);
+    s.prepareDraw();
+    expect(s.shaderObject).not.toBeNull();
+    expect(s.usesShader()).toBe(true);
+  });
+});

@@ -1708,7 +1708,11 @@
               "spriteFrames": "assets/hero.sprite.json",
               "animation": "idle",
               "autoplay": true,
-              "speedScale": 1
+              "speedScale": 1,
+              "shader": "shaders/flash.shader",
+              "shaderParams": {
+                "flash_color": "#ffe066"
+              }
             },
             "children": []
           },
@@ -1887,6 +1891,49 @@
           }
         ],
         "script": "scripts/Hud.ts"
+      },
+      {
+        "type": "VirtualJoystick",
+        "name": "Stick",
+        "props": {
+          "anchor": "bottom-left",
+          "offset": [
+            20,
+            20
+          ],
+          "size": [
+            120,
+            120
+          ],
+          "visible": true,
+          "leftAction": "move_left",
+          "rightAction": "move_right",
+          "upAction": "move_forward",
+          "downAction": "move_back",
+          "deadzone": 0.2,
+          "showOn": "touch"
+        },
+        "children": []
+      },
+      {
+        "type": "TouchButton",
+        "name": "JumpButton",
+        "props": {
+          "anchor": "bottom-right",
+          "offset": [
+            24,
+            28
+          ],
+          "size": [
+            80,
+            80
+          ],
+          "visible": true,
+          "action": "jump",
+          "text": "\u25b2",
+          "showOn": "touch"
+        },
+        "children": []
       },
       {
         "type": "Label",

@@ -74,11 +74,12 @@ export class TouchButton extends TouchControl {
         border: "2px solid #ffffff80",
         color: "#fff",
         font: "bold 18px system-ui, sans-serif",
-        display: "flex",
         alignItems: "center",
         justifyContent: "center",
       });
     }
+    this.displayStyle = "flex"; // keeps the label centred
+    this.applyDisplay();
     this.size = [72, 72];
     this.text = "A";
     this.listen(

@@ -50,10 +50,11 @@ describe("TouchButton", () => {
     b.attachTree();
     expect((b.element as unknown as FakeElement).style.display).toBe("none");
     b.showOn = "always";
-    expect((b.element as unknown as FakeElement).style.display).toBe("");
+    expect((b.element as unknown as FakeElement).style.display).toBe("flex");
     setTouchscreenOverride(true);
     b.showOn = "touch";
-    expect((b.element as unknown as FakeElement).style.display).toBe("");
+    // Shown as a flex box, so its label stays centred.
+    expect((b.element as unknown as FakeElement).style.display).toBe("flex");
   });
 });
 

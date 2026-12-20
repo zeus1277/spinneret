@@ -78,8 +78,11 @@ export class Control extends Node {
     return this._visible;
   }
 
+  /** The CSS display used while shown ("" = the element's normal one). */
+  protected displayStyle = "";
+
   protected applyDisplay(): void {
-    if (this.element) this.element.style.display = this.shown() ? "" : "none";
+    if (this.element) this.element.style.display = this.shown() ? this.displayStyle : "none";
   }
 
   private layout() {

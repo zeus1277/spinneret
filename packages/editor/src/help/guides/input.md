@@ -26,4 +26,4 @@ _physicsProcess(delta: number) {
 New projects come with `move_left`, `move_right`, `move_forward`, `move_back`, `jump` and `ui_accept`. See [Input](help:ref-Input) for everything.
 
 ## Phones and tablets
-Add a **VirtualJoystick** and **TouchButton**s to your HUD. They press the same actions as keys, so `Input.isActionPressed` and `Input.getAxis` just work. See [Input recipes](help:howto-input).
+Add a **VirtualJoystick** and **TouchButton**s to your scene, anchored to the bottom corners. They press the same actions as keys, so `Input.isActionPressed` and `Input.getAxis` just work. See [Input recipes](help:howto-input).

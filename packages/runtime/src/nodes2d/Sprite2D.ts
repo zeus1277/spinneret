@@ -247,6 +247,12 @@ export class Sprite2D extends Node2D {
     return this.shaderMesh;
   }
 
+  /** Leaving the tree (e.g. queueFree): give the GPU memory back. It's rebuilt if the sprite is added again. */
+  override detachTree(): void {
+    this.disposeShaderMesh();
+    super.detachTree();
+  }
+
   private disposeShaderMesh() {
     if (!this.shaderMesh) return;
     this.shaderMesh.removeFromParent();

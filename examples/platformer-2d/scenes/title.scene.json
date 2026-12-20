@@ -152,6 +152,25 @@
         "children": []
       },
       {
+        "type": "Button",
+        "name": "Night",
+        "props": {
+          "anchor": "center",
+          "offset": [
+            0,
+            108
+          ],
+          "size": [
+            0,
+            0
+          ],
+          "visible": true,
+          "text": "\ud83c\udf19  Night",
+          "fontSize": 18
+        },
+        "children": []
+      },
+      {
         "type": "Label",
         "name": "Hint",
         "props": {

@@ -1,0 +1,2234 @@
+{
+  "version": 1,
+  "root": {
+    "type": "Node2D",
+    "name": "Night",
+    "props": {
+      "position": [
+        0,
+        0
+      ],
+      "rotationDegrees": 0,
+      "scale": [
+        1,
+        1
+      ],
+      "zIndex": 0,
+      "ySort": false,
+      "visible": true
+    },
+    "children": [
+      {
+        "type": "CanvasModulate",
+        "name": "Darkness",
+        "props": {
+          "color": "#1c1c34"
+        },
+        "children": []
+      },
+      {
+        "type": "Parallax2D",
+        "name": "Sky",
+        "props": {
+          "position": [
+            0,
+            0
+          ],
+          "rotationDegrees": 0,
+          "scale": [
+            1,
+            1
+          ],
+          "zIndex": -10,
+          "ySort": false,
+          "visible": true,
+          "scrollScale": [
+            0.5,
+            1
+          ],
+          "repeatSize": [
+            640,
+            0
+          ],
+          "autoscroll": [
+            0,
+            0
+          ]
+        },
+        "children": [
+          {
+            "type": "Sprite2D",
+            "name": "Background",
+            "props": {
+              "position": [
+                0,
+                0
+              ],
+              "rotationDegrees": 0,
+              "scale": [
+                1,
+                1
+              ],
+              "zIndex": 0,
+              "ySort": false,
+              "visible": true,
+              "texture": "assets/background.png",
+              "centered": false,
+              "flipH": false,
+              "flipV": false,
+              "hframes": 1,
+              "vframes": 1,
+              "frame": 0,
+              "modulate": "#ffffff"
+            },
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "TileMapLayer",
+        "name": "Decor",
+        "props": {
+          "position": [
+            0,
+            0
+          ],
+          "rotationDegrees": 0,
+          "scale": [
+            1,
+            1
+          ],
+          "zIndex": 0,
+          "ySort": false,
+          "visible": true,
+          "tileSet": "assets/tiles.tileset.json",
+          "cells": [
+            [
+              3,
+              9,
+              4
+            ],
+            [
+              4,
+              9,
+              5
+            ],
+            [
+              9,
+              9,
+              6
+            ],
+            [
+              15,
+              9,
+              5
+            ],
+            [
+              16,
+              9,
+              4
+            ],
+            [
+              21,
+              9,
+              7
+            ],
+            [
+              23,
+              9,
+              15
+            ],
+            [
+              29,
+              9,
+              5
+            ],
+            [
+              30,
+              9,
+              4
+            ],
+            [
+              35,
+              9,
+              6
+            ],
+            [
+              11,
+              5,
+              4
+            ],
+            [
+              37,
+              3,
+              5
+            ]
+          ]
+        },
+        "children": []
+      },
+      {
+        "type": "TileMapLayer",
+        "name": "Level",
+        "props": {
+          "position": [
+            0,
+            0
+          ],
+          "rotationDegrees": 0,
+          "scale": [
+            1,
+            1
+          ],
+          "zIndex": 0,
+          "ySort": false,
+          "visible": true,
+          "tileSet": "assets/tiles.tileset.json",
+          "cells": [
+            [
+              36,
+              4,
+              2,
+              0
+            ],
+            [
+              37,
+              4,
+              18,
+              0
+            ],
+            [
+              38,
+              4,
+              16,
+              0
+            ],
+            [
+              17,
+              5,
+              2,
+              0
+            ],
+            [
+              18,
+              5,
+              18,
+              0
+            ],
+            [
+              19,
+              5,
+              16,
+              0
+            ],
+            [
+              31,
+              5,
+              2,
+              0
+            ],
+            [
+              32,
+              5,
+              18,
+              0
+            ],
+            [
+              33,
+              5,
+              16,
+              0
+            ],
+            [
+              11,
+              6,
+              2,
+              0
+            ],
+            [
+              12,
+              6,
+              18,
+              0
+            ],
+            [
+              13,
+              6,
+              16,
+              0
+            ],
+            [
+              25,
+              7,
+              2,
+              0
+            ],
+            [
+              26,
+              7,
+              18,
+              0
+            ],
+            [
+              27,
+              7,
+              16,
+              0
+            ],
+            [
+              6,
+              8,
+              2,
+              0
+            ],
+            [
+              7,
+              8,
+              18,
+              0
+            ],
+            [
+              8,
+              8,
+              16,
+              0
+            ],
+            [
+              0,
+              10,
+              10,
+              0
+            ],
+            [
+              1,
+              10,
+              26,
+              0
+            ],
+            [
+              2,
+              10,
+              26,
+              0
+            ],
+            [
+              3,
+              10,
+              26,
+              0
+            ],
+            [
+              4,
+              10,
+              26,
+              0
+            ],
+            [
+              5,
+              10,
+              26,
+              0
+            ],
+            [
+              6,
+              10,
+              26,
+              0
+            ],
+            [
+              7,
+              10,
+              26,
+              0
+            ],
+            [
+              8,
+              10,
+              26,
+              0
+            ],
+            [
+              9,
+              10,
+              26,
+              0
+            ],
+            [
+              10,
+              10,
+              26,
+              0
+            ],
+            [
+              11,
+              10,
+              26,
+              0
+            ],
+            [
+              12,
+              10,
+              26,
+              0
+            ],
+            [
+              13,
+              10,
+              26,
+              0
+            ],
+            [
+              14,
+              10,
+              26,
+              0
+            ],
+            [
+              15,
+              10,
+              26,
+              0
+            ],
+            [
+              16,
+              10,
+              26,
+              0
+            ],
+            [
+              17,
+              10,
+              26,
+              0
+            ],
+            [
+              18,
+              10,
+              26,
+              0
+            ],
+            [
+              19,
+              10,
+              26,
+              0
+            ],
+            [
+              20,
+              10,
+              26,
+              0
+            ],
+            [
+              21,
+              10,
+              26,
+              0
+            ],
+            [
+              22,
+              10,
+              26,
+              0
+            ],
+            [
+              23,
+              10,
+              26,
+              0
+            ],
+            [
+              24,
+              10,
+              26,
+              0
+            ],
+            [
+              25,
+              10,
+              26,
+              0
+            ],
+            [
+              26,
+              10,
+              26,
+              0
+            ],
+            [
+              27,
+              10,
+              26,
+              0
+            ],
+            [
+              28,
+              10,
+              26,
+              0
+            ],
+            [
+              29,
+              10,
+              26,
+              0
+            ],
+            [
+              30,
+              10,
+              26,
+              0
+            ],
+            [
+              31,
+              10,
+              26,
+              0
+            ],
+            [
+              32,
+              10,
+              26,
+              0
+            ],
+            [
+              33,
+              10,
+              26,
+              0
+            ],
+            [
+              34,
+              10,
+              26,
+              0
+            ],
+            [
+              35,
+              10,
+              26,
+              0
+            ],
+            [
+              36,
+              10,
+              26,
+              0
+            ],
+            [
+              37,
+              10,
+              26,
+              0
+            ],
+            [
+              38,
+              10,
+              26,
+              0
+            ],
+            [
+              39,
+              10,
+              24,
+              0
+            ],
+            [
+              0,
+              11,
+              3,
+              0
+            ],
+            [
+              1,
+              11,
+              19,
+              0
+            ],
+            [
+              2,
+              11,
+              19,
+              0
+            ],
+            [
+              3,
+              11,
+              19,
+              0
+            ],
+            [
+              4,
+              11,
+              19,
+              0
+            ],
+            [
+              5,
+              11,
+              19,
+              0
+            ],
+            [
+              6,
+              11,
+              19,
+              0
+            ],
+            [
+              7,
+              11,
+              19,
+              0
+            ],
+            [
+              8,
+              11,
+              19,
+              0
+            ],
+            [
+              9,
+              11,
+              19,
+              0
+            ],
+            [
+              10,
+              11,
+              19,
+              0
+            ],
+            [
+              11,
+              11,
+              19,
+              0
+            ],
+            [
+              12,
+              11,
+              19,
+              0
+            ],
+            [
+              13,
+              11,
+              19,
+              0
+            ],
+            [
+              14,
+              11,
+              19,
+              0
+            ],
+            [
+              15,
+              11,
+              19,
+              0
+            ],
+            [
+              16,
+              11,
+              19,
+              0
+            ],
+            [
+              17,
+              11,
+              19,
+              0
+            ],
+            [
+              18,
+              11,
+              19,
+              0
+            ],
+            [
+              19,
+              11,
+              19,
+              0
+            ],
+            [
+              20,
+              11,
+              19,
+              0
+            ],
+            [
+              21,
+              11,
+              19,
+              0
+            ],
+            [
+              22,
+              11,
+              19,
+              0
+            ],
+            [
+              23,
+              11,
+              19,
+              0
+            ],
+            [
+              24,
+              11,
+              19,
+              0
+            ],
+            [
+              25,
+              11,
+              19,
+              0
+            ],
+            [
+              26,
+              11,
+              19,
+              0
+            ],
+            [
+              27,
+              11,
+              19,
+              0
+            ],
+            [
+              28,
+              11,
+              19,
+              0
+            ],
+            [
+              29,
+              11,
+              19,
+              0
+            ],
+            [
+              30,
+              11,
+              19,
+              0
+            ],
+            [
+              31,
+              11,
+              19,
+              0
+            ],
+            [
+              32,
+              11,
+              19,
+              0
+            ],
+            [
+              33,
+              11,
+              19,
+              0
+            ],
+            [
+              34,
+              11,
+              19,
+              0
+            ],
+            [
+              35,
+              11,
+              19,
+              0
+            ],
+            [
+              36,
+              11,
+              19,
+              0
+            ],
+            [
+              37,
+              11,
+              19,
+              0
+            ],
+            [
+              38,
+              11,
+              19,
+              0
+            ],
+            [
+              39,
+              11,
+              17,
+              0
+            ],
+            [
+              20,
+              8,
+              13
+            ],
+            [
+              21,
+              8,
+              13
+            ],
+            [
+              22,
+              8,
+              13
+            ]
+          ],
+          "castShadows": true
+        },
+        "children": []
+      },
+      {
+        "type": "StaticBody2D",
+        "name": "LeftWall",
+        "props": {
+          "position": [
+            -8,
+            90
+          ],
+          "rotationDegrees": 0,
+          "scale": [
+            1,
+            1
+          ],
+          "zIndex": 0,
+          "ySort": false,
+          "visible": true
+        },
+        "children": [
+          {
+            "type": "CollisionShape2D",
+            "name": "Shape",
+            "props": {
+              "position": [
+                0,
+                0
+              ],
+              "rotationDegrees": 0,
+              "scale": [
+                1,
+                1
+              ],
+              "zIndex": 0,
+              "ySort": false,
+              "visible": true,
+              "shape": {
+                "kind": "rect",
+                "size": [
+                  16,
+                  400
+                ]
+              }
+            },
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "StaticBody2D",
+        "name": "RightWall",
+        "props": {
+          "position": [
+            648,
+            90
+          ],
+          "rotationDegrees": 0,
+          "scale": [
+            1,
+            1
+          ],
+          "zIndex": 0,
+          "ySort": false,
+          "visible": true
+        },
+        "children": [
+          {
+            "type": "CollisionShape2D",
+            "name": "Shape",
+            "props": {
+              "position": [
+                0,
+                0
+              ],
+              "rotationDegrees": 0,
+              "scale": [
+                1,
+                1
+              ],
+              "zIndex": 0,
+              "ySort": false,
+              "visible": true,
+              "shape": {
+                "kind": "rect",
+                "size": [
+                  16,
+                  400
+                ]
+              }
+            },
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "StaticBody2D",
+        "name": "Lift",
+        "script": "scripts/Lift.ts",
+        "props": {
+          "position": [
+            248,
+            136
+          ],
+          "rotationDegrees": 0,
+          "scale": [
+            1,
+            1
+          ],
+          "zIndex": 0,
+          "ySort": false,
+          "visible": true
+        },
+        "children": [
+          {
+            "type": "CollisionShape2D",
+            "name": "Shape",
+            "props": {
+              "position": [
+                0,
+                -5
+              ],
+              "rotationDegrees": 0,
+              "scale": [
+                1,
+                1
+              ],
+              "zIndex": 0,
+              "ySort": false,
+              "visible": true,
+              "shape": {
+                "kind": "rect",
+                "size": [
+                  48,
+                  6
+                ]
+              },
+              "oneWay": true
+            },
+            "children": []
+          },
+          {
+            "type": "Sprite2D",
+            "name": "Plank-16",
+            "props": {
+              "position": [
+                -16,
+                0
+              ],
+              "rotationDegrees": 0,
+              "scale": [
+                1,
+                1
+              ],
+              "zIndex": 0,
+              "ySort": false,
+              "visible": true,
+              "texture": "assets/tiles.png",
+              "centered": true,
+              "flipH": false,
+              "flipV": false,
+              "hframes": 8,
+              "vframes": 4,
+              "frame": 13,
+              "modulate": "#ffffff"
+            },
+            "children": []
+          },
+          {
+            "type": "Sprite2D",
+            "name": "Plank0",
+            "props": {
+              "position": [
+                0,
+                0
+              ],
+              "rotationDegrees": 0,
+              "scale": [
+                1,
+                1
+              ],
+              "zIndex": 0,
+              "ySort": false,
+              "visible": true,
+              "texture": "assets/tiles.png",
+              "centered": true,
+              "flipH": false,
+              "flipV": false,
+              "hframes": 8,
+              "vframes": 4,
+              "frame": 13,
+              "modulate": "#ffffff"
+            },
+            "children": []
+          },
+          {
+            "type": "Sprite2D",
+            "name": "Plank16",
+            "props": {
+              "position": [
+                16,
+                0
+              ],
+              "rotationDegrees": 0,
+              "scale": [
+                1,
+                1
+              ],
+              "zIndex": 0,
+              "ySort": false,
+              "visible": true,
+              "texture": "assets/tiles.png",
+              "centered": true,
+              "flipH": false,
+              "flipV": false,
+              "hframes": 8,
+              "vframes": 4,
+              "frame": 13,
+              "modulate": "#ffffff"
+            },
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "Node2D",
+        "name": "Coins",
+        "props": {
+          "position": [
+            0,
+            0
+          ],
+          "rotationDegrees": 0,
+          "scale": [
+            1,
+            1
+          ],
+          "zIndex": 0,
+          "ySort": false,
+          "visible": true
+        },
+        "children": [
+          {
+            "type": "Area2D",
+            "name": "Coin1",
+            "script": "scripts/Coin.ts",
+            "props": {
+              "position": [
+                120,
+                116
+              ],
+              "rotationDegrees": 0,
+              "scale": [
+                1,
+                1
+              ],
+              "zIndex": 0,
+              "ySort": false,
+              "visible": true,
+              "groups": "coins"
+            },
+            "children": [
+              {
+                "type": "AnimatedSprite2D",
+                "name": "Sprite",
+                "props": {
+                  "position": [
+                    0,
+                    0
+                  ],
+                  "rotationDegrees": 0,
+                  "scale": [
+                    1,
+                    1
+                  ],
+                  "zIndex": 0,
+                  "ySort": false,
+                  "visible": true,
+                  "centered": true,
+                  "flipH": false,
+                  "flipV": false,
+                  "modulate": "#ffffff",
+                  "spriteFrames": "assets/coin.sprite.json",
+                  "animation": "spin",
+                  "autoplay": true,
+                  "speedScale": 1
+                },
+                "children": []
+              },
+              {
+                "type": "CollisionShape2D",
+                "name": "Shape",
+                "props": {
+                  "position": [
+                    0,
+                    0
+                  ],
+                  "rotationDegrees": 0,
+                  "scale": [
+                    1,
+                    1
+                  ],
+                  "zIndex": 0,
+                  "ySort": false,
+                  "visible": true,
+                  "shape": {
+                    "kind": "circle",
+                    "size": [
+                      8,
+                      8
+                    ]
+                  }
+                },
+                "children": []
+              },
+              {
+                "type": "PointLight2D",
+                "name": "Glow",
+                "props": {
+                  "position": [
+                    0,
+                    0
+                  ],
+                  "rotationDegrees": 0,
+                  "scale": [
+                    1,
+                    1
+                  ],
+                  "zIndex": 0,
+                  "ySort": false,
+                  "visible": true,
+                  "color": "#ffd84a",
+                  "energy": 0.8,
+                  "range": 22,
+                  "falloff": 1,
+                  "shadows": false,
+                  "enabled": true
+                },
+                "children": []
+              }
+            ]
+          },
+          {
+            "type": "Area2D",
+            "name": "Coin2",
+            "script": "scripts/Coin.ts",
+            "props": {
+              "position": [
+                200,
+                84
+              ],
+              "rotationDegrees": 0,
+              "scale": [
+                1,
+                1
+              ],
+              "zIndex": 0,
+              "ySort": false,
+              "visible": true,
+              "groups": "coins"
+            },
+            "children": [
+              {
+                "type": "AnimatedSprite2D",
+                "name": "Sprite",
+                "props": {
+                  "position": [
+                    0,
+                    0
+                  ],
+                  "rotationDegrees": 0,
+                  "scale": [
+                    1,
+                    1
+                  ],
+                  "zIndex": 0,
+                  "ySort": false,
+                  "visible": true,
+                  "centered": true,
+                  "flipH": false,
+                  "flipV": false,
+                  "modulate": "#ffffff",
+                  "spriteFrames": "assets/coin.sprite.json",
+                  "animation": "spin",
+                  "autoplay": true,
+                  "speedScale": 1
+                },
+                "children": []
+              },
+              {
+                "type": "CollisionShape2D",
+                "name": "Shape",
+                "props": {
+                  "position": [
+                    0,
+                    0
+                  ],
+                  "rotationDegrees": 0,
+                  "scale": [
+                    1,
+                    1
+                  ],
+                  "zIndex": 0,
+                  "ySort": false,
+                  "visible": true,
+                  "shape": {
+                    "kind": "circle",
+                    "size": [
+                      8,
+                      8
+                    ]
+                  }
+                },
+                "children": []
+              },
+              {
+                "type": "PointLight2D",
+                "name": "Glow",
+                "props": {
+                  "position": [
+                    0,
+                    0
+                  ],
+                  "rotationDegrees": 0,
+                  "scale": [
+                    1,
+                    1
+                  ],
+                  "zIndex": 0,
+                  "ySort": false,
+                  "visible": true,
+                  "color": "#ffd84a",
+                  "energy": 0.8,
+                  "range": 22,
+                  "falloff": 1,
+                  "shadows": false,
+                  "enabled": true
+                },
+                "children": []
+              }
+            ]
+          },
+          {
+            "type": "Area2D",
+            "name": "Coin3",
+            "script": "scripts/Coin.ts",
+            "props": {
+              "position": [
+                296,
+                68
+              ],
+              "rotationDegrees": 0,
+              "scale": [
+                1,
+                1
+              ],
+              "zIndex": 0,
+              "ySort": false,
+              "visible": true,
+              "groups": "coins"
+            },
+            "children": [
+              {
+                "type": "AnimatedSprite2D",
+                "name": "Sprite",
+                "props": {
+                  "position": [
+                    0,
+                    0
+                  ],
+                  "rotationDegrees": 0,
+                  "scale": [
+                    1,
+                    1
+                  ],
+                  "zIndex": 0,
+                  "ySort": false,
+                  "visible": true,
+                  "centered": true,
+                  "flipH": false,
+                  "flipV": false,
+                  "modulate": "#ffffff",
+                  "spriteFrames": "assets/coin.sprite.json",
+                  "animation": "spin",
+                  "autoplay": true,
+                  "speedScale": 1
+                },
+                "children": []
+              },
+              {
+                "type": "CollisionShape2D",
+                "name": "Shape",
+                "props": {
+                  "position": [
+                    0,
+                    0
+                  ],
+                  "rotationDegrees": 0,
+                  "scale": [
+                    1,
+                    1
+                  ],
+                  "zIndex": 0,
+                  "ySort": false,
+                  "visible": true,
+                  "shape": {
+                    "kind": "circle",
+                    "size": [
+                      8,
+                      8
+                    ]
+                  }
+                },
+                "children": []
+              },
+              {
+                "type": "PointLight2D",
+                "name": "Glow",
+                "props": {
+                  "position": [
+                    0,
+                    0
+                  ],
+                  "rotationDegrees": 0,
+                  "scale": [
+                    1,
+                    1
+                  ],
+                  "zIndex": 0,
+                  "ySort": false,
+                  "visible": true,
+                  "color": "#ffd84a",
+                  "energy": 0.8,
+                  "range": 22,
+                  "falloff": 1,
+                  "shadows": false,
+                  "enabled": true
+                },
+                "children": []
+              }
+            ]
+          },
+          {
+            "type": "Area2D",
+            "name": "Coin4",
+            "script": "scripts/Coin.ts",
+            "props": {
+              "position": [
+                424,
+                100
+              ],
+              "rotationDegrees": 0,
+              "scale": [
+                1,
+                1
+              ],
+              "zIndex": 0,
+              "ySort": false,
+              "visible": true,
+              "groups": "coins"
+            },
+            "children": [
+              {
+                "type": "AnimatedSprite2D",
+                "name": "Sprite",
+                "props": {
+                  "position": [
+                    0,
+                    0
+                  ],
+                  "rotationDegrees": 0,
+                  "scale": [
+                    1,
+                    1
+                  ],
+                  "zIndex": 0,
+                  "ySort": false,
+                  "visible": true,
+                  "centered": true,
+                  "flipH": false,
+                  "flipV": false,
+                  "modulate": "#ffffff",
+                  "spriteFrames": "assets/coin.sprite.json",
+                  "animation": "spin",
+                  "autoplay": true,
+                  "speedScale": 1
+                },
+                "children": []
+              },
+              {
+                "type": "CollisionShape2D",
+                "name": "Shape",
+                "props": {
+                  "position": [
+                    0,
+                    0
+                  ],
+                  "rotationDegrees": 0,
+                  "scale": [
+                    1,
+                    1
+                  ],
+                  "zIndex": 0,
+                  "ySort": false,
+                  "visible": true,
+                  "shape": {
+                    "kind": "circle",
+                    "size": [
+                      8,
+                      8
+                    ]
+                  }
+                },
+                "children": []
+              },
+              {
+                "type": "PointLight2D",
+                "name": "Glow",
+                "props": {
+                  "position": [
+                    0,
+                    0
+                  ],
+                  "rotationDegrees": 0,
+                  "scale": [
+                    1,
+                    1
+                  ],
+                  "zIndex": 0,
+                  "ySort": false,
+                  "visible": true,
+                  "color": "#ffd84a",
+                  "energy": 0.8,
+                  "range": 22,
+                  "falloff": 1,
+                  "shadows": false,
+                  "enabled": true
+                },
+                "children": []
+              }
+            ]
+          },
+          {
+            "type": "Area2D",
+            "name": "Coin5",
+            "script": "scripts/Coin.ts",
+            "props": {
+              "position": [
+                520,
+                68
+              ],
+              "rotationDegrees": 0,
+              "scale": [
+                1,
+                1
+              ],
+              "zIndex": 0,
+              "ySort": false,
+              "visible": true,
+              "groups": "coins"
+            },
+            "children": [
+              {
+                "type": "AnimatedSprite2D",
+                "name": "Sprite",
+                "props": {
+                  "position": [
+                    0,
+                    0
+                  ],
+                  "rotationDegrees": 0,
+                  "scale": [
+                    1,
+                    1
+                  ],
+                  "zIndex": 0,
+                  "ySort": false,
+                  "visible": true,
+                  "centered": true,
+                  "flipH": false,
+                  "flipV": false,
+                  "modulate": "#ffffff",
+                  "spriteFrames": "assets/coin.sprite.json",
+                  "animation": "spin",
+                  "autoplay": true,
+                  "speedScale": 1
+                },
+                "children": []
+              },
+              {
+                "type": "CollisionShape2D",
+                "name": "Shape",
+                "props": {
+                  "position": [
+                    0,
+                    0
+                  ],
+                  "rotationDegrees": 0,
+                  "scale": [
+                    1,
+                    1
+                  ],
+                  "zIndex": 0,
+                  "ySort": false,
+                  "visible": true,
+                  "shape": {
+                    "kind": "circle",
+                    "size": [
+                      8,
+                      8
+                    ]
+                  }
+                },
+                "children": []
+              },
+              {
+                "type": "PointLight2D",
+                "name": "Glow",
+                "props": {
+                  "position": [
+                    0,
+                    0
+                  ],
+                  "rotationDegrees": 0,
+                  "scale": [
+                    1,
+                    1
+                  ],
+                  "zIndex": 0,
+                  "ySort": false,
+                  "visible": true,
+                  "color": "#ffd84a",
+                  "energy": 0.8,
+                  "range": 22,
+                  "falloff": 1,
+                  "shadows": false,
+                  "enabled": true
+                },
+                "children": []
+              }
+            ]
+          },
+          {
+            "type": "Area2D",
+            "name": "Coin6",
+            "script": "scripts/Coin.ts",
+            "props": {
+              "position": [
+                600,
+                52
+              ],
+              "rotationDegrees": 0,
+              "scale": [
+                1,
+                1
+              ],
+              "zIndex": 0,
+              "ySort": false,
+              "visible": true,
+              "groups": "coins"
+            },
+            "children": [
+              {
+                "type": "AnimatedSprite2D",
+                "name": "Sprite",
+                "props": {
+                  "position": [
+                    0,
+                    0
+                  ],
+                  "rotationDegrees": 0,
+                  "scale": [
+                    1,
+                    1
+                  ],
+                  "zIndex": 0,
+                  "ySort": false,
+                  "visible": true,
+                  "centered": true,
+                  "flipH": false,
+                  "flipV": false,
+                  "modulate": "#ffffff",
+                  "spriteFrames": "assets/coin.sprite.json",
+                  "animation": "spin",
+                  "autoplay": true,
+                  "speedScale": 1
+                },
+                "children": []
+              },
+              {
+                "type": "CollisionShape2D",
+                "name": "Shape",
+                "props": {
+                  "position": [
+                    0,
+                    0
+                  ],
+                  "rotationDegrees": 0,
+                  "scale": [
+                    1,
+                    1
+                  ],
+                  "zIndex": 0,
+                  "ySort": false,
+                  "visible": true,
+                  "shape": {
+                    "kind": "circle",
+                    "size": [
+                      8,
+                      8
+                    ]
+                  }
+                },
+                "children": []
+              },
+              {
+                "type": "PointLight2D",
+                "name": "Glow",
+                "props": {
+                  "position": [
+                    0,
+                    0
+                  ],
+                  "rotationDegrees": 0,
+                  "scale": [
+                    1,
+                    1
+                  ],
+                  "zIndex": 0,
+                  "ySort": false,
+                  "visible": true,
+                  "color": "#ffd84a",
+                  "energy": 0.8,
+                  "range": 22,
+                  "falloff": 1,
+                  "shadows": false,
+                  "enabled": true
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "AnimationPlayer",
+        "name": "Bob",
+        "props": {
+          "animations": {
+            "bob": {
+              "length": 1.2,
+              "loop": true,
+              "tracks": [
+                {
+                  "path": "Coins/Coin1/Sprite",
+                  "prop": "position",
+                  "keys": [
+                    {
+                      "t": 0,
+                      "v": [
+                        0,
+                        0
+                      ],
+                      "ease": "inOut"
+                    },
+                    {
+                      "t": 0.6,
+                      "v": [
+                        0,
+                        -3
+                      ],
+                      "ease": "inOut"
+                    },
+                    {
+                      "t": 1.2,
+                      "v": [
+                        0,
+                        0
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "path": "Coins/Coin2/Sprite",
+                  "prop": "position",
+                  "keys": [
+                    {
+                      "t": 0,
+                      "v": [
+                        0,
+                        0
+                      ],
+                      "ease": "inOut"
+                    },
+                    {
+                      "t": 0.6,
+                      "v": [
+                        0,
+                        -3
+                      ],
+                      "ease": "inOut"
+                    },
+                    {
+                      "t": 1.2,
+                      "v": [
+                        0,
+                        0
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "path": "Coins/Coin3/Sprite",
+                  "prop": "position",
+                  "keys": [
+                    {
+                      "t": 0,
+                      "v": [
+                        0,
+                        0
+                      ],
+                      "ease": "inOut"
+                    },
+                    {
+                      "t": 0.6,
+                      "v": [
+                        0,
+                        -3
+                      ],
+                      "ease": "inOut"
+                    },
+                    {
+                      "t": 1.2,
+                      "v": [
+                        0,
+                        0
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "path": "Coins/Coin4/Sprite",
+                  "prop": "position",
+                  "keys": [
+                    {
+                      "t": 0,
+                      "v": [
+                        0,
+                        0
+                      ],
+                      "ease": "inOut"
+                    },
+                    {
+                      "t": 0.6,
+                      "v": [
+                        0,
+                        -3
+                      ],
+                      "ease": "inOut"
+                    },
+                    {
+                      "t": 1.2,
+                      "v": [
+                        0,
+                        0
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "path": "Coins/Coin5/Sprite",
+                  "prop": "position",
+                  "keys": [
+                    {
+                      "t": 0,
+                      "v": [
+                        0,
+                        0
+                      ],
+                      "ease": "inOut"
+                    },
+                    {
+                      "t": 0.6,
+                      "v": [
+                        0,
+                        -3
+                      ],
+                      "ease": "inOut"
+                    },
+                    {
+                      "t": 1.2,
+                      "v": [
+                        0,
+                        0
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "path": "Coins/Coin6/Sprite",
+                  "prop": "position",
+                  "keys": [
+                    {
+                      "t": 0,
+                      "v": [
+                        0,
+                        0
+                      ],
+                      "ease": "inOut"
+                    },
+                    {
+                      "t": 0.6,
+                      "v": [
+                        0,
+                        -3
+                      ],
+                      "ease": "inOut"
+                    },
+                    {
+                      "t": 1.2,
+                      "v": [
+                        0,
+                        0
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "autoplay": "bob",
+          "speedScale": 1
+        },
+        "children": []
+      },
+      {
+        "type": "PointLight2D",
+        "name": "Torch1",
+        "script": "scripts/Torch.ts",
+        "props": {
+          "position": [
+            120,
+            64
+          ],
+          "rotationDegrees": 0,
+          "scale": [
+            1,
+            1
+          ],
+          "zIndex": 0,
+          "ySort": false,
+          "visible": true,
+          "color": "#ff8a3d",
+          "energy": 1.4,
+          "range": 150,
+          "falloff": 1.2,
+          "shadows": true,
+          "enabled": true
+        },
+        "children": []
+      },
+      {
+        "type": "PointLight2D",
+        "name": "Torch2",
+        "script": "scripts/Torch.ts",
+        "props": {
+          "position": [
+            360,
+            40
+          ],
+          "rotationDegrees": 0,
+          "scale": [
+            1,
+            1
+          ],
+          "zIndex": 0,
+          "ySort": false,
+          "visible": true,
+          "color": "#ff8a3d",
+          "energy": 1.4,
+          "range": 150,
+          "falloff": 1.2,
+          "shadows": true,
+          "enabled": true
+        },
+        "children": []
+      },
+      {
+        "type": "PointLight2D",
+        "name": "Torch3",
+        "script": "scripts/Torch.ts",
+        "props": {
+          "position": [
+            560,
+            24
+          ],
+          "rotationDegrees": 0,
+          "scale": [
+            1,
+            1
+          ],
+          "zIndex": 0,
+          "ySort": false,
+          "visible": true,
+          "color": "#ff8a3d",
+          "energy": 1.4,
+          "range": 150,
+          "falloff": 1.2,
+          "shadows": true,
+          "enabled": true
+        },
+        "children": []
+      },
+      {
+        "type": "CharacterBody2D",
+        "name": "Player",
+        "script": "scripts/Player.ts",
+        "props": {
+          "position": [
+            40,
+            140
+          ],
+          "rotationDegrees": 0,
+          "scale": [
+            1,
+            1
+          ],
+          "zIndex": 0,
+          "ySort": false,
+          "visible": true
+        },
+        "children": [
+          {
+            "type": "AnimatedSprite2D",
+            "name": "Sprite",
+            "props": {
+              "position": [
+                0,
+                0
+              ],
+              "rotationDegrees": 0,
+              "scale": [
+                1,
+                1
+              ],
+              "zIndex": 1,
+              "ySort": false,
+              "visible": true,
+              "centered": true,
+              "flipH": false,
+              "flipV": false,
+              "modulate": "#ffffff",
+              "spriteFrames": "assets/hero.sprite.json",
+              "animation": "idle",
+              "autoplay": true,
+              "speedScale": 1,
+              "shader": "shaders/flash.shader",
+              "shaderParams": {
+                "flash_color": "#ffe066"
+              }
+            },
+            "children": []
+          },
+          {
+            "type": "CollisionShape2D",
+            "name": "Shape",
+            "props": {
+              "position": [
+                0,
+                1.5
+              ],
+              "rotationDegrees": 0,
+              "scale": [
+                1,
+                1
+              ],
+              "zIndex": 0,
+              "ySort": false,
+              "visible": true,
+              "shape": {
+                "kind": "rect",
+                "size": [
+                  10,
+                  13
+                ]
+              }
+            },
+            "children": []
+          },
+          {
+            "type": "Camera2D",
+            "name": "Camera2D",
+            "props": {
+              "position": [
+                0,
+                0
+              ],
+              "rotationDegrees": 0,
+              "scale": [
+                1,
+                1
+              ],
+              "zIndex": 0,
+              "ySort": false,
+              "visible": true,
+              "current": true,
+              "zoom": 1,
+              "smoothing": 6,
+              "limitLeft": 0,
+              "limitTop": 0,
+              "limitRight": 640,
+              "limitBottom": 180
+            },
+            "children": []
+          },
+          {
+            "type": "AudioPlayer",
+            "name": "JumpSound",
+            "props": {
+              "stream": "assets/jump.wav",
+              "volume": 0.5,
+              "loop": false,
+              "autoplay": false
+            },
+            "children": []
+          },
+          {
+            "type": "AnimationTree",
+            "name": "AnimationTree",
+            "props": {
+              "target": "../Sprite",
+              "machine": {
+                "start": "idle",
+                "states": [
+                  {
+                    "name": "idle",
+                    "animation": "idle",
+                    "x": 0,
+                    "y": 0
+                  },
+                  {
+                    "name": "run",
+                    "animation": "run",
+                    "x": 220,
+                    "y": 0
+                  },
+                  {
+                    "name": "jump",
+                    "animation": "jump",
+                    "x": 110,
+                    "y": 110
+                  }
+                ],
+                "transitions": [
+                  {
+                    "from": "idle",
+                    "to": "run",
+                    "condition": "onFloor && moving"
+                  },
+                  {
+                    "from": "run",
+                    "to": "idle",
+                    "condition": "onFloor && !moving"
+                  },
+                  {
+                    "from": "*",
+                    "to": "jump",
+                    "condition": "!onFloor"
+                  },
+                  {
+                    "from": "jump",
+                    "to": "idle",
+                    "condition": "onFloor && !moving"
+                  },
+                  {
+                    "from": "jump",
+                    "to": "run",
+                    "condition": "onFloor && moving"
+                  }
+                ]
+              },
+              "active": true
+            },
+            "children": []
+          },
+          {
+            "type": "PointLight2D",
+            "name": "Lamp",
+            "props": {
+              "position": [
+                0,
+                0
+              ],
+              "rotationDegrees": 0,
+              "scale": [
+                1,
+                1
+              ],
+              "zIndex": 0,
+              "ySort": false,
+              "visible": true,
+              "color": "#ffe0b0",
+              "energy": 1.1,
+              "range": 96,
+              "falloff": 1,
+              "shadows": true,
+              "enabled": true
+            },
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "Panel",
+        "name": "HUD",
+        "props": {
+          "anchor": "top-left",
+          "offset": [
+            12,
+            12
+          ],
+          "size": [
+            230,
+            40
+          ],
+          "visible": true,
+          "color": "#1b1f2a",
+          "opacity": 0.55
+        },
+        "children": [
+          {
+            "type": "Label",
+            "name": "Score",
+            "props": {
+              "anchor": "left",
+              "offset": [
+                12,
+                0
+              ],
+              "size": [
+                0,
+                0
+              ],
+              "visible": true,
+              "text": "Coins: 0",
+              "fontSize": 18,
+              "color": "#ffe27a"
+            },
+            "children": []
+          },
+          {
+            "type": "AudioPlayer",
+            "name": "CoinSound",
+            "props": {
+              "stream": "assets/coin.wav",
+              "volume": 0.4,
+              "loop": false,
+              "autoplay": false
+            },
+            "children": []
+          }
+        ],
+        "script": "scripts/Hud.ts"
+      },
+      {
+        "type": "VirtualJoystick",
+        "name": "Stick",
+        "props": {
+          "anchor": "bottom-left",
+          "offset": [
+            20,
+            20
+          ],
+          "size": [
+            120,
+            120
+          ],
+          "visible": true,
+          "leftAction": "move_left",
+          "rightAction": "move_right",
+          "upAction": "move_forward",
+          "downAction": "move_back",
+          "deadzone": 0.2,
+          "showOn": "touch"
+        },
+        "children": []
+      },
+      {
+        "type": "TouchButton",
+        "name": "JumpButton",
+        "props": {
+          "anchor": "bottom-right",
+          "offset": [
+            24,
+            28
+          ],
+          "size": [
+            80,
+            80
+          ],
+          "visible": true,
+          "action": "jump",
+          "text": "\u25b2",
+          "showOn": "touch"
+        },
+        "children": []
+      },
+      {
+        "type": "Label",
+        "name": "Help",
+        "props": {
+          "anchor": "bottom",
+          "offset": [
+            0,
+            14
+          ],
+          "size": [
+            0,
+            0
+          ],
+          "visible": true,
+          "text": "A/D or \u2190/\u2192 to run  \u00b7  Space to jump  \u00b7  \u2193 to drop through planks",
+          "fontSize": 14,
+          "color": "#ffffff"
+        },
+        "children": []
+      },
+      {
+        "type": "ScreenShader",
+        "name": "Vignette",
+        "props": {
+          "shader": "shaders/vignette.shader",
+          "shaderParams": {
+            "strength": 0.7
+          },
+          "enabled": true
+        },
+        "children": []
+      }
+    ]
+  }
+}

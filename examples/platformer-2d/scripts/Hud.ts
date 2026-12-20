@@ -1,4 +1,4 @@
-import { Panel, Label, AudioPlayer, Game } from "@engine/runtime";
+import { Panel, Label, AudioPlayer, Game, Input } from "@engine/runtime";
 import type Global from "./Global";
 
 /** Shows coins and time; when every coin is collected, saves the time and goes back to the title. */
@@ -11,6 +11,9 @@ export default class Hud extends Panel {
 
   _ready() {
     this.total = Game.getNodesInGroup("coins").length;
+    // On phones the on-screen controls are showing, so explain those instead of keys.
+    const help = this.getNode<Label>("../Help");
+    if (help && Input.isTouchscreen()) help.text = "Stick to run  ·  ▲ to jump  ·  pull down on a plank to drop";
     this.refresh();
   }
 

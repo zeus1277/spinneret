@@ -28,6 +28,8 @@ export class AnimatedSprite2D extends Sprite2D {
     { name: "flipH", kind: "boolean" },
     { name: "flipV", kind: "boolean" },
     { name: "modulate", kind: "color" },
+    { name: "shader", kind: "file", options: [".shader"] },
+    { name: "shaderParams", kind: "shaderParams" },
   ];
 
   /** Fired when a non-looping animation reaches its last frame. */

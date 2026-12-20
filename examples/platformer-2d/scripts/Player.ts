@@ -13,6 +13,8 @@ export default class Player extends CharacterBody2D {
   /** Forgiveness timers: jump a moment after leaving a ledge, or a moment before landing. */
   private coyote = 0;
   private jumpBuffer = 0;
+  /** 1 = full flash (shaders/flash.shader on the sprite), fading back to 0. */
+  private flashAmount = 0;
 
   _ready() {
     this.sprite = this.getNode<AnimatedSprite2D>("Sprite");
@@ -21,9 +23,17 @@ export default class Player extends CharacterBody2D {
     this.start = this.position.toArray();
   }
 
-  _process() {
+  _process(delta: number) {
     if (Input.isActionJustPressed("jump")) this.jumpBuffer = 0.12;
     this.animate();
+    this.flashAmount = Math.max(0, this.flashAmount - delta * 4);
+    this.sprite?.setShaderParam("amount", this.flashAmount);
+  }
+
+  /** A quick golden flash (when grabbing a coin). */
+  flash() {
+    this.flashAmount = 0.8;
+    this.sprite?.setShaderParam("amount", this.flashAmount);
   }
 
   _physicsProcess(delta: number) {

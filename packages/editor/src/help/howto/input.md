@@ -77,10 +77,10 @@ Call `Input.loadBindings()` once at startup (e.g. in an autoload) so saved contr
 
 ## How do I make my game work on phones and tablets?
 <!-- keywords: mobile, phone, tablet, touch, touchscreen, on-screen controls, virtual joystick, ios, android -->
-Add on-screen controls to the HUD. They press the same actions as the keyboard, so your scripts stay the same:
+Add on-screen controls to the scene. They press the same actions as the keyboard, so your scripts stay the same:
 
-1. Add a **VirtualJoystick** to your HUD Panel, **Anchor** `bottom-left`, **Offset** `[24, -24]`.
-2. Add a **TouchButton**, **Anchor** `bottom-right`, **Action** `jump`, **Text** `▲`.
+1. Add a **VirtualJoystick** to the scene's top node (not inside a small Panel: a control's **Anchor** is a corner of its parent). **Anchor** `bottom-left`, **Offset** `[20, 20]` (20 px in from each edge).
+2. Add a **TouchButton** the same way, **Anchor** `bottom-right`, **Offset** `[24, 28]`, **Action** `jump`, **Text** `▲`.
 3. Leave **Show On** at `touch`: they only appear on touch screens (and in the editor, so you can place them).
 
 Taps on the game also count as the left mouse button. Pinch-zoom and page scrolling are switched off on the game page.
