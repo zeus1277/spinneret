@@ -111,6 +111,9 @@ export class CharacterBody2D extends PhysicsBody2D {
       this.position.y += this.velocity.y * delta;
       return;
     }
+    // A script set the position since the last move (a respawn): bring the physics body along first.
+    const g = this.globalPosition;
+    if (this.synced && h.teleport && (Math.abs(g.x - this.synced.x) > 1e-3 || Math.abs(g.y - this.synced.y) > 1e-3)) h.teleport(g.x, g.y, this.rotation);
     this.dropLeft = Math.max(0, this.dropLeft - delta);
     const hit = h.moveAndCollide(this.velocity.x * delta, this.velocity.y * delta, this.dropLeft > 0);
     this.onFloor = hit.floor;
@@ -119,7 +122,11 @@ export class CharacterBody2D extends PhysicsBody2D {
     if (hit.floor && this.velocity.y > 0) this.velocity.y = 0;
     if (hit.ceiling && this.velocity.y < 0) this.velocity.y = 0;
     if (hit.wall) this.velocity.x = 0;
+    const after = this.globalPosition;
+    this.synced = { x: after.x, y: after.y };
   }
+  /** Where the physics body was after the last move. */
+  private synced: { x: number; y: number } | null = null;
 
   isOnFloor(): boolean {
     return this.onFloor;

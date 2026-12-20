@@ -1,0 +1,26 @@
+# Click to place a wall from your inventory where the ghost is green; right-click to pick one up again.
+extends BuildGhost
+
+const WALL_TILE = 5
+const WATER_TILE = 3
+reach = 90
+
+on start:
+    can_place = fn(spot):
+        player = $"../Player"
+        at = target_map().map_to_global(spot)
+        near = Math.hypot(at.x - player.global_position.x, at.y - player.global_position.y) < reach
+        mine = target_map().global_to_map(player.global_position)
+        on_player = mine.x == spot.x and mine.y == spot.y
+        dry = $"../Ground".get_cell(spot.x, spot.y) != WATER_TILE
+        return near and dry and not on_player and $"../Walls".get_cell(spot.x, spot.y) < 0
+
+every frame:
+    bag = $"../Player/Inventory"
+    walls = $"../Walls"
+    if just_pressed("build") and valid and cell and bag.has("wall"):
+        bag.remove("wall", 1)
+        walls.set_cell(cell.x, cell.y, WALL_TILE)
+    if just_pressed("remove") and cell and walls.get_cell(cell.x, cell.y) == WALL_TILE:
+        walls.erase_cell(cell.x, cell.y)
+        bag.add("wall", 1)

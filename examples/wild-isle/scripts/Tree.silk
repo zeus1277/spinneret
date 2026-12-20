@@ -1,0 +1,12 @@
+# A tree takes up its cell, so nothing is built there and the player walks around it.
+extends StaticBody2D
+
+on start:
+    spot = $"../Ground".global_to_map(global_position)
+    $"../Ground".occupy(spot.x, spot.y, self)
+
+# Chopped down: free the cell and disappear.
+def chop():
+    spot = $"../Ground".global_to_map(global_position)
+    $"../Ground".vacate(spot.x, spot.y)
+    queue_free()

@@ -1,0 +1,300 @@
+{
+ "version": 1,
+ "root": {
+  "type": "Node2D",
+  "name": "Isle",
+  "props": {
+   "position": [
+    0,
+    0
+   ],
+   "rotationDegrees": 0,
+   "scale": [
+    1,
+    1
+   ],
+   "zIndex": 0,
+   "ySort": true,
+   "visible": true
+  },
+  "script": "scripts/World.silk",
+  "children": [
+   {
+    "type": "TileMapLayer",
+    "name": "Ground",
+    "props": {
+     "position": [
+      0,
+      0
+     ],
+     "rotationDegrees": 0,
+     "scale": [
+      1,
+      1
+     ],
+     "zIndex": 0,
+     "ySort": false,
+     "visible": true,
+     "shape": "isometric",
+     "cellSize": [
+      32,
+      16
+     ],
+     "tileSet": "assets/tiles.tileset.json",
+     "collisionLayer": 1,
+     "collisionMask": 1,
+     "castShadows": false,
+     "cells": [],
+     "edgeLayer": 1
+    },
+    "children": []
+   },
+   {
+    "type": "TileMapLayer",
+    "name": "Walls",
+    "props": {
+     "position": [
+      0,
+      0
+     ],
+     "rotationDegrees": 0,
+     "scale": [
+      1,
+      1
+     ],
+     "zIndex": 0,
+     "ySort": false,
+     "visible": true,
+     "shape": "isometric",
+     "cellSize": [
+      32,
+      16
+     ],
+     "tileSet": "assets/tiles.tileset.json",
+     "collisionLayer": 1,
+     "collisionMask": 1,
+     "castShadows": false,
+     "cells": []
+    },
+    "children": []
+   },
+   {
+    "type": "DayNightCycle",
+    "name": "DayNight",
+    "props": {
+     "dayLength": 120,
+     "time": 0.3,
+     "running": true,
+     "dayColor": "#ffffff",
+     "twilightColor": "#e39a7a",
+     "nightColor": "#28305a"
+    },
+    "children": []
+   },
+   {
+    "type": "CharacterBody2D",
+    "name": "Player",
+    "props": {
+     "position": [
+      0,
+      0
+     ],
+     "rotationDegrees": 0,
+     "scale": [
+      1,
+      1
+     ],
+     "zIndex": 0,
+     "ySort": false,
+     "visible": true
+    },
+    "children": [
+     {
+      "type": "Sprite2D",
+      "name": "Sprite",
+      "props": {
+       "position": [
+        0,
+        0
+       ],
+       "rotationDegrees": 0,
+       "scale": [
+        1,
+        1
+       ],
+       "zIndex": 0,
+       "ySort": false,
+       "visible": true,
+       "texture": "assets/explorer.png",
+       "centered": true,
+       "offset": [
+        0,
+        -12
+       ]
+      },
+      "children": []
+     },
+     {
+      "type": "CollisionShape2D",
+      "name": "Shape",
+      "props": {
+       "position": [
+        0,
+        0
+       ],
+       "rotationDegrees": 0,
+       "scale": [
+        1,
+        1
+       ],
+       "zIndex": 0,
+       "ySort": false,
+       "visible": true,
+       "shape": {
+        "kind": "circle",
+        "size": [
+         8,
+         8
+        ]
+       }
+      },
+      "children": []
+     },
+     {
+      "type": "Camera2D",
+      "name": "Camera2D",
+      "props": {
+       "position": [
+        0,
+        0
+       ],
+       "rotationDegrees": 0,
+       "scale": [
+        1,
+        1
+       ],
+       "zIndex": 0,
+       "ySort": false,
+       "visible": true,
+       "current": true
+      },
+      "children": []
+     },
+     {
+      "type": "Inventory",
+      "name": "Inventory",
+      "props": {
+       "size": 12,
+       "startWith": ""
+      },
+      "children": []
+     },
+     {
+      "type": "Stat",
+      "name": "Hunger",
+      "props": {
+       "max": 100,
+       "value": 100,
+       "regen": -1.5
+      },
+      "children": []
+     },
+     {
+      "type": "PointLight2D",
+      "name": "Torch",
+      "props": {
+       "position": [
+        0,
+        -8
+       ],
+       "rotationDegrees": 0,
+       "scale": [
+        1,
+        1
+       ],
+       "zIndex": 0,
+       "ySort": false,
+       "visible": true,
+       "color": "#ffcf8a",
+       "energy": 1.2,
+       "range": 90,
+       "falloff": 1.5,
+       "shadows": false
+      },
+      "children": []
+     }
+    ],
+    "script": "scripts/Player.silk"
+   },
+   {
+    "type": "BuildGhost",
+    "name": "Builder",
+    "props": {
+     "position": [
+      0,
+      0
+     ],
+     "rotationDegrees": 0,
+     "scale": [
+      1,
+      1
+     ],
+     "zIndex": 0,
+     "ySort": false,
+     "visible": true,
+     "texture": "assets/wall.png",
+     "offset": [
+      0,
+      -8
+     ],
+     "map": "../Ground",
+     "needsGround": true,
+     "followMouse": true
+    },
+    "children": [],
+    "script": "scripts/Builder.silk"
+   },
+   {
+    "type": "Label",
+    "name": "HUD",
+    "props": {
+     "anchor": "top-left",
+     "offset": [
+      8,
+      6
+     ],
+     "size": [
+      0,
+      0
+     ],
+     "visible": true,
+     "text": "",
+     "fontSize": 13,
+     "color": "#ffffff"
+    },
+    "children": [],
+    "script": "scripts/HUD.silk"
+   },
+   {
+    "type": "Label",
+    "name": "Help",
+    "props": {
+     "anchor": "bottom",
+     "offset": [
+      0,
+      10
+     ],
+     "size": [
+      0,
+      0
+     ],
+     "visible": true,
+     "text": "WASD walk \u00b7 E chop a tree \u00b7 C craft a wall (2 wood) \u00b7 click to place it \u00b7 right-click to pick it up \u00b7 F eat a berry",
+     "fontSize": 13,
+     "color": "#ffffff"
+    },
+    "children": []
+   }
+  ]
+ }
+}

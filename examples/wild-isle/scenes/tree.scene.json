@@ -1,0 +1,76 @@
+{
+ "version": 1,
+ "root": {
+  "type": "StaticBody2D",
+  "name": "Tree",
+  "props": {
+   "position": [
+    0,
+    0
+   ],
+   "rotationDegrees": 0,
+   "scale": [
+    1,
+    1
+   ],
+   "zIndex": 0,
+   "ySort": false,
+   "visible": true,
+   "groups": "trees"
+  },
+  "children": [
+   {
+    "type": "Sprite2D",
+    "name": "Sprite",
+    "props": {
+     "position": [
+      0,
+      0
+     ],
+     "rotationDegrees": 0,
+     "scale": [
+      1,
+      1
+     ],
+     "zIndex": 0,
+     "ySort": false,
+     "visible": true,
+     "texture": "assets/tree.png",
+     "centered": true,
+     "offset": [
+      0,
+      -22
+     ]
+    },
+    "children": []
+   },
+   {
+    "type": "CollisionShape2D",
+    "name": "Shape",
+    "props": {
+     "position": [
+      0,
+      0
+     ],
+     "rotationDegrees": 0,
+     "scale": [
+      1,
+      1
+     ],
+     "zIndex": 0,
+     "ySort": false,
+     "visible": true,
+     "shape": {
+      "kind": "circle",
+      "size": [
+       10,
+       10
+      ]
+     }
+    },
+    "children": []
+   }
+  ],
+  "script": "scripts/Tree.silk"
+ }
+}

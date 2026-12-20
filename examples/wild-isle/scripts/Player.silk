@@ -1,0 +1,40 @@
+# Walks in 8 directions, chops trees, crafts walls and eats berries.
+# Hunger drains over time; when it's empty, you walk at half speed.
+extends CharacterBody2D
+
+speed = 70
+const REACH = 40
+
+every physics frame:
+    x = axis("move_left", "move_right")
+    y = axis("move_forward", "move_back")
+    length = Math.hypot(x, y) or 1
+    pace = speed if $Hunger.value > 0 else speed / 2
+    # Isometric screens look squashed, so up and down move a little slower.
+    velocity = {x: x / length * pace, y: y / length * pace * 0.6}
+    if x != 0:
+        $Sprite.flip_h = x < 0
+    move_and_slide(delta)
+
+every frame:
+    if just_pressed("use"):
+        chop_nearest_tree()
+    if just_pressed("craft") and not Recipes.craft("wall", $Inventory):
+        print("You need 2 wood to make a wall.")
+    if just_pressed("eat") and $Inventory.remove("berry", 1):
+        $Hunger.value += 30
+
+def chop_nearest_tree():
+    best = None
+    best_dist = REACH
+    for tree in Game.get_nodes_in_group("trees"):
+        dist = Math.hypot(tree.global_position.x - global_position.x, tree.global_position.y - global_position.y)
+        if dist < best_dist:
+            best = tree
+            best_dist = dist
+    if not best:
+        return
+    best.chop()
+    $Inventory.add("wood", 3)
+    if random() < 0.5:
+        $Inventory.add("berry", 1)

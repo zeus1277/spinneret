@@ -51,6 +51,29 @@ async function world(root: Node) {
 }
 
 describe("2D physics", () => {
+  it("a script can move a CharacterBody2D by setting its position (a respawn), and it stays there", async () => {
+    const root = new Node2D();
+    class Walker extends CharacterBody2D {
+      _physicsProcess(delta: number) {
+        this.moveAndSlide(delta);
+      }
+    }
+    const hero = new Walker();
+    hero.addChild(shape("circle", 8, 8));
+    root.addChild(hero);
+    const w = await world(root);
+    hero.velocity = { x: 30, y: 0 };
+    w.run(0.2);
+    hero.velocity = { x: 0, y: 0 };
+    hero.position.set(500, 300); // respawn
+    w.run(0.1);
+    expect(hero.position.x).toBeCloseTo(500, 0);
+    expect(hero.position.y).toBeCloseTo(300, 0);
+    hero.velocity = { x: 60, y: 0 };
+    w.run(0.5);
+    expect(hero.position.x).toBeGreaterThan(520); // and moves on from there
+  });
+
   it("rigid box falls and rests on the floor", async () => {
     const root = new Node2D();
     root.addChild(floor());

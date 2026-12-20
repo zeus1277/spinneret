@@ -420,7 +420,7 @@ _ready() {
     name: "CharacterBody2D",
     extends: "Node2D",
     kind: "node",
-    summary: "A body you move from a script (players, enemies). It slides along walls and floors instead of going through them.",
+    summary: "A body you move from a script (players, enemies). It slides along walls and floors instead of going through them. To jump it somewhere instantly (a respawn), just set `position`.",
     props: {
       collisionLayer: "Which collision layers this is on (click the numbers). Most things stay on layer 1.",
       collisionMask: "Which layers it collides with. Two things touch when each one's mask includes the other's layer.",

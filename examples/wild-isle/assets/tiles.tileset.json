@@ -1,0 +1,6 @@
+{
+  "texture": "assets/tiles.png",
+  "tileSize": [32, 32],
+  "tiles": { "3": { "solid": true }, "4": { "solid": true }, "5": { "solid": true } },
+  "terrains": []
+}

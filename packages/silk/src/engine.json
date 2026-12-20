@@ -2332,6 +2332,7 @@
     "rotationDegrees",
     "scale",
     "script",
+    "synced",
     "tween",
     "typeName",
     "uniqueChildName",

@@ -1,0 +1,51 @@
+# Makes a new island from a seed: noise for the land, a seeded random scatter of trees.
+# The same seed always makes the same island.
+extends Node2D
+
+const SIZE = 28
+seed = "wild isle"
+
+on start:
+    Items.define({id: "wood", name: "Wood", max_stack: 50})
+    Items.define({id: "wall", name: "Wall", max_stack: 20})
+    Items.define({id: "berry", name: "Berry", max_stack: 20})
+    Recipes.add({id: "wall", inputs: {wood: 2}, outputs: {wall: 1}})
+    make_island()
+    place_player()
+    await plant_trees()
+
+def make_island():
+    heights = noise_map(SIZE, SIZE, {seed: seed, scale: 7, octaves: 4})
+    for y in range(SIZE):
+        for x in range(SIZE):
+            # Lower towards the edges, so it's an island.
+            dx = x / SIZE - 0.5
+            dy = y / SIZE - 0.5
+            h = heights[y][x] - Math.hypot(dx, dy) * 1.1 + 0.25
+            $Ground.set_cell(x, y, tile_for(h))
+
+def tile_for(h):
+    if h < 0.35:
+        return 3  # water
+    if h < 0.42:
+        return 2  # beach
+    if h < 0.62:
+        return 0  # grass
+    return 1  # flowers on the high ground
+
+def place_player():
+    middle = SIZE // 2
+    spot = $Ground.map_to_global({x: middle, y: middle})
+    $Player.position.set(spot.x, spot.y)
+
+def plant_trees():
+    rng = Rng(seed)
+    home = $Ground.global_to_map($Player.global_position)
+    for y in range(SIZE):
+        for x in range(SIZE):
+            near_home = abs(x - home.x) <= 1 and abs(y - home.y) <= 1
+            if $Ground.get_cell(x, y) == 0 and not near_home and rng.chance(0.1):
+                spot = $Ground.map_to_global({x: x, y: y})
+                tree = await Game.instantiate("scenes/tree.scene.json")
+                tree.position.set(spot.x, spot.y)
+                add_child(tree)

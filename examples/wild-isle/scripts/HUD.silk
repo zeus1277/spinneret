@@ -1,0 +1,11 @@
+# Day, time, what's in the backpack, and how hungry you are.
+extends Label
+
+every frame:
+    bag = $"../Player/Inventory"
+    sky = $"../DayNight"
+    hunger = $"../Player/Hunger"
+    clock = f"Day {sky.day}, {floor(sky.hour)}:00"
+    things = f"Wood {bag.count('wood')}   Walls {bag.count('wall')}   Berries {bag.count('berry')}"
+    belly = "STARVING (slow)" if hunger.value <= 0 else f"Hunger {round(hunger.value)}"
+    text = f"{clock}   {things}   {belly}"
