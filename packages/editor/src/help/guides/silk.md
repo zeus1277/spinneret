@@ -31,7 +31,7 @@ There's no keyword to learn: write a name, `=`, and a value.
 extends Node
 
 health = 100
-name = "Zeus"
+player_name = "Zeus"
 alive = True
 ```
 
@@ -54,6 +54,8 @@ const MAX_LIVES = 5
 - `const` can never be changed after it's set.
 
 The code editor underlines a mistake as you type, and tells you how to fix it.
+
+A value at the top can't reuse one of the node's own names (like `name` or `position`). To set one of those when the game starts, write it inside `on start:`.
 
 Inside a function or hook, `x = 1` makes a value just for that block. If `x` is already one of the script's values or one of the node's properties (like `position`), it sets that instead. Write `var x = 1` when you want a new value with the same name as one of the node's.
 

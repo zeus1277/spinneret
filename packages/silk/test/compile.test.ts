@@ -354,6 +354,12 @@ def label():
     expect(new S().label()).toBe("got a / b and x {literal}");
   });
 
+  it("a value at the top can't take the name of one of the node's own properties", () => {
+    const e = errorsOf("extends CharacterBody2D\nvelocity = 5\n")[0];
+    expect(e.message).toMatch(/velocity.*already.*on start/s);
+    expect(e.line).toBe(2);
+  });
+
   it("when <own signal> (no thing in front) listens to the script's own signal", () => {
     const S = load(`
 extends Node

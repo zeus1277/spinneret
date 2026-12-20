@@ -22,9 +22,9 @@ function load(src: string) {
 
 describe("declaring values", () => {
   it("a value at the top needs no keyword: health = 100", () => {
-    const S = load("extends Node\nhealth = 100\nname = \"Zeus\"\n");
+    const S = load("extends Node\nhealth = 100\nplayer_name = \"Zeus\"\n");
     const s = new S();
-    expect([s.health, s.name]).toEqual([100, "Zeus"]);
+    expect([s.health, s.playerName]).toEqual([100, "Zeus"]);
   });
 
   it("a plain value can change to anything later", () => {

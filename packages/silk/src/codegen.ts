@@ -129,6 +129,8 @@ export class CodeGen {
     }
     this.members = new Set(engine.types[base]?.members ?? engine.types.Node?.members ?? []);
     for (const it of program.items) {
+      if (it.k === "var" && this.members.has(toCamel(it.name)))
+        throw new SilkError(`${it.name} is already one of the ${base}'s own values, so it can't be made again here. To set it when the game starts, put "${it.name} = …" inside "on start:".`, it.line, it.col);
       if (it.k === "var") this.fields.add(toCamel(it.name));
       if (it.k === "signal") this.fields.add(toCamel(it.name));
       if (it.k === "def") this.methods.add(toCamel(it.name));
