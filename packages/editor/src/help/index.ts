@@ -37,6 +37,7 @@ const HOWTO_ORDER: [file: string, id: string][] = [
   ["timing", "howto-timing"],
   ["input", "howto-input"],
   ["threed", "howto-3d"],
+  ["debugging", "howto-debugging"],
 ];
 
 const files = import.meta.glob("./guides/*.md", { query: "?raw", import: "default", eager: true }) as Record<string, string>;

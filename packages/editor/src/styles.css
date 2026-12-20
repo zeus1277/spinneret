@@ -337,3 +337,24 @@ button.brand { background: none; border: 0; padding: 0 4px; font-size: 16px; }
 .shader-param > span { overflow: hidden; text-overflow: ellipsis; font-size: 12px; opacity: 0.85; }
 
 .pm-sub { font-weight: 400; opacity: 0.6; margin-left: 8px; font-size: 0.7em; }
+
+/* Debugger */
+.silk-breakpoint { background: #e5484d; border-radius: 50%; width: 10px !important; height: 10px !important; margin: 4px 0 0 4px; cursor: pointer; }
+.dbg { display: flex; flex-direction: column; height: 100%; font-size: 12.5px; }
+.dbg-idle { padding: 10px 14px; color: var(--muted, #8a93a6); }
+.dbg-bar { display: flex; gap: 8px; align-items: center; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+.dbg-status { color: var(--muted, #8a93a6); }
+.dbg-cols { display: grid; grid-template-columns: 1fr 1.2fr 1.4fr; flex: 1; min-height: 0; }
+.dbg-cols > div { overflow: auto; border-right: 1px solid var(--line); padding: 4px 0; }
+.dbg-node { padding: 2px 6px; cursor: pointer; white-space: nowrap; }
+.dbg-node:hover { background: #1c2130; }
+.dbg-node.active { background: #24304a; }
+.dbg-type { color: var(--muted, #8a93a6); font-size: 11px; }
+.dbg-title { font-weight: 600; padding: 4px 8px 2px; }
+.dbg-values { border-collapse: collapse; width: 100%; font-family: monospace; font-size: 12px; }
+.dbg-values td { padding: 1px 8px; vertical-align: top; }
+.dbg-values td:first-child { color: #9cdcfe; white-space: nowrap; }
+.dbg-empty { color: var(--muted, #8a93a6); padding: 6px 8px; }
+.dbg-error { color: #ff8b8b; padding: 3px 8px; cursor: pointer; }
+.dbg-hit { padding: 3px 0; border-bottom: 1px solid var(--line); }
+.dbg-link { color: #7aa2ff; cursor: pointer; padding: 0 8px; }

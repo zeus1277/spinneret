@@ -1,4 +1,4 @@
-import { runPlayer } from "@engine/runtime";
+import { runPlayer, DEBUG_CHANNEL, type DebugPort } from "@engine/runtime";
 import { fileUrl, scriptLoader, useDevServerResources } from "./project";
 import { OUTPUT_CHANNEL, formatArgs, type LogLevel, type OutputMessage } from "./bottom/output";
 
@@ -41,6 +41,8 @@ async function main() {
     autoload: info.project?.autoload,
     name: info.project?.name,
     debug: true,
+    // The editor's Debugger panel listens on this.
+    debugPort: typeof BroadcastChannel !== "undefined" ? (new BroadcastChannel(DEBUG_CHANNEL) as unknown as DebugPort) : undefined,
   });
   // Show script errors on screen so they're not hidden in the console.
   let shown = 0;

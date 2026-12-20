@@ -137,7 +137,13 @@
   "collectScreenShaders": "value",
   "BuildGhost": "class",
   "registerSilkLines": "value",
-  "silkLocation": "value"
+  "silkLocation": "value",
+  "attachDebugger": "value",
+  "safeValue": "value",
+  "treeSnapshot": "value",
+  "nodeValues": "value",
+  "silkDebug": "value",
+  "DEBUG_CHANNEL": "value"
  },
  "types": {
   "Node": {

@@ -113,6 +113,10 @@ export class CodeGen {
   private className: string;
   /** For short Help snippets: names defined elsewhere are allowed. */
   lenient = false;
+  /** Debug build: every line can report its values to a breakpoint (see the runtime's debugger). */
+  debug = false;
+  /** The script's path in the project, for breakpoints ("scripts/hero.silk"). */
+  file = "script.silk";
 
   constructor(program: Program, engine: EngineTable, className: string) {
     this.program = program;
@@ -204,6 +208,7 @@ export class CodeGen {
     }
     head.push(`import * as __e from "@engine/runtime";`);
     if (this.helpers.size) head.push(`const __k = { ${[...this.helpers].map((h) => HELPERS[h]).join(", ")} };`);
+    if (this.debug) head.push(`const __dbg = globalThis.__silkDebug ??= { on: false, bps: new Set(), hit() {} };`);
     head.push(`export default class ${this.className} extends __e.${base} {`);
     const lines = [...head, ...this.out, "}"];
     const srcLines = [...head.map(() => 1), ...this.src, this.src[this.src.length - 1] ?? 1];
@@ -238,6 +243,12 @@ export class CodeGen {
   }
 
   private stmt(s: Stmt, scope: Scope) {
+    if (this.debug) {
+      // A breakpoint here hands over the values this line can see. Costs one check when the debugger is off.
+      const key = JSON.stringify(`${this.file}:${s.line}`);
+      const names = [...scope.locals].filter((n) => n !== "delta" || scope.delta).map((n) => `${JSON.stringify(n)}: ${safe(n)}`);
+      this.emit(`if (__dbg.on && __dbg.bps.has(${key})) __dbg.hit(${JSON.stringify(this.file)}, ${s.line}, this, { ${names.join(", ")} });`, s.line);
+    }
     switch (s.k) {
       case "expr":
         return this.emit(`${this.expr(s.expr, scope)};`, s.line);

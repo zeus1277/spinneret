@@ -6,6 +6,12 @@
 export const INTERNAL: Record<string, string> = {
   registerSilkLines: "script loader: a compiled Silk script's line map",
   silkLocation: "error messages: which Silk line an error came from",
+  attachDebugger: "the Play tab connects to the editor's Debugger panel (see How do I… → Debugging)",
+  safeValue: "debugger: copies a value so it can be shown in the Debugger panel",
+  treeSnapshot: "debugger: the running game's node tree for the Debugger panel",
+  nodeValues: "debugger: a node's live values for the Debugger panel",
+  silkDebug: "debugger: where Silk breakpoints are kept while the game runs",
+  DEBUG_CHANNEL: "debugger: the channel name the Play tab and editor talk on",
   ELEVATION_PROP: "scene: the elevation property's definition",
   collectScreenShaders: "viewport: which screen shaders run this frame",
   setTextLoader: "tests: replace how text files load",

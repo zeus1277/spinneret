@@ -1,3 +1,4 @@
+import { debugStore } from "../debug/debugStore";
 import { useEffect, useRef } from "react";
 import { monaco, scriptUri } from "./monaco";
 import { registerBuffer, saveScript } from "./buffers";
@@ -74,10 +75,51 @@ export default function ScriptEditor({ path, tabs, readText, writeText }: Props)
       minimap: { enabled: false },
       tabSize: 2,
       scrollBeyondLastLine: false,
+      glyphMargin: true, // room for breakpoint dots
     });
     editorRef.current = editor;
     return () => editor.dispose();
   }, []);
+
+  // Silk breakpoints: click left of a line number for a red dot; the debugger pauses when that line runs.
+  useEffect(() => {
+    const editor = editorRef.current!;
+    if (!path.endsWith(".silk")) return;
+    const store = debugStore();
+    const dots = editor.createDecorationsCollection([]);
+    const draw = () =>
+      dots.set(
+        store.breakpointsIn(path).map((line) => ({
+          range: new monaco.Range(line, 1, line, 1),
+          options: { glyphMarginClassName: "silk-breakpoint", glyphMarginHoverMessage: { value: "Breakpoint: the game pauses when this line runs. Click to remove." } },
+        })),
+      );
+    draw();
+    let lastReveal = store.get().reveal?.n ?? 0;
+    const off = store.subscribe(() => {
+      draw();
+      const r = store.get().reveal;
+      if (r && r.n !== lastReveal && r.file === path) {
+        lastReveal = r.n;
+        editor.revealLineInCenter(r.line);
+        editor.setPosition({ lineNumber: r.line, column: 1 });
+        editor.focus();
+      }
+    });
+    const click = editor.onMouseDown((e) => {
+      const T = monaco.editor.MouseTargetType;
+      if ((e.target.type === T.GUTTER_GLYPH_MARGIN || e.target.type === T.GUTTER_LINE_DECORATIONS) && e.target.position)
+        store.toggleBreakpoint(path, e.target.position.lineNumber);
+    });
+    // The model may load after this; draw again once it's there.
+    const changed = editor.onDidChangeModel(draw);
+    return () => {
+      off();
+      click.dispose();
+      changed.dispose();
+      dots.clear();
+    };
+  }, [path]);
 
   useEffect(() => {
     let cancelled = false;

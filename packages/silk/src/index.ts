@@ -78,13 +78,15 @@ function base64(s: string): string {
   return g.btoa!(unescape(encodeURIComponent(s)));
 }
 
-export function compile(source: string, opts: { file?: string; engine?: EngineTable; lenient?: boolean } = {}): CompileResult {
+export function compile(source: string, opts: { file?: string; engine?: EngineTable; lenient?: boolean; debug?: boolean } = {}): CompileResult {
   const file = opts.file ?? "script.silk";
   const empty = buildMap(file, source, []);
   try {
     const program = parse(source);
     const cg = new CodeGen(program, opts.engine ?? ENGINE_TABLE, classNameFor(file));
     cg.lenient = !!opts.lenient;
+    cg.debug = !!opts.debug;
+    cg.file = file;
     const gen = cg.generate();
     checkTypes(program);
     const map = buildMap(file, source, gen.srcLines);

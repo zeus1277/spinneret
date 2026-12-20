@@ -63,3 +63,5 @@ export { parseShader, fragmentSource, buildShaderMaterial, uniformValue, loadSha
 export { ScreenShader, collectScreenShaders } from "./nodes/ScreenShader";
 export { BuildGhost } from "./nodes2d/BuildGhost";
 export { registerSilkLines, silkLocation } from "./silkLines";
+export { attachDebugger, safeValue, treeSnapshot, nodeValues, silkDebug, DEBUG_CHANNEL } from "./debugger";
+export type { DebugCommand, DebugEvent, DebugTreeNode, DebugHit, DebugError, DebugPort, DebugControl } from "./debugger";

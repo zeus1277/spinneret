@@ -16,16 +16,21 @@ function projectRootOf(file: string): string | undefined {
   return undefined;
 }
 
-export function silkPlugin(opts: { root?: () => string | undefined } = {}) {
+export function silkPlugin(opts: { root?: () => string | undefined; debug?: boolean } = {}) {
+  // Breakpoint probes only while playing from the editor's dev server, never in an exported game.
+  let debug = opts.debug ?? false;
   return {
     name: "engine-silk",
     enforce: "pre" as const,
+    configResolved(config: { command: string }) {
+      if (opts.debug === undefined) debug = config.command === "serve";
+    },
     transform(code: string, id: string) {
       const file = id.split("?")[0];
       if (!file.endsWith(".silk")) return null;
       const root = opts.root?.() ?? projectRootOf(file);
       const rel = root && file.startsWith(root) ? file.slice(root.length).replace(/^[\\/]/, "").split(path.sep).join("/") : file.split(/[\\/]/).slice(-2).join("/");
-      const out = compile(code, { file: rel });
+      const out = compile(code, { file: rel, debug });
       if (out.errors.length) {
         const e = out.errors[0];
         // Shown in Output as "scripts/player.silk line 4: …".

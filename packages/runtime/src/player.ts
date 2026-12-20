@@ -9,6 +9,7 @@ import { PhysicsWorld, sceneHasPhysics } from "./physics/PhysicsWorld";
 import { PhysicsWorld2D, sceneHas2DPhysics } from "./physics2d/PhysicsWorld2D";
 import { Input } from "./input/Input";
 import { debugStats } from "./debug/debugDraw";
+import { attachDebugger, type DebugPort } from "./debugger";
 import type { DisplaySettings } from "./display";
 import { DEFAULT_INPUT_MAP, type InputMap } from "./input/defaults";
 
@@ -29,6 +30,8 @@ export type PlayerOptions = {
   name?: string;
   /** Let F3 show the debug overlay (FPS, node count, collision shapes). On in the editor's Play, off in exports. */
   debug?: boolean;
+  /** Connect the editor's Debugger (live tree, pause/step, breakpoints) over this channel. */
+  debugPort?: DebugPort;
 };
 
 /** Load a scene, attach its scripts and run it until stop() is called. Used by Play and by exported games. */
@@ -95,12 +98,18 @@ export async function runPlayer(opts: PlayerOptions): Promise<{ stop(): void; tr
   let last = performance.now();
   let frame = 0;
   let running = true;
+  const control = { paused: false, stepping: false };
+  const debugAgent = opts.debugPort
+    ? attachDebugger({ tree, getRoot: () => game!.root, getScene: () => game!.currentScenePath ?? opts.scenePath, port: opts.debugPort, control })
+    : null;
   const loop = (now: number) => {
     if (!running) return;
     const delta = Math.min((now - last) / 1000, 0.25);
     last = now;
-    tree.tick(delta);
+    // The debugger can hold the game still; "step" runs exactly one frame.
+    if (!control.paused || control.stepping) tree.tick(control.stepping ? 1 / 60 : delta);
     viewport.render();
+    debugAgent?.afterFrame();
     if (overlay) {
       frames++;
       if (now - since >= 250) {
@@ -120,6 +129,7 @@ export async function runPlayer(opts: PlayerOptions): Promise<{ stop(): void; tr
     stop() {
       running = false;
       cancelAnimationFrame(frame);
+      debugAgent?.detach();
       window.removeEventListener("resize", fit);
       window.removeEventListener("keydown", toggleDebug);
       overlay?.remove();

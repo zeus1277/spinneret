@@ -53,7 +53,7 @@ class Checker {
     for (const it of this.program.items) this.item(it);
   }
 
-  private item(it: Item) {
+  private item(it: Item): void {
     switch (it.k) {
       case "def":
         return this.body(it.body, it.params);
@@ -84,7 +84,7 @@ class Checker {
     return this.fields.get(name) ?? null;
   }
 
-  private stmt(s: Stmt) {
+  private stmt(s: Stmt): void {
     switch (s.k) {
       case "var":
         if (s.init) this.walkExpr(s.init);
@@ -221,7 +221,7 @@ class Checker {
   }
 
   /** Look inside expressions for block functions (fn(x): with lines under it). */
-  private walkExpr(e: Expr) {
+  private walkExpr(e: Expr): void {
     switch (e.k) {
       case "lambda":
         if (e.block) this.body(e.block, e.params);

@@ -16,6 +16,7 @@ import { HelpWindow } from "./help/HelpWindow";
 import { BottomPanel, type BottomTab } from "./bottom/BottomPanel";
 import { OutputPanel } from "./bottom/OutputPanel";
 import { AssetsPanel } from "./bottom/AssetsPanel";
+import { DebuggerPanel } from "./debug/DebuggerPanel";
 import type { OutputLog } from "./bottom/output";
 import type { AnimEdit } from "./anim/animEdit";
 import { AnimationDock } from "./anim/AnimationDock";
@@ -286,6 +287,7 @@ export function App({ store, tabs, project, anim, log }: AppProps) {
               [
                 { id: "output", label: "Output", content: <OutputPanel log={log} /> },
                 { id: "assets", label: "Assets", content: <AssetsPanel project={project} /> },
+                { id: "debugger", label: "Debugger", content: <DebuggerPanel openFile={(p) => void project?.openFile(p)} /> },
                 animState.player && {
                   id: "animation",
                   label: "🎬 Animation",
