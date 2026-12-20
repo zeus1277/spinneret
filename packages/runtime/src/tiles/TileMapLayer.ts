@@ -253,6 +253,29 @@ export class TileMapLayer extends Node2D {
     this.touch(x, y);
     if (had && had.terrain >= 0) this.retileAround(x, y);
   }
+  /**
+   * Paint rows of tile ids (a generated map) with the top-left at `origin`. -1 empties a cell. `tileFor` can turn
+   * each value into a tile first: `paintGrid(noise, origin, (h) => (h < 0.35 ? 0 : 1))`.
+   */
+  paintGrid(grid: number[][], origin: { x: number; y: number } = { x: 0, y: 0 }, tileFor?: (value: number, x: number, y: number) => number): void {
+    for (let y = 0; y < grid.length; y++)
+      for (let x = 0; x < grid[y].length; x++) {
+        const v = grid[y][x];
+        const t = tileFor ? tileFor(v, origin.x + x, origin.y + y) : v;
+        if (t < 0) this.eraseCell(origin.x + x, origin.y + y);
+        else this.setCell(origin.x + x, origin.y + y, t);
+      }
+  }
+  /** Rows of tile ids from an area of this layer (-1 = empty), e.g. an example to learn rules from. */
+  readGrid(x: number, y: number, width: number, height: number): number[][] {
+    const rows: number[][] = [];
+    for (let j = 0; j < height; j++) {
+      const row: number[] = [];
+      for (let i = 0; i < width; i++) row.push(this.getCell(x + i, y + j));
+      rows.push(row);
+    }
+    return rows;
+  }
   eraseCell(x: number, y: number): void {
     const had = this.map.get(key(x, y));
     if (!had) return;

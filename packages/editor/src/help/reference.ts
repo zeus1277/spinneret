@@ -314,6 +314,8 @@ this.addChild(label);`,
       { name: "setCell", signature: "setCell(x: number, y: number, tile: number): void", doc: "Put a tile (by its index in the tileset) at a cell." },
       { name: "setTerrain", signature: "setTerrain(x: number, y: number, terrain: number): void", doc: "Paint terrain; it and its neighbours pick matching edge tiles." },
       { name: "eraseCell", signature: "eraseCell(x: number, y: number): void", doc: "Remove the tile at a cell." },
+      { name: "paintGrid", signature: "paintGrid(grid: number[][], origin = { x: 0, y: 0 }, tileFor?): void", doc: "Paint rows of tile ids (like a generated map) with the top-left at `origin`; -1 empties a cell. `tileFor(value, x, y)` can turn each value into a tile first, e.g. a noise map into water and grass." },
+      { name: "readGrid", signature: "readGrid(x, y, width, height): number[][]", doc: "Rows of tile ids from an area of the layer (-1 = empty). Paint a small example, read it, and learn wave function collapse rules from it." },
       { name: "getCell", signature: "getCell(x: number, y: number): number", doc: "Tile index at a cell, or -1 if empty." },
       { name: "isSolid", signature: "isSolid(x: number, y: number): boolean", doc: "Whether that cell's tile collides." },
       { name: "isOneWay", signature: "isOneWay(x: number, y: number): boolean", doc: "Whether that cell's tile is a one-way (jump-through) tile." },
@@ -929,6 +931,40 @@ this.energy = 1 + noise.get(this.t * 2, 0) * 0.2;`,
 const ground = this.getNode<TileMapLayer>("Ground")!;
 for (let y = 0; y < 30; y++)
   for (let x = 0; x < 40; x++) ground.setCell(x, y, map[y][x] < 0.35 ? 0 : 1); // 0 water, 1 grass`,
+  },
+  {
+    name: "wfcRulesFromExample",
+    kind: "api",
+    summary: "Learn wave function collapse rules from a small example: which tiles sat next to which, and how often. Paint a little sample in a TileMapLayer, read it with `readGrid`, and let `solveWfc` grow a bigger area that looks like it.",
+    methods: [{ name: "wfcRulesFromExample", signature: "wfcRulesFromExample(grid: number[][])", doc: "Rows of tile ids; -1 cells are skipped." }],
+    example: `const sample = this.getNode<TileMapLayer>("Sample")!;
+const rules = wfcRulesFromExample(sample.readGrid(0, 0, 8, 8));`,
+  },
+  {
+    name: "wfcRulesFromSockets",
+    kind: "api",
+    summary: "Wave function collapse rules from tiles with labelled edges. Two tiles may be neighbours when the edges that touch have the same label (a road edge meets a road edge). `weight` makes a tile more common.",
+    methods: [{ name: "wfcRulesFromSockets", signature: "wfcRulesFromSockets([{ id, up, right, down, left, weight? }, …])", doc: "One entry per tile; edge labels are any text." }],
+    example: `const rules = wfcRulesFromSockets([
+  { id: 0, up: "grass", right: "grass", down: "grass", left: "grass", weight: 5 },
+  { id: 1, up: "grass", right: "road", down: "grass", left: "road" }, // road going left-right
+  { id: 2, up: "road", right: "grass", down: "road", left: "grass" }, // road going up-down
+]);`,
+  },
+  {
+    name: "solveWfc",
+    kind: "api",
+    summary: "Wave function collapse: fill a grid with tiles so every pair of neighbours follows the rules. It decides the most certain cell first, then narrows down its neighbours, and starts again on a dead end. Same seed, same result.",
+    methods: [
+      {
+        name: "solveWfc",
+        signature: "solveWfc({ width, height, rules, seed?, tries?, fixed? }): number[][] | null",
+        doc: "Rows of tile ids, or null if every try hit a dead end. `fixed` is a list of `{ x, y, tile }` cells decided in advance (an entrance, the coast). `tries` defaults to 10.",
+      },
+    ],
+    example: `const rules = wfcRulesFromExample(this.getNode<TileMapLayer>("Sample")!.readGrid(0, 0, 8, 8));
+const map = solveWfc({ width: 40, height: 30, rules, seed: 12 });
+if (map) this.getNode<TileMapLayer>("Ground")!.paintGrid(map);`,
   },
   {
     name: "Physics2D",

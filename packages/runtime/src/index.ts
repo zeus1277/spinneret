@@ -68,3 +68,5 @@ export type { DebugCommand, DebugEvent, DebugTreeNode, DebugHit, DebugError, Deb
 export { Rng } from "./procgen/Rng";
 export { Noise, noiseMap } from "./procgen/Noise";
 export type { FbmOptions, NoiseMapOptions } from "./procgen/Noise";
+export { solveWfc, wfcRulesFromSockets, wfcRulesFromExample } from "./procgen/wfc";
+export type { WfcRules, WfcTile, WfcOptions } from "./procgen/wfc";

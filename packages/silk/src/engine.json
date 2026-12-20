@@ -146,7 +146,10 @@
   "DEBUG_CHANNEL": "value",
   "Rng": "class",
   "Noise": "class",
-  "noiseMap": "value"
+  "noiseMap": "value",
+  "solveWfc": "value",
+  "wfcRulesFromSockets": "value",
+  "wfcRulesFromExample": "value"
  },
  "types": {
   "Node": {
@@ -1177,11 +1180,13 @@
     "occupants",
     "occupy",
     "owner",
+    "paintGrid",
     "parent",
     "position",
     "prepareDraw",
     "processMode",
     "queueFree",
+    "readGrid",
     "reload",
     "removeChild",
     "removeFromGroup",
