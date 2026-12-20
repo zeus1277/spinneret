@@ -890,6 +890,47 @@ const path = grid.findPath(this.globalPosition, player.globalPosition);`,
 if (score > best) SaveData.set("best", score);`,
   },
   {
+    name: "Rng",
+    kind: "api",
+    summary: "Seeded random numbers: the same seed always gives the same numbers, so the same seed makes the same world. `new Rng()` with no seed picks one at random (read it back from `seed`).",
+    methods: [
+      { name: "next", signature: "rng.next(): number", doc: "A number from 0 up to (not including) 1." },
+      { name: "int", signature: "rng.int(min, max): number", doc: "A whole number from min to max, both included: `rng.int(1, 6)` is a dice roll." },
+      { name: "range", signature: "rng.range(min, max): number", doc: "A number from min up to max." },
+      { name: "chance", signature: "rng.chance(p): boolean", doc: "True with probability p: `rng.chance(0.1)` is true about one time in ten." },
+      { name: "pick", signature: "rng.pick(list)", doc: "A random item from a list (null if it's empty)." },
+      { name: "shuffle", signature: "rng.shuffle(list)", doc: "A shuffled copy of a list (the list itself isn't changed)." },
+      { name: "seed", signature: "rng.seed: number", doc: "The seed it started from. Save it to make the same world again." },
+    ],
+    example: `const rng = new Rng("my world");
+const trees = rng.int(5, 10);
+if (rng.chance(0.25)) console.log("a rare flower!");
+const loot = rng.pick(["coin", "gem", "key"]);`,
+  },
+  {
+    name: "Noise",
+    kind: "api",
+    summary: "Smooth random noise for terrain, caves, clouds and wobble. Nearby points give nearby values, so it makes hills, not static. Divide positions by a scale: the bigger the scale, the bigger the hills.",
+    methods: [
+      { name: "get", signature: "noise.get(x, y): number", doc: "The noise at a point, from -1 to 1." },
+      { name: "fbm", signature: "noise.fbm(x, y, { octaves?, lacunarity?, gain? }): number", doc: "Several layers of noise, each finer and fainter, for natural-looking terrain. -1 to 1. More octaves, more detail." },
+    ],
+    example: `const noise = new Noise(42);
+// A wobbling light: gentle, never jumpy
+this.t += delta;
+this.energy = 1 + noise.get(this.t * 2, 0) * 0.2;`,
+  },
+  {
+    name: "noiseMap",
+    kind: "api",
+    summary: "A whole grid of noise in one call: `height` rows of `width` values from 0 to 1, the same every time for the same seed. Turn the numbers into tiles: water below 0.35, sand below 0.42, grass, then hills.",
+    methods: [{ name: "noiseMap", signature: "noiseMap(width, height, { seed?, scale?, octaves? }): number[][]", doc: "`scale` is roughly how many cells wide a hill is (default 16). Read a value with `map[y][x]`." }],
+    example: `const map = noiseMap(40, 30, { seed: 7, scale: 10, octaves: 4 });
+const ground = this.getNode<TileMapLayer>("Ground")!;
+for (let y = 0; y < 30; y++)
+  for (let x = 0; x < 40; x++) ground.setCell(x, y, map[y][x] < 0.35 ? 0 : 1); // 0 water, 1 grass`,
+  },
+  {
     name: "Physics2D",
     kind: "api",
     summary: "Ask the 2D physics world questions from a script. Positions are world pixels.",

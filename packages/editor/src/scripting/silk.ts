@@ -79,7 +79,11 @@ export function silkCompletions(source: string): SilkCompletion[] {
     ...HOOKS,
     ...KEYWORDS.map((k) => ({ label: k, insert: k, kind: "keyword" as const, detail: "Silk" })),
     ...BUILTIN_NAMES.map((b) => ({ label: b, insert: b, kind: "function" as const, detail: "built-in" })),
-    ...Object.entries(SILK_ENGINE.globals).map(([g, kind]) => ({ label: g, insert: g, kind: kind === "class" ? ("class" as const) : ("variable" as const), detail: "engine" })),
+    // Capitalised engine names stay as they are (Game, Input); functions take Silk spelling (noise_map).
+    ...Object.entries(SILK_ENGINE.globals).map(([g, kind]) => {
+      const label = /^[a-z]/.test(g) ? toSnake(g) : g;
+      return { label, insert: label, kind: kind === "class" ? ("class" as const) : ("variable" as const), detail: "engine" };
+    }),
     ...members.filter((m) => !m.startsWith("_")).map((m) => ({ label: toSnake(m), insert: toSnake(m), kind: "property" as const, detail: base })),
   ];
 }

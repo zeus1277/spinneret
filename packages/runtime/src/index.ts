@@ -65,3 +65,6 @@ export { BuildGhost } from "./nodes2d/BuildGhost";
 export { registerSilkLines, silkLocation } from "./silkLines";
 export { attachDebugger, safeValue, treeSnapshot, nodeValues, silkDebug, DEBUG_CHANNEL } from "./debugger";
 export type { DebugCommand, DebugEvent, DebugTreeNode, DebugHit, DebugError, DebugPort, DebugControl } from "./debugger";
+export { Rng } from "./procgen/Rng";
+export { Noise, noiseMap } from "./procgen/Noise";
+export type { FbmOptions, NoiseMapOptions } from "./procgen/Noise";

@@ -436,6 +436,8 @@ export class CodeGen {
       if (b.h) this.helpers.add(b.h);
       return b.js;
     }
+    // Engine functions in Silk spelling: noise_map → noiseMap.
+    if (c !== n && this.engine.globals[c]) return `__e.${c}`;
     if (this.lenient) return safe(n);
     if (n === "delta" && !scope.delta) throw new SilkError('"delta" only exists inside "every frame:" and "every physics frame:".', e.line, e.col);
     const pool = [

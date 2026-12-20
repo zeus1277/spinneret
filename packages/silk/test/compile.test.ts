@@ -360,6 +360,12 @@ def label():
     expect(e.line).toBe(2);
   });
 
+  it("engine functions can be written in snake_case: noise_map is noiseMap", () => {
+    const out = compile("extends Node\non start:\n    m = noise_map(4, 4)\n", { file: "t.silk", engine: { ...TABLE, globals: { ...TABLE.globals, noiseMap: "value" } } });
+    expect(out.errors).toEqual([]);
+    expect(out.code).toContain("__e.noiseMap(4, 4)");
+  });
+
   it("when <own signal> (no thing in front) listens to the script's own signal", () => {
     const S = load(`
 extends Node

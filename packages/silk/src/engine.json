@@ -143,7 +143,10 @@
   "treeSnapshot": "value",
   "nodeValues": "value",
   "silkDebug": "value",
-  "DEBUG_CHANNEL": "value"
+  "DEBUG_CHANNEL": "value",
+  "Rng": "class",
+  "Noise": "class",
+  "noiseMap": "value"
  },
  "types": {
   "Node": {
