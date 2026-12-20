@@ -17,6 +17,8 @@ import { BottomPanel, type BottomTab } from "./bottom/BottomPanel";
 import { OutputPanel } from "./bottom/OutputPanel";
 import { AssetsPanel } from "./bottom/AssetsPanel";
 import { DebuggerPanel } from "./debug/DebuggerPanel";
+import type { PluginList } from "./plugins/plugins";
+import { PluginsWindow } from "./plugins/PluginsWindow";
 import type { OutputLog } from "./bottom/output";
 import type { AnimEdit } from "./anim/animEdit";
 import { AnimationDock } from "./anim/AnimationDock";
@@ -71,6 +73,12 @@ export type ProjectActions = {
   setAutoload(list: Autoload[]): Promise<void>;
   mainScene: string;
   setMainScene(path: string): Promise<void>;
+  /** The project's plugins and the official library (see the Plugins window). */
+  plugins: PluginList | null;
+  setPluginEnabled(id: string, on: boolean): Promise<void>;
+  addPlugin(id: string): Promise<void>;
+  /** Make a plugin from the template and open its files. Returns its id. */
+  newPlugin(name: string, author?: string): Promise<string>;
 };
 
 function TabBar({ tabs, onClose }: { tabs: Tabs; onClose(path: string): void }) {
@@ -130,6 +138,7 @@ export function App({ store, tabs, project, anim, log }: AppProps) {
   const { active, tabs: openTabs } = useSyncExternalStore(tabs.subscribe, tabs.getState);
   const sceneActive = active === "3d" || active === "2d";
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [pluginsOpen, setPluginsOpen] = useState(false);
   /** Open Help (optionally at a page, e.g. "ref-Sprite2D"); null = closed. */
   const [help, setHelp] = useState<{ page?: string } | null>(null);
 
@@ -199,6 +208,9 @@ export function App({ store, tabs, project, anim, log }: AppProps) {
         <div className="spacer" />
         <button onClick={() => setHelp({})} title="Guides and the script reference (F1)">
           ? Help
+        </button>
+        <button onClick={() => setPluginsOpen(true)} disabled={!project} title="Turn plugins on and off, add official ones, or make your own">
+          🧩 Plugins
         </button>
         <button onClick={() => setSettingsOpen(true)} disabled={!project} title="Project settings (input map, autoloads, main scene)">
           ⚙ Project
@@ -304,6 +316,20 @@ export function App({ store, tabs, project, anim, log }: AppProps) {
         )}
       </main>
       {help && <HelpWindow startAt={help.page} onClose={() => setHelp(null)} />}
+      {pluginsOpen && project && (
+        <PluginsWindow
+          plugins={project.plugins}
+          onToggle={(id, on) => project.setPluginEnabled(id, on)}
+          onAdd={(id) => project.addPlugin(id)}
+          onNew={(name, author) => project.newPlugin(name, author)}
+          onEdit={(path) => {
+            project.openFile(path);
+            setPluginsOpen(false);
+          }}
+          onHelp={() => setHelp({ page: "guide-plugins" })}
+          onClose={() => setPluginsOpen(false)}
+        />
+      )}
       {settingsOpen && project && (
         <ProjectSettings
           input={project.input}

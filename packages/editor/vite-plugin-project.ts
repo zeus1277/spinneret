@@ -119,6 +119,42 @@ export function createProjectHandler(projectRoot: string, opts: { repoRoot?: str
       res.end(body);
     };
     try {
+      if (url.pathname === "/__project/plugins") {
+        // The project's plugins (on or off, from project.json "plugins") and the official library to add from.
+        const pj = path.join(root, "project.json");
+        const enabled: string[] = fs.existsSync(pj) ? (JSON.parse(fs.readFileSync(pj, "utf8")).plugins ?? []) : [];
+        const problems: string[] = [];
+        const read = (dir: string) =>
+          fs.existsSync(dir)
+            ? fs
+                .readdirSync(dir, { withFileTypes: true })
+                .filter((d) => d.isDirectory() && fs.existsSync(path.join(dir, d.name, "plugin.json")))
+                .sort((a, b) => a.name.localeCompare(b.name))
+                .flatMap((d) => {
+                  try {
+                    return [{ ...JSON.parse(fs.readFileSync(path.join(dir, d.name, "plugin.json"), "utf8")), id: d.name }];
+                  } catch (e) {
+                    problems.push(`plugins/${d.name}/plugin.json isn't valid JSON: ${(e as Error).message}`);
+                    return [];
+                  }
+                })
+            : [];
+        const installed = read(path.join(root, "plugins")).map((p) => ({ ...p, enabled: enabled.includes(p.id) }));
+        const library = read(path.join(opts.repoRoot ?? REPO_ROOT, "plugins"));
+        return send(200, JSON.stringify({ installed, library, problems }), "application/json");
+      }
+      if (url.pathname === "/__project/plugins/add" && req.method === "POST") {
+        // Copy an official plugin into the project: from then on it's the project's own, to edit.
+        const { id } = JSON.parse((await readBody(req)).toString("utf8") || "{}");
+        const libDir = path.join(opts.repoRoot ?? REPO_ROOT, "plugins");
+        const from = typeof id === "string" && /^[a-z0-9][a-z0-9_-]*$/i.test(id) ? path.join(libDir, id) : null;
+        if (!from || !fs.existsSync(path.join(from, "plugin.json"))) return send(404, "There's no official plugin with that name");
+        const to = path.join(root, "plugins", id);
+        if (fs.existsSync(to)) return send(409, "This project already has that plugin");
+        fs.mkdirSync(path.dirname(to), { recursive: true });
+        fs.cpSync(from, to, { recursive: true, filter: (src) => !/(^|[\\/])(node_modules|\.DS_Store)$/.test(src) && !src.endsWith(".test.ts") });
+        return send(200, "ok");
+      }
       if (url.pathname === "/__project/info") {
         const pj = path.join(root, "project.json");
         const project = fs.existsSync(pj) ? JSON.parse(fs.readFileSync(pj, "utf8")) : null;

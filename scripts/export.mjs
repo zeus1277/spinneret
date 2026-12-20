@@ -41,21 +41,32 @@ export async function exportProject(projectDir, outDir) {
 
   // Generate a tiny entry page that bundles every script statically (no dev server needed).
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "engine-export-"));
-  const scripts = listScripts(project);
+  // Plugins that are on: their code is bundled and loaded before the first scene.
+  const plugins = (pj.plugins ?? [])
+    .map((id) => {
+      const mf = path.join(project, "plugins", id, "plugin.json");
+      return fs.existsSync(mf) ? { ...JSON.parse(fs.readFileSync(mf, "utf8")), id } : null;
+    })
+    .filter(Boolean);
+  const scripts = [...listScripts(project), ...plugins.flatMap((p) => listScripts(project, `plugins/${p.id}`))];
   const imports = scripts
     .map((s, i) => `import * as s${i} from ${JSON.stringify(path.join(project, s).split(path.sep).join("/"))};`)
     .join("\n");
   const table = scripts.map((s, i) => `  ${JSON.stringify(s)}: s${i},`).join("\n");
   fs.writeFileSync(
     path.join(tmp, "main.ts"),
-    `import { runPlayer } from "@engine/runtime";
+    `import { runPlayer, loadPlugins } from "@engine/runtime";
 ${imports}
 const scripts: Record<string, any> = {
 ${table}
 };
 const box = document.getElementById("errors")!;
 const show = (m: string) => { const d = document.createElement("div"); d.textContent = m; box.appendChild(d); };
-runPlayer({
+loadPlugins(${JSON.stringify(plugins)}, async (p) => {
+  const m = scripts[p];
+  if (!m) throw new Error("Plugin file not found in export: " + p);
+  return m;
+}).then(() => runPlayer({
   canvas: document.getElementById("game") as HTMLCanvasElement,
   scenePath: ${JSON.stringify(mainScene)},
   input: ${JSON.stringify(pj.input ?? null)} ?? undefined,
@@ -71,7 +82,7 @@ runPlayer({
     if (!m) throw new Error("Script not found in export: " + p);
     return m;
   },
-}).then((player) => {
+})).then((player) => {
   let shown = 0;
   setInterval(() => {
     for (; shown < player.tree.errors.length; shown++) {
@@ -123,6 +134,13 @@ runPlayer({
 
   copyDir(path.join(project, "scenes"), path.join(out, "scenes"));
   copyDir(path.join(project, "assets"), path.join(out, "assets"));
+  // A plugin's pictures and data (its code is already in the bundle).
+  for (const p of plugins)
+    if (fs.existsSync(path.join(project, "plugins", p.id)))
+      fs.cpSync(path.join(project, "plugins", p.id), path.join(out, "plugins", p.id), {
+        recursive: true,
+        filter: (f) => !path.basename(f).startsWith(".") && !/\.(ts|js|silk|md|pixel)$/.test(f),
+      });
   return out;
 }
 

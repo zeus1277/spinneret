@@ -358,3 +358,11 @@ button.brand { background: none; border: 0; padding: 0 4px; font-size: 16px; }
 .dbg-error { color: #ff8b8b; padding: 3px 8px; cursor: pointer; }
 .dbg-hit { padding: 3px 0; border-bottom: 1px solid var(--line); }
 .dbg-link { color: #7aa2ff; cursor: pointer; padding: 0 8px; }
+
+/* Plugins window */
+.plugins-window { width: 620px; max-width: 94vw; }
+.plugins-window h4 { margin: 14px 0 6px; }
+.plugin-row { display: flex; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.plugin-row input:not([type="checkbox"]) { flex: 1; }
+.plugin-info { flex: 1; }
+.plugin-problem { color: #ffb86b; }

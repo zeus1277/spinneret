@@ -1,5 +1,6 @@
 import { runPlayer, DEBUG_CHANNEL, type DebugPort } from "@engine/runtime";
 import { fileUrl, scriptLoader, useDevServerResources } from "./project";
+import { loadEnabledPlugins } from "./plugins/plugins";
 import { OUTPUT_CHANNEL, formatArgs, type LogLevel, type OutputMessage } from "./bottom/output";
 
 // Send everything the game prints to the editor's Output panel.
@@ -28,6 +29,8 @@ async function main() {
   document.title = `Playing ${scene}`;
   send("log", `▶ Started ${scene}`);
   const info = await (await fetch("/__project/info")).json();
+  // Plugins that are on, before the first scene (it may use their node types).
+  await loadEnabledPlugins(scriptLoader(info.root));
   const player = await runPlayer({
     canvas: document.getElementById("game") as HTMLCanvasElement,
     scenePath: scene,

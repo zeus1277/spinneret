@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { helpPages, type HelpPage } from "./index";
+import { helpPages, pluginHelpPage, type HelpPage } from "./index";
 import { renderMarkdown } from "./markdown";
 import { indexSections, searchSections, suggest, type SearchResult } from "./search";
 
-const SECTIONS: HelpPage["section"][] = ["How do I…", "Guides", "Scripting API", "Nodes"];
+const SECTIONS: HelpPage["section"][] = ["How do I…", "Guides", "Plugins", "Scripting API", "Nodes"];
 const POPULAR = ["pause", "jump", "save", "camera", "enemy", "coins", "sound", "restart", "animation", "tiles", "particles", "menu"];
 
 type Place = { id: string; anchor?: string; terms?: string[] };
@@ -46,7 +46,27 @@ function Marked({ text, terms }: { text: string; terms: string[] }) {
 
 /** The Help window: recipes, guides and the script reference, with search that goes straight to the right spot. */
 export function HelpWindow({ startAt, onClose }: { startAt?: string; onClose(): void }) {
-  const pages = useMemo(helpPages, []);
+  // Built-in pages, plus the Help pages of the project's plugins that are on.
+  const [pluginPages, setPluginPages] = useState<HelpPage[]>([]);
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      const r = await fetch("/__project/plugins").catch(() => null);
+      if (!r?.ok) return;
+      const list = (await r.json()) as { installed: { id: string; name: string; enabled: boolean; help?: string[] }[] };
+      const out: HelpPage[] = [];
+      for (const p of list.installed.filter((x) => x.enabled))
+        for (const file of p.help ?? []) {
+          const t = await fetch(`/__project/file?path=${encodeURIComponent(`plugins/${p.id}/${file}`)}`).catch(() => null);
+          if (t?.ok) out.push(pluginHelpPage(p.id, p.name, file, await t.text()));
+        }
+      if (live) setPluginPages(out);
+    })();
+    return () => {
+      live = false;
+    };
+  }, []);
+  const pages = useMemo(() => [...helpPages(), ...pluginPages], [pluginPages]);
   const index = useMemo(() => indexSections(pages), [pages]);
   const [history, setHistory] = useState<Place[]>([{ id: startAt ?? "guide-start" }]);
   const [query, setQuery] = useState("");
@@ -152,7 +172,7 @@ export function HelpWindow({ startAt, onClose }: { startAt?: string; onClose(): 
         </div>
         <div className="help-layout">
           <nav className="help-nav">
-            {SECTIONS.map((section) => (
+            {SECTIONS.filter((section) => pages.some((p) => p.section === section)).map((section) => (
               <div key={section}>
                 <div className="help-section">{section}</div>
                 {pages

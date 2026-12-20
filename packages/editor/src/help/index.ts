@@ -1,6 +1,12 @@
 import { REFERENCE, type RefEntry } from "./reference";
 
-export type HelpPage = { id: string; title: string; section: "How do I…" | "Guides" | "Nodes" | "Scripting API"; body: string };
+export type HelpPage = { id: string; title: string; section: "How do I…" | "Guides" | "Nodes" | "Scripting API" | "Plugins"; body: string };
+
+/** Help pages that come with a project's plugins (the "help" files in plugin.json), shown under Plugins. */
+export function pluginHelpPage(pluginId: string, pluginName: string, file: string, body: string): HelpPage {
+  const title = body.match(/^#\s+(.+)$/m)?.[1] ?? pluginName;
+  return { id: `plugin-${pluginId}-${file.replace(/[^A-Za-z0-9]+/g, "-")}`, title: `${title}`, section: "Plugins", body };
+}
 
 /** Guide files, in the order they're listed. */
 const GUIDE_ORDER: [file: string, id: string][] = [
@@ -40,6 +46,7 @@ const HOWTO_ORDER: [file: string, id: string][] = [
   ["threed", "howto-3d"],
   ["world-gen", "howto-world-gen"],
   ["survival", "howto-survival"],
+  ["plugins", "howto-plugins"],
   ["debugging", "howto-debugging"],
 ];
 

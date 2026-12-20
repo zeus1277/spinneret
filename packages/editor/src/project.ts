@@ -1,3 +1,4 @@
+import { addPlugin, loadEnabledPlugins, pluginIdFor, pluginTemplate, withPluginEnabled, type PluginList } from "./plugins/plugins";
 import {
   deserializeScene,
   loadSceneBundle,
@@ -93,6 +94,11 @@ export async function openProject(
   await reloadTree();
 
   const refresh = () => onChange(actions());
+  let plugins: PluginList | null = null;
+  const reloadPlugins = async () => {
+    const r = await loadEnabledPlugins(scriptLoader(info.root));
+    plugins = r.list;
+  };
 
   const load = async (path: string) => {
     const exists = files.includes(path);
@@ -331,6 +337,32 @@ export async function openProject(
       await writeText("project.json", JSON.stringify(projectJson, null, 2) + "\n");
       refresh();
     },
+    plugins,
+    async setPluginEnabled(id: string, on: boolean) {
+      projectJson = withPluginEnabled(projectJson, id, on);
+      await writeText("project.json", JSON.stringify(projectJson, null, 2) + "\n");
+      await reloadPlugins();
+      refresh();
+    },
+    async addPlugin(id: string) {
+      await addPlugin(id);
+      await reloadTree();
+      await reloadPlugins();
+      refresh();
+    },
+    async newPlugin(name: string, author = "") {
+      const taken = new Set((plugins?.installed ?? []).map((p) => p.id));
+      let id = pluginIdFor(name);
+      for (let n = 2; taken.has(id); n++) id = `${pluginIdFor(name)}-${n}`;
+      for (const [path, text] of Object.entries(pluginTemplate(id, name, author))) await writeText(path, text);
+      projectJson = withPluginEnabled(projectJson, id, true);
+      await writeText("project.json", JSON.stringify(projectJson, null, 2) + "\n");
+      await reloadTree();
+      await reloadPlugins();
+      tabs.open(`plugins/${id}/node.silk`);
+      refresh();
+      return id;
+    },
     async setMainScene(mainScene: string) {
       projectJson = { ...projectJson, mainScene };
       await writeText("project.json", JSON.stringify(projectJson, null, 2) + "\n");
@@ -379,6 +411,8 @@ export async function openProject(
     },
   });
 
+  // Plugins first: a scene may use their node types.
+  await reloadPlugins();
   await load(scenePath);
   // 2D projects open on the 2D view.
   tabs.activate(projectJson.type === "2d" ? "2d" : "3d");
