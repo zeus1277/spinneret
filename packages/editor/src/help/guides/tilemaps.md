@@ -45,3 +45,5 @@ Select the TileMapLayer and set **Shape** to `isometric` and **Cell Size** to yo
 - **Block Below** makes every painted cell of a layer solid, so from the ground you can't walk into a plateau.
 - **Edge Layer** puts invisible walls around the outside of a layer's painted area, on its own collision layer, so you can't walk off the plateau once you're up there.
 - Climbing up or down (stairs, ramps) is a small script: see [World recipes](help:howto-world).
+
+The **Iso Camp** example (in the examples folder) puts all of this together: an isometric map, a cliff with stairs, building walls with a BuildGhost, and sheep that path around what you build.

@@ -19,5 +19,5 @@ Tests enforce this (`npm test`):
 ## Running
 
 - `npm install`, then `npm run dev` (editor) and `npm test` (everything).
-- Examples live in `examples/`; `scripts/pixelhop.test.ts` plays Pixel Hop end to end.
+- Examples live in `examples/`; `scripts/pixelhop.test.ts` plays Pixel Hop end to end and `scripts/isocamp.test.ts` plays Iso Camp (isometric).
 - 2D is the main focus; 3D must keep working. No new npm packages without asking Zeus first.

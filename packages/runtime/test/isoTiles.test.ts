@@ -102,3 +102,36 @@ describe("iso tiles and lighting", () => {
     expect(segs).toContainEqual([0, -8, 16, 0]);
   });
 });
+
+describe("characters and tilemaps that change under them", () => {
+  it("doesn't crash when the tiles a character stood on are rebuilt (building a wall next to it)", async () => {
+    const { CharacterBody2D, CollisionShape2D } = await import("../src/index");
+    setTextureLoader(async () => {
+      const t = new THREE.Texture();
+      (t as unknown as { image: unknown }).image = { width: 32, height: 16 };
+      return t;
+    });
+    setJSONLoader(async () => ({ texture: "t.png", tileSize: [16, 16], tiles: { "0": { solid: true } }, terrains: [] }));
+    const map = new TileMapLayer();
+    map.tileSet = "t.tileset.json";
+    await map.loaded;
+    for (let x = -3; x <= 3; x++) map.setCell(x, 1, 0); // a floor
+    const root = new Node2D();
+    root.addChild(map);
+    const c = new CharacterBody2D();
+    const s = new CollisionShape2D();
+    s.shape = { kind: "rect", size: [8, 8] };
+    c.addChild(s);
+    c.position.set(0, 10);
+    root.addChild(c);
+    const world = await PhysicsWorld2D.create();
+    world.addTree(root);
+    for (let i = 0; i < 40; i++) {
+      c.velocity = { x: 0, y: 200 };
+      c.moveAndSlide(1 / 60); // standing on the tiles
+      if (i % 5 === 0) map.setCell(5 + i, -5, 0); // a tile placed elsewhere: the tile body is rebuilt
+      world.step(1 / 60);
+    }
+    expect(c.isOnFloor()).toBe(true);
+  });
+});

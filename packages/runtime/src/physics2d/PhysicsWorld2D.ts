@@ -109,6 +109,11 @@ export class PhysicsWorld2D {
 
   /** Nodes that have a body in the simulation right now. */
   private known = new Set<Node>();
+  /**
+   * Goes up whenever a body is removed. Rapier reuses removed bodies' slots, so a remembered body (a character's
+   * floor) is only trusted if nothing was removed since it was remembered.
+   */
+  private bodyEpoch = 0;
 
   addTree(root: Node): void {
     this.root ??= root;
@@ -204,10 +209,11 @@ export class PhysicsWorld2D {
       // What the character stood on last time, and where that was: if it moved since, carry the character with it.
       let floorBody: RAPIER_NS.RigidBody | null = null;
       let floorAt = { x: 0, y: 0 };
+      let floorEpoch = -1;
       node.physicsHandle.moveAndCollide = (dx, dy, dropping) => {
         let mx = dx / P;
         let my = dy / P;
-        if (floorBody && this.world.bodies.contains(floorBody.handle)) {
+        if (floorBody && floorEpoch === this.bodyEpoch && this.world.bodies.contains(floorBody.handle)) {
           const t = floorBody.translation();
           mx += t.x - floorAt.x;
           my += t.y - floorAt.y;
@@ -222,6 +228,7 @@ export class PhysicsWorld2D {
           (other: RAPIER_NS.Collider) => !this.passesThrough(col, other, dropping),
         );
         const mv = controller.computedMovement();
+        const epochAtQuery = this.bodyEpoch;
         const cur = body.translation();
         const next = { x: cur.x + mv.x, y: cur.y + mv.y };
         body.setNextKinematicTranslation(next);
@@ -241,10 +248,12 @@ export class PhysicsWorld2D {
           if (n.y > 0.7) ceiling = true;
           if (n.y < -0.7) {
             floor = true;
-            standOn = hit.collider?.parent() ?? null;
+            // Tiles rebuilt just above (syncTilemaps) may have replaced the body that was hit: don't touch it then.
+            if (epochAtQuery === this.bodyEpoch) standOn = hit.collider?.parent() ?? null;
           }
         }
         floorBody = standOn;
+        floorEpoch = this.bodyEpoch;
         if (standOn) floorAt = { ...standOn.translation() };
         this.writeBack(node, body);
         return { floor, wall, ceiling };
@@ -352,6 +361,7 @@ export class PhysicsWorld2D {
       if (tm.body) {
         for (let i = 0; i < tm.body.numColliders(); i++) this.colliderOwner.delete(tm.body.collider(i).handle);
         this.world.removeRigidBody(tm.body);
+        this.bodyEpoch++;
       }
       if (gone) this.known.delete(tm.node);
       tm.body = gone ? null : this.buildTiles(tm.node);
@@ -397,6 +407,7 @@ export class PhysicsWorld2D {
         this.halfH.delete(h);
       }
       this.world.removeRigidBody(body);
+      this.bodyEpoch++;
       this.known.delete(node);
       if (node instanceof PhysicsBody2D) node.physicsHandle = null;
       return false;

@@ -130,6 +130,10 @@ describe("BuildGhost", () => {
     mouseAt(m.mapToGlobal({ x: 8, y: 8 }));
     tree.tick(1 / 60);
     expect(g.valid).toBe(false);
+    expect(g.visible).toBe(false); // off the map: hidden, not a stray red block
+    mouseAt(m.mapToGlobal({ x: 1, y: 1 }));
+    tree.tick(1 / 60);
+    expect(g.visible).toBe(true);
   });
 
   it("canPlace adds your own rules; with no map it hides", async () => {

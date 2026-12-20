@@ -1,0 +1,14 @@
+{
+  "name": "Iso Camp",
+  "type": "2d",
+  "mainScene": "scenes/main.scene.json",
+  "display": { "width": 480, "height": 270, "stretch": "pixel" },
+  "input": {
+    "move_left": ["KeyA", "ArrowLeft", "Gamepad:LeftStickLeft"],
+    "move_right": ["KeyD", "ArrowRight", "Gamepad:LeftStickRight"],
+    "move_forward": ["KeyW", "ArrowUp", "Gamepad:LeftStickUp"],
+    "move_back": ["KeyS", "ArrowDown", "Gamepad:LeftStickDown"],
+    "build": ["Mouse:Left"],
+    "remove": ["Mouse:Right"]
+  }
+}

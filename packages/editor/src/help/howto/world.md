@@ -264,25 +264,33 @@ The player starts with **Collision Mask** `1` (bumps into cliffs). Up on the cli
 
 ## How do I make stairs or a ramp up a cliff?
 <!-- keywords: stairs, ramp, climb, go up, change level, steps, ladder -->
-Put an **Area2D** on the stairs with this script. Walking onto it from below takes you up; walking off the top keeps you up; walking back down puts you on the ground again:
+Put an **Area2D** over the stairs cell (next to the cliff, not part of the cliff layer) with this script. While you're on the stairs nothing blocks you; when you step off, you're up or down depending on where you are:
 
 ```ts
-import { Area2D, CharacterBody2D } from "@engine/runtime";
+import { Area2D, CharacterBody2D, TileMapLayer } from "@engine/runtime";
 
 export default class Stairs extends Area2D {
   height = 16;
 
   _ready() {
+    const cliff = this.getNode<TileMapLayer>("../Cliff")!;
     this.bodyEntered.connect((body) => {
       if (!(body instanceof CharacterBody2D)) return;
-      body.elevation = this.height; // drawn up on the cliff
-      body.collisionMask = 2; // bumps into the cliff's edge instead of the cliff
+      body.collisionMask = 0; // free to walk on or off the stairs
+      body.elevation = this.height / 2; // halfway up
+    });
+    this.bodyExited.connect((body) => {
+      if (!(body instanceof CharacterBody2D)) return;
+      const c = cliff.globalToMap(body.globalPosition);
+      const up = cliff.getCell(c.x, c.y) >= 0;
+      body.elevation = up ? this.height : 0;
+      body.collisionMask = up ? 2 : 1; // up: the cliff's edge; down: the cliff itself
     });
   }
 }
 ```
 
-Put a second Area2D at the bottom of the stairs that sets `elevation = 0` and `collisionMask = 1`.
+The **Iso Camp** example has a working cliff with stairs.
 
 ## How do I make a bridge the player can walk under?
 <!-- keywords: bridge, overpass, walk under, layered, above player -->

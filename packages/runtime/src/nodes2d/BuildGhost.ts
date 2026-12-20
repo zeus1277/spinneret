@@ -69,7 +69,8 @@ export class BuildGhost extends Sprite2D {
       this.visible = false;
       return;
     }
-    this.visible = true;
+    // Off the ground (outside the map) there's nothing to show.
+    this.visible = !this.needsGround || m.getCell(this.cell.x, this.cell.y) >= 0;
     this.globalPosition = m.mapToGlobal(this.cell);
     this.valid = m.isCellFree(this.cell.x, this.cell.y, { needsGround: this.needsGround }) && (this.canPlace?.(this.cell) ?? true);
     this.modulate = this.valid ? this.validColor : this.blockedColor;
