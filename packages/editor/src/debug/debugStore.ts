@@ -17,7 +17,7 @@ export type DebugState = {
   errors: DebugError[];
   breakpoints: Record<string, number[]>;
   /** A line the code editor should show (from clicking an error or a hit). */
-  reveal: { file: string; line: number; n: number } | null;
+  reveal: { file: string; line: number; n: number; at: number } | null;
 };
 
 type Storage = { getItem(k: string): string | null; setItem(k: string, v: string): void };
@@ -89,7 +89,7 @@ export function createDebugStore(port: DebugPort | null, storage: Storage | null
     },
     breakpointsIn: (file: string) => state.breakpoints[file] ?? [],
     reveal(file: string, line: number) {
-      set({ reveal: { file, line, n: (state.reveal?.n ?? 0) + 1 } });
+      set({ reveal: { file, line, n: (state.reveal?.n ?? 0) + 1, at: Date.now() } });
     },
     clear: () => set({ hits: [], errors: [] }),
   };

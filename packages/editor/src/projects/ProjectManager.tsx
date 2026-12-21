@@ -67,6 +67,31 @@ function NewProject({ firstRun, onCancel }: { firstRun: boolean; onCancel?: () =
   );
 }
 
+/** The engine's examples: clicking one copies it into your projects and opens the copy. */
+function ExampleList({ examples }: { examples: Example[] }) {
+  if (!examples.length) return null;
+  return (
+    <>
+      <h3>Examples</h3>
+      <p className="pm-path">Play them, read their scripts, change anything: opening one makes your own copy.</p>
+      {examples.map((ex) => (
+        <div
+          key={ex.id}
+          className="pm-row"
+          title="Make a copy in your projects and open it"
+          onClick={() => post("/__projects/copy-example", { id: ex.id }).then(() => location.reload(), (e) => alert(String(e)))}
+        >
+          <span className={"pm-badge " + ex.type}>{ex.type.toUpperCase()}</span>
+          <div>
+            <b>{ex.name}</b>
+            <div className="pm-path">Example: opens a copy</div>
+          </div>
+        </div>
+      ))}
+    </>
+  );
+}
+
 function ProjectList({ list, onNew }: { list: Listing; onNew: () => void }) {
   const [path, setPath] = useState("");
   const others = list.projects.filter((p) => !list.recent.some((r) => r.path === p.path));
@@ -92,26 +117,7 @@ function ProjectList({ list, onNew }: { list: Listing; onNew: () => void }) {
       {list.recent.map(row)}
       {others.length > 0 && <h3>In {list.dir}</h3>}
       {others.map(row)}
-      {(list.examples ?? []).length > 0 && (
-        <>
-          <h3>Examples</h3>
-          <p className="pm-path">Play them, read their scripts, change anything: opening one makes your own copy.</p>
-          {list.examples!.map((ex) => (
-            <div
-              key={ex.id}
-              className="pm-row"
-              title="Make a copy in your projects and open it"
-              onClick={() => post("/__projects/copy-example", { id: ex.id }).then(() => location.reload(), (e) => alert(String(e)))}
-            >
-              <span className={"pm-badge " + ex.type}>{ex.type.toUpperCase()}</span>
-              <div>
-                <b>{ex.name}</b>
-                <div className="pm-path">Example: opens a copy</div>
-              </div>
-            </div>
-          ))}
-        </>
-      )}
+      <ExampleList examples={list.examples ?? []} />
       <form
         className="pm-open"
         onSubmit={(e) => {
@@ -141,7 +147,14 @@ export function ProjectManager() {
     <div className="pm">
       <div className="pm-brand">🕸 Spinneret</div>
       {firstRun || creating ? (
-        <NewProject firstRun={firstRun} onCancel={firstRun ? undefined : () => setCreating(false)} />
+        <>
+          <NewProject firstRun={firstRun} onCancel={firstRun ? undefined : () => setCreating(false)} />
+          {firstRun && (
+            <div className="pm-list">
+              <ExampleList examples={list.examples ?? []} />
+            </div>
+          )}
+        </>
       ) : (
         <ProjectList list={list} onNew={() => setCreating(true)} />
       )}

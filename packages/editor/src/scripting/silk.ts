@@ -134,6 +134,8 @@ export function registerSilk(monaco: typeof Monaco): void {
         [/'([^'\\]|\\.)*'/, "string"],
         [/\d+(\.\d+)?/, "number"],
         [/[A-Z]\w*/, "type"],
+        // on press jump: / on release / on hold
+        [/(on)(\s+)(press|release|hold)\b/, ["keyword", "", "keyword"]],
         // int health = 100: a type in front of a name
         [/\b(int|float|str|bool)(?=\s+[A-Za-z_])/, "type"],
         [/[a-z_]\w*(?=\s*\()/, { cases: { "@builtins": "predefined", "@keywords": "keyword", "@default": "function" } }],

@@ -82,38 +82,50 @@ export default function ScriptEditor({ path, tabs, readText, writeText }: Props)
   }, []);
 
   // Silk breakpoints: click left of a line number for a red dot; the debugger pauses when that line runs.
+  // Any script can be asked to show a line (an error, a handler that was just added).
   useEffect(() => {
     const editor = editorRef.current!;
-    if (!path.endsWith(".silk")) return;
+    const silk = path.endsWith(".silk");
     const store = debugStore();
     const dots = editor.createDecorationsCollection([]);
     const draw = () =>
       dots.set(
-        store.breakpointsIn(path).map((line) => ({
+        (silk ? store.breakpointsIn(path) : []).map((line) => ({
           range: new monaco.Range(line, 1, line, 1),
           options: { glyphMarginClassName: "silk-breakpoint", glyphMarginHoverMessage: { value: "Breakpoint: the game pauses when this line runs. Click to remove." } },
         })),
       );
     draw();
-    let lastReveal = store.get().reveal?.n ?? 0;
-    const off = store.subscribe(() => {
-      draw();
+    let lastReveal = 0;
+    const tryReveal = () => {
       const r = store.get().reveal;
-      if (r && r.n !== lastReveal && r.file === path) {
+      if (r && r.n !== lastReveal && r.file === path && editor.getModel()) {
         lastReveal = r.n;
         editor.revealLineInCenter(r.line);
         editor.setPosition({ lineNumber: r.line, column: 1 });
         editor.focus();
       }
+    };
+    // A request from just before this tab opened (opening a script at a line) still counts.
+    const pending = store.get().reveal;
+    if (!(pending && pending.file === path && Date.now() - pending.at < 4000)) lastReveal = pending?.n ?? 0;
+    const late = setTimeout(tryReveal, 400);
+    const off = store.subscribe(() => {
+      draw();
+      tryReveal();
     });
     const click = editor.onMouseDown((e) => {
       const T = monaco.editor.MouseTargetType;
-      if ((e.target.type === T.GUTTER_GLYPH_MARGIN || e.target.type === T.GUTTER_LINE_DECORATIONS) && e.target.position)
+      if (silk && (e.target.type === T.GUTTER_GLYPH_MARGIN || e.target.type === T.GUTTER_LINE_DECORATIONS) && e.target.position)
         store.toggleBreakpoint(path, e.target.position.lineNumber);
     });
     // The model may load after this; draw again once it's there.
-    const changed = editor.onDidChangeModel(draw);
+    const changed = editor.onDidChangeModel(() => {
+      draw();
+      tryReveal();
+    });
     return () => {
+      clearTimeout(late);
       off();
       click.dispose();
       changed.dispose();
