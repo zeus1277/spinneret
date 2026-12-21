@@ -1,6 +1,6 @@
 # Loom
 
-<!-- keywords: loom, model, modelling, modeling, 3d model, blender, mesh, extrude, inset, bevel, loop cut, vertex, edge, face, glb, prop, low poly -->
+<!-- keywords: loom, model, modelling, modeling, 3d model, blender, mesh, extrude, inset, bevel, loop cut, vertex, edge, face, glb, prop, low poly, voxel, voxels, magicavoxel, vox, goxel, palette, paint, texture, uv, unwrap, brush -->
 
 A Blender-style 3D modeller inside Spinneret. Make props, items, machine parts and buildings without leaving the editor. Turn Loom on in 🧩 **Plugins**, then use **Plugins → Loom → New model…** (or open any `.loom` file).
 
@@ -15,7 +15,7 @@ Saving (**Ctrl+S**) writes the `.loom` model and a `.glb` beside it. Drag the `.
 ## Object mode and edit mode
 
 - **Tab** switches modes.
-- **Object mode** works on whole objects: click to select one, then **G** moves it, **R** rotates it, **S** scales it. **Shift+D** copies it, **X** deletes it, and **Shift+A** adds a shape (cube, plane, cylinder, sphere, torus).
+- **Object mode** works on whole objects: click to select one, then **G** moves it, **R** rotates it, **S** scales it. **Shift+D** copies it, **X** deletes it, and **Shift+A** adds a shape (cube, plane, cylinder, sphere, torus, or a voxel model).
 - **Edit mode** works on the active object's mesh. **1 / 2 / 3** select vertices, edges or faces. Click to select, **Shift+click** to add, and **A** to select all or none.
 
 ## Tools
@@ -42,6 +42,38 @@ Every tool is also on the toolbar, and the bar at the bottom tells you what the 
   - **Smooth shading**: blends the faces for round things.
 - **Materials**: colours. **Use** gives one to the selected faces (in object mode, the whole object). Each material becomes a material in the `.glb`.
 
+## Voxel models
+
+A voxel model is built from small cubes, like MagicaVoxel. Add one with **Shift+A → Voxel model**, then press **Tab** to edit it.
+
+| Key | Voxel tool |
+|---|---|
+| **1** Add | Click the side of a cube to put a new cube there. Click the ground to start somewhere new. |
+| **2** Erase | Click a cube to remove it. |
+| **3** Paint | Click a cube to give it the chosen colour. |
+| **4** Box | Click one corner, then the other, to fill a box with cubes. |
+| **5** Fill | Click a cube to recolour all the touching cubes that have its colour. |
+
+- **Palette** (side panel): click a colour to use it, change it with the colour box, and **＋** adds one. Changing a palette colour changes every cube that uses it.
+- **Cube size**: how big each cube is in the scene (1/16 of a metre to start).
+- **Mirror on X** works here too: whatever you do on one side happens on the other.
+- **Import .vox…** (in the **Add** menu) opens a file from MagicaVoxel or Goxel as a new voxel model.
+
+When you save, touching cubes of the same colour are joined into big faces, so the `.glb` stays small. The colours are stored on the vertices.
+
+## Painting textures
+
+Paint colours and details straight onto a model (not voxel models; use their Paint tool instead).
+
+1. Select the object and press **P** (or **Paint** on the toolbar). The first time, Loom lays the model's faces out flat on a 256 × 256 texture (this is called *UV unwrapping*) and fills it with the object's colour.
+2. Drag on the model to paint. **Brush** paints round dabs; **Fill** fills the face you click.
+3. Choose the colour, **Size** (also **[** and **]**), **Hard** (a sharp or soft edge) and **Strength** on the toolbar.
+4. Each stroke is one undo step. **P** or **Tab** leaves paint mode.
+
+If you change the shape after painting (extrude, add faces), press **Unwrap** in paint mode to lay the faces out again. The painting stays, but parts of it may land in new places, so it's easiest to finish the shape first. Moving, rotating and scaling don't need a new unwrap.
+
+The texture is saved inside the `.loom`, and the `.glb` gets it as an image on the model's materials.
+
 ## Coming later
 
-Voxel modelling and texture painting, smooth subdivision, booleans, sculpting, and bones and animation are planned for later versions of Loom.
+Smooth subdivision, booleans, sculpting, and bones and animation are planned for later versions of Loom.

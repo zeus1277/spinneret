@@ -134,3 +134,21 @@ describe("paint mode", () => {
     expect(s.mode).toBe("object");
   });
 });
+
+describe("drawing and export", async () => {
+  const { geometryOf, materialsFor } = await import("./export");
+  it("voxel objects draw with a colour per vertex; painted objects with UVs and their texture", () => {
+    const s = new LoomSession(newDoc());
+    s.add("voxels");
+    const vg = geometryOf(s.obj()!);
+    expect(vg.getAttribute("color").count).toBe(vg.getAttribute("position").count);
+    expect(materialsFor(s.doc, s.obj()!).every((m) => m.vertexColors)).toBe(true);
+    s.setActive(0);
+    s.setMode("paint");
+    const pg = geometryOf(s.obj()!);
+    expect(pg.getAttribute("uv").count).toBe(pg.getAttribute("position").count);
+    expect(materialsFor(s.doc, s.obj()!).every((m) => !!m.map)).toBe(true);
+    s.setMode("object");
+    expect(materialsFor(s.doc, newDoc().objects[0]).every((m) => !m.map && !m.vertexColors)).toBe(true);
+  });
+});

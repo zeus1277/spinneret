@@ -7,16 +7,36 @@
  * E extrude · I inset · Ctrl+B bevel · Ctrl+R loop cut · M merge · X / Delete delete · Shift+A add · Shift+D copy ·
  * Ctrl+Z / Ctrl+Shift+Z undo / redo · Ctrl+S save. View: middle-drag or Alt+drag orbit, add Shift to pan,
  * wheel zoom, numpad 1 / 3 / 7 front / side / top, Home shows everything.
+ * Voxel models (Shift+A → Voxel model): in edit mode a click adds, erases or paints cubes with the chosen tool.
+ * Paint mode (P): paint straight onto the model; [ and ] change the brush size.
  */
 import { useEffect, useReducer, useRef, useState } from "react";
 import * as THREE from "three";
 import type { FileEditorProps } from "@engine/editor";
 import * as M from "./mesh";
-import { LoomSession, docToText, newDoc, parseDoc, type ModalKind, type Shape } from "./session";
-import { applyTransform, exportGLB, geometryOf, materialsOf } from "./export";
+import { LoomSession, docToText, newDoc, parseDoc, type ModalKind, type Shape, type VoxelTool } from "./session";
+import { applyTransform, exportGLB, geometryOf, materialsFor, materialsOf } from "./export";
+import type { Cell } from "./voxels";
 
 const ORANGE = new THREE.Color("#ffa133");
-const shapes: Shape[] = ["cube", "plane", "cylinder", "sphere", "torus"];
+const shapes: Shape[] = ["cube", "plane", "cylinder", "sphere", "torus", "voxels"];
+const shapeName = (sh: Shape) => (sh === "voxels" ? "Voxel model" : sh[0].toUpperCase() + sh.slice(1));
+const VOXEL_TOOLS: [VoxelTool, string, string][] = [
+  ["add", "Add", "Click a cube's side to add one there (or the ground to start)"],
+  ["erase", "Erase", "Click a cube to remove it"],
+  ["paint", "Paint", "Click a cube to give it the chosen colour"],
+  ["box", "Box", "Click two corners to fill a box with the chosen colour"],
+  ["fill", "Fill", "Click a cube to recolour all the touching cubes of its colour"],
+];
+/** Is a UV point inside a face's UV corners? */
+function inside(p: [number, number], poly: [number, number][]) {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
 const HINT: Record<ModalKind, string> = {
   grab: "Move: drag the mouse · X Y Z lock an axis · click or Enter keeps it · right click or Esc cancels",
   rotate: "Rotate: circle the mouse round the middle · X Y Z lock an axis",
@@ -70,6 +90,10 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
   const [addOpen, setAddOpen] = useState(false);
   const [loopMode, setLoopMode] = useState(false);
   const [status, setStatus] = useState("");
+  const [paintTool, setPaintTool] = useState<"brush" | "fill">("brush");
+  const paintToolRef = useRef<"brush" | "fill">("brush");
+  paintToolRef.current = paintTool;
+  const voxFile = useRef<HTMLInputElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<{ draw(): void; pickAt(x: number, y: number, add: boolean): void; edgeAt(x: number, y: number): [number, number] | null; viewDir(): M.Vec; frame(): void } | null>(null);
   const loopRef = useRef(false);
@@ -170,7 +194,7 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
       }
       const mats = materialsOf(session.doc);
       session.doc.objects.forEach((o, i) => {
-        const mesh = new THREE.Mesh(geometryOf(o), mats);
+        const mesh = new THREE.Mesh(geometryOf(o), materialsFor(session.doc, o, mats, i === session.active && session.mode === "paint" ? session.texture() : null));
         applyTransform(mesh, o);
         mesh.userData.index = i;
         models.add(mesh);
@@ -181,7 +205,17 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
         }
       });
       const o = session.obj();
-      if (o && session.mode === "edit") {
+      if (o?.voxels && session.mode === "edit" && session.boxStart) {
+        // the box tool's first corner
+        const sz = o.voxels.size;
+        const mk = new THREE.Mesh(new THREE.BoxGeometry(sz * 1.05, sz * 1.05, sz * 1.05), new THREE.MeshBasicMaterial({ color: ORANGE, wireframe: true }));
+        const g = new THREE.Group();
+        applyTransform(g, o);
+        mk.position.set(...(session.boxStart.map((c) => (c + 0.5) * sz) as [number, number, number]));
+        g.add(mk);
+        overlay.add(g);
+      }
+      if (o && !o.voxels && session.mode === "edit") {
         const m = o.mesh;
         const g = new THREE.Group();
         applyTransform(g, o);
@@ -225,8 +259,59 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
     };
 
     // picking
+    const aim = (x: number, y: number) => ray.setFromCamera(new THREE.Vector2((x / el.clientWidth) * 2 - 1, -(y / el.clientHeight) * 2 + 1), cam);
+    const activeHit = () => {
+      const m = models.children.find((c) => c.userData.index === session.active);
+      return m ? ray.intersectObject(m, false)[0] : undefined;
+    };
+    /** Which cube is under the mouse, and where a new one would go (on the ground if there's no cube). */
+    const voxelAt = (x: number, y: number): { cell: Cell | null; place: Cell } | null => {
+      const o = session.obj();
+      if (!o?.voxels) return null;
+      aim(x, y);
+      const sz = o.voxels.size;
+      const inv = objMatrix(session.active).invert();
+      const hit = activeHit();
+      const cellOf = (p: THREE.Vector3) => [Math.floor(p.x / sz), Math.floor(p.y / sz), Math.floor(p.z / sz)] as Cell;
+      if (hit?.face) {
+        const p = hit.point.clone().applyMatrix4(inv), n = hit.face.normal.clone().multiplyScalar(sz / 2);
+        return { cell: cellOf(p.clone().sub(n)), place: cellOf(p.clone().add(n)) };
+      }
+      // the ground (the object's y = 0)
+      const r = ray.ray.clone().applyMatrix4(inv);
+      if (Math.abs(r.direction.y) < 1e-6) return null;
+      const t = -r.origin.y / r.direction.y;
+      if (t < 0) return null;
+      const p = r.at(t, new THREE.Vector3());
+      return { cell: null, place: [Math.floor(p.x / sz), 0, Math.floor(p.z / sz)] };
+    };
+    /** The texture spot under the mouse (paint mode). */
+    const uvAt = (x: number, y: number): [number, number] | null => {
+      aim(x, y);
+      const hit = activeHit();
+      return hit?.uv ? [hit.uv.x, hit.uv.y] : null;
+    };
+    const paintDown = (x: number, y: number) => {
+      const uv = uvAt(x, y);
+      if (!uv) return false;
+      if (paintToolRef.current === "fill") {
+        const faces = session.mesh()!.faces;
+        const i = faces.findIndex((f) => f.uv && inside(uv, f.uv));
+        if (i >= 0) session.fillFace(i);
+        return false;
+      }
+      session.beginStroke();
+      session.paintAt(uv);
+      return true;
+    };
     const pickAt = (x: number, y: number, add: boolean) => {
-      ray.setFromCamera(new THREE.Vector2((x / el.clientWidth) * 2 - 1, -(y / el.clientHeight) * 2 + 1), cam);
+      aim(x, y);
+      if (session.mode === "paint") return;
+      if (session.mode === "edit" && session.obj()?.voxels) {
+        const v = voxelAt(x, y);
+        if (v) session.voxelClick(v);
+        return;
+      }
       if (session.mode === "object") {
         const hit = ray.intersectObjects(models.children, false)[0];
         if (hit) session.setActive(hit.object.userData.index);
@@ -298,7 +383,7 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
       if (box.isEmpty()) return;
       const s = box.getBoundingSphere(new THREE.Sphere());
       orbit.target.copy(s.center);
-      orbit.dist = Math.max(2, s.radius * 2.8);
+      orbit.dist = Math.max(0.4, s.radius * 2.8);
       orbit.apply();
       draw();
     };
@@ -364,6 +449,7 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
       setStatus(HINT[kind]);
     };
     let mouse = { x: 0, y: 0 };
+    let painting = false;
     const onDown = (e: PointerEvent) => {
       el.focus();
       const r = el.getBoundingClientRect();
@@ -383,6 +469,11 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
         setStatus("");
         return;
       }
+      if (session.mode === "paint" && e.button === 0 && !e.altKey) {
+        painting = paintDown(x, y);
+        el.setPointerCapture(e.pointerId);
+        return;
+      }
       drag = { button: e.button, x: e.clientX, y: e.clientY, alt: e.altKey, shift: e.shiftKey };
       el.setPointerCapture(e.pointerId);
     };
@@ -390,6 +481,11 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
       const r = el.getBoundingClientRect();
       mouse = { x: e.clientX - r.left, y: e.clientY - r.top };
       if (session.modal) return modalValue(mouse.x, mouse.y);
+      if (painting) {
+        const uv = uvAt(mouse.x, mouse.y);
+        if (uv) session.paintAt(uv);
+        return;
+      }
       if (!drag) return;
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       if (drag.button === 1 || (drag.button === 0 && drag.alt)) {
@@ -401,6 +497,11 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
       }
     };
     const onUp = (e: PointerEvent) => {
+      if (painting) {
+        painting = false;
+        session.endStroke();
+        return;
+      }
       if (drag && drag.button === 0 && !drag.alt && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4) pickAt(mouse.x, mouse.y, e.shiftKey);
       drag = null;
     };
@@ -447,6 +548,21 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
       if (e.code === "Numpad7") return stop(), orbit.view(0, 1.55), draw();
       if (k === "home") return stop(), frame();
       if (k === "tab") return stop(), session.toggleEdit();
+      if (k === "p" && !e.shiftKey) return stop(), session.setMode(session.mode === "paint" ? "object" : "paint");
+      if (session.mode === "paint") {
+        if (k === "[" || k === "]") {
+          stop();
+          session.brush = { ...session.brush, size: Math.max(1, Math.min(64, session.brush.size + (k === "]" ? 2 : -2))) };
+          return redraw();
+        }
+        return;
+      }
+      if (session.mode === "edit" && session.obj()?.voxels) {
+        const t = ({ "1": "add", "2": "erase", "3": "paint", "4": "box", "5": "fill" } as Record<string, VoxelTool>)[k];
+        if (t) return stop(), session.setVoxelTool(t);
+        if (k === "a" && e.shiftKey) return stop(), setAddOpen(true);
+        return;
+      }
       if (session.mode === "edit" && (k === "1" || k === "2" || k === "3")) return stop(), session.setSelectMode(k === "1" ? "vert" : k === "2" ? "edge" : "face");
       if (k === "a" && e.shiftKey) return stop(), setAddOpen(true);
       if (k === "a") return stop(), e.altKey ? session.selectNone() : session.toggleAll();
@@ -521,11 +637,30 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
       </div>
     );
   const button = (label: string, title: string, run: () => void, on = false, disabled = false) => (
-    <button className={on ? "on" : ""} title={title} disabled={disabled} onClick={run}>
+    <button
+      className={on ? "on" : ""}
+      title={title}
+      disabled={disabled}
+      onClick={() => {
+        run();
+        host.current?.focus(); // keys keep working in the view
+      }}
+    >
       {label}
     </button>
   );
   const edit = s?.mode === "edit";
+  const paint = s?.mode === "paint";
+  const vox = !!o?.voxels;
+  const meshEdit = edit && !vox;
+  const importVox = async (f: File) => {
+    try {
+      s!.importVox(new Uint8Array(await f.arrayBuffer()), f.name.replace(/\.vox$/i, ""));
+      setStatus(`Imported ${f.name}`);
+    } catch (e) {
+      setStatus((e as Error).message);
+    }
+  };
 
   return (
     <div className="loom">
@@ -534,10 +669,37 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
       <div className="loom-bar">
         {s && (
           <>
-            {button("Object", "Object mode (Tab)", () => s.setMode("object"), !edit)}
+            {button("Object", "Object mode (Tab)", () => s.setMode("object"), !edit && !paint)}
             {button("Edit", "Edit mode (Tab)", () => s.setMode("edit"), edit)}
+            {!vox && button("Paint", "Paint mode (P): paint colours and details onto the model", () => s.setMode("paint"), paint)}
             <span className="loom-sep" />
-            {edit && (
+            {edit && vox && (
+              <>
+                {VOXEL_TOOLS.map(([t, label, title], i) => (
+                  <span key={t}>{button(label, `${title} (${i + 1})`, () => s.setVoxelTool(t), s.voxelTool === t)}</span>
+                ))}
+                <span className="loom-sep" />
+              </>
+            )}
+            {paint && (
+              <>
+                {button("Brush", "Paint with the brush", () => setPaintTool("brush"), paintTool === "brush")}
+                {button("Fill", "Click a face to fill it with the colour", () => setPaintTool("fill"), paintTool === "fill")}
+                <input type="color" title="Brush colour" value={s.brush.color} onChange={(e) => ((s.brush = { ...s.brush, color: e.target.value }), redraw())} />
+                <label className="loom-slider" title="Brush size ([ and ])">
+                  Size <input type="range" min={1} max={64} value={s.brush.size} onChange={(e) => ((s.brush = { ...s.brush, size: Number(e.target.value) }), redraw())} />
+                </label>
+                <label className="loom-slider" title="1 = a sharp edge, 0 = soft">
+                  Hard <input type="range" min={0} max={1} step={0.05} value={s.brush.hardness} onChange={(e) => ((s.brush = { ...s.brush, hardness: Number(e.target.value) }), redraw())} />
+                </label>
+                <label className="loom-slider" title="How strongly a stroke covers">
+                  Strength <input type="range" min={0.05} max={1} step={0.05} value={s.brush.opacity} onChange={(e) => ((s.brush = { ...s.brush, opacity: Number(e.target.value) }), redraw())} />
+                </label>
+                {button("Unwrap", "Lay the model's faces out on the texture again (after changing its shape)", () => s.unwrap())}
+                <span className="loom-sep" />
+              </>
+            )}
+            {meshEdit && (
               <>
                 {button("Vertex", "Select vertices (1)", () => s.setSelectMode("vert"), s.selectMode === "vert")}
                 {button("Edge", "Select edges (2)", () => s.setSelectMode("edge"), s.selectMode === "edge")}
@@ -555,18 +717,27 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
                       onClick={() => {
                         s.add(sh);
                         setAddOpen(false);
+                        host.current?.focus();
                       }}
                     >
-                      {sh[0].toUpperCase() + sh.slice(1)}
+                      {shapeName(sh)}
                     </div>
                   ))}
+                  <div
+                    onClick={() => {
+                      setAddOpen(false);
+                      voxFile.current?.click();
+                    }}
+                  >
+                    Import .vox…
+                  </div>
                 </div>
               )}
             </span>
             {button("Move", "Move (G)", () => toolRef.current("grab"))}
             {button("Rotate", "Rotate (R)", () => toolRef.current("rotate"))}
             {button("Scale", "Scale (S)", () => toolRef.current("scale"))}
-            {edit && (
+            {meshEdit && (
               <>
                 {button("Extrude", "Extrude faces (E)", () => toolRef.current("extrude"))}
                 {button("Inset", "Inset faces (I)", () => toolRef.current("inset"))}
@@ -588,6 +759,17 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
           </>
         )}
       </div>
+      <input
+        ref={voxFile}
+        type="file"
+        accept=".vox"
+        style={{ display: "none" }}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void importVox(f);
+          e.target.value = "";
+        }}
+      />
       <div className="loom-body">
         <div className="loom-view" ref={host} tabIndex={0} />
         {s && (
@@ -615,7 +797,28 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
                   <input type="checkbox" checked={o.smooth} onChange={(e) => s.setObject({ smooth: e.target.checked })} /> Smooth shading
                 </label>
                 <div className="loom-stats">
-                  {o.mesh.verts.length} vertices · {o.mesh.faces.length} faces
+                  {vox ? `${Object.keys(o.voxels!.cells).length} cubes` : `${o.mesh.verts.length} vertices · ${o.mesh.faces.length} faces`}
+                </div>
+              </>
+            )}
+            {o?.voxels && (
+              <>
+                <h4>Palette</h4>
+                <div className="loom-palette">
+                  {o.voxels.palette.map((c, i) => (
+                    <span key={i} className={"loom-swatch" + (i === s.voxelColor ? " on" : "")} style={{ background: c }} title={`Colour ${i}`} onClick={() => s.setVoxelColor(i)} />
+                  ))}
+                  <span className="loom-swatch loom-plus" title="Add a colour" onClick={() => s.setVoxelColor(s.addPaletteColor("#ffffff"))}>
+                    ＋
+                  </span>
+                </div>
+                <div className="loom-row">
+                  <span>Colour</span>
+                  <input type="color" value={o.voxels.palette[s.voxelColor] ?? "#ffffff"} onChange={(e) => s.setPaletteColor(s.voxelColor, e.target.value)} />
+                </div>
+                <div className="loom-row">
+                  <span>Cube size</span>
+                  <input type="number" step={0.01} min={0.001} value={num(o.voxels.size)} onChange={(e) => Number(e.target.value) > 0 && s.setVoxelSize(Number(e.target.value))} />
                 </div>
               </>
             )}
@@ -633,7 +836,7 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
           </div>
         )}
       </div>
-      <div className="loom-status">{s?.modal ? HINT[s.modal.kind] : status || (edit ? "Edit mode · 1 2 3 vertex / edge / face · G R S E I · Ctrl+B bevel · Ctrl+R loop cut · Tab object mode" : "Object mode · click to select · G R S · Shift+A add · Shift+D copy · Tab edit · middle-drag or Alt+drag to orbit")}</div>
+      <div className="loom-status">{s?.modal ? HINT[s.modal.kind] : status || (paint ? `Paint mode · drag to paint · [ ] brush size (${s?.brush.size}) · P or Tab to leave · Alt+drag to orbit` : edit && vox ? (s?.boxStart ? "Box: click the other corner" : "Voxel editing · 1 add · 2 erase · 3 paint · 4 box · 5 fill · Mirror on X copies to the other side · Tab object mode") : edit ? "Edit mode · 1 2 3 vertex / edge / face · G R S E I · Ctrl+B bevel · Ctrl+R loop cut · Tab object mode" : "Object mode · click to select · G R S · Shift+A add · Shift+D copy · Tab edit · middle-drag or Alt+drag to orbit")}</div>
     </div>
   );
 }
@@ -663,6 +866,13 @@ const CSS = `
 .loom-check { display: block; margin: 4px 0; }
 .loom-stats { color: #888; margin-top: 6px; }
 .loom-status { padding: 4px 8px; background: #2a2b2f; border-top: 1px solid #111; color: #aab; }
+.loom-slider { display: flex; gap: 4px; align-items: center; color: #aab; }
+.loom-slider input { width: 70px; }
+.loom-bar input[type=color] { width: 30px; height: 24px; padding: 0; border: 1px solid #222; background: none; }
+.loom-palette { display: flex; flex-wrap: wrap; gap: 3px; }
+.loom-swatch { width: 20px; height: 20px; border-radius: 3px; border: 1px solid #111; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.loom-swatch.on { outline: 2px solid #ff8c1a; }
+.loom-plus { background: #3a3c42; color: #ddd; }
 .loom-error { padding: 8px; background: #5a1f1f; }
 `;
 
