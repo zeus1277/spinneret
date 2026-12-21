@@ -95,4 +95,34 @@ on press build:
         $"../Terrain".place_block(aim.place_cell, "planks")
 ```
 
-Add `dig` (Mouse:Left) and `build` (Mouse:Right) in **Project → Controls**. The **Voxel Valley** example on the project screen is a whole game made this way. The plugin's own Help page lists everything the terrain can do.
+Add `dig` (Mouse:Left) and `build` (Mouse:Right) in **Project → Controls**. The plugin's own Help page lists everything the terrain can do. For a world made of tiny cubes instead, see the next recipe.
+
+## How do I make a world of tiny voxels with shape tools and blueprints (like Lay of the Land)?
+<!-- keywords: tiny voxels, micro voxels, lay of the land, voxel world, blueprint, prefab, chisel, shape tool, cylinder, cone, roof, wall, box, copy paste build -->
+Turn on the **Voxel World** plugin in 🧩 **Plugins** and add a **VoxelWorld** next to your first-person **Player**. The ground and everything you build are 0.25 m voxels. Aim with `aim`, then dig, chisel, build shapes and save blueprints:
+
+```silk
+extends CharacterBody3D
+
+corner = None
+
+on press dig:
+    aim = $"../World".aim($Camera3D, 8)
+    if aim:
+        $"../World".dig(aim.cell, 2)
+
+on press build:
+    aim = $"../World".aim($Camera3D, 8)
+    if not aim:
+        return
+    if corner == None:
+        corner = aim.place  # first click: one corner
+    else:
+        $"../World".shape("cylinder", corner, aim.place, "brick", True)  # second click: a round tower
+        corner = None
+
+on press copy:
+    $"../World".save_blueprint("Tower", {x: 0, y: 40, z: 0}, {x: 12, y: 70, z: 12})
+```
+
+Shapes are `box`, `wall`, `cylinder`, `cone`, `roof`, `sphere` and `cube`. `preview_shape` shows one before it's built. `place_blueprint(name, cell, turns)` puts a blueprint back, turned. The **Voxel Valley** example on the project screen is a whole builder made this way, with a tool bar for all of it.

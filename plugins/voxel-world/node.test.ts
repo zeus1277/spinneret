@@ -85,6 +85,8 @@ describe("VoxelWorld node", () => {
     expect(world.get({ x: 20, y: 40, z: 20 })).toBe("brick");
     expect(world.get({ x: 23, y: 43, z: 23 })).toBe("brick");
     expect(world.placeBlock({ x: 22, y: 42, z: 21 }, "stone")).toBe(0); // already full
+    world.set({ x: 24, y: 40, z: 24 }, "stone");
+    expect(world.placeBlock({ x: 25, y: 41, z: 25 }, "brick")).toBe(63); // fills around what's there
     // the player stands at voxel (8, 40..47, 8): a block there is refused
     expect(world.placeBlock({ x: 8, y: 41, z: 8 }, "brick")).toBe(0);
     expect(world.set({ x: 8, y: 42, z: 8 }, "brick")).toBe(false);

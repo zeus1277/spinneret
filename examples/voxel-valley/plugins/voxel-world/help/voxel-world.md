@@ -1,0 +1,123 @@
+# Voxel World
+
+<!-- keywords: voxel world, tiny voxels, micro voxels, lay of the land, minecraft, dig, build, blueprint, prefab, chisel, shape tools, cylinder, cone, roof, wall, blocks, biomes -->
+
+A world made of tiny voxels, 0.25 m cubes, so a 1 m block is 4 × 4 × 4. The ground and everything you build are made of the same voxels, like *Lay of the Land*. The world comes from a seed and has:
+
+- rolling hills, forests with trees, deserts and snowy mountains;
+- layers of dirt and stone, with caves underneath;
+- bedrock at the bottom that can't be broken.
+
+Only the part near the player is drawn and solid, so the world can be as big as you like.
+
+## Setting it up
+
+1. In a 3D scene, add a **VoxelWorld** with **+**. Leave it at the origin (0, 0, 0).
+2. Add a first-person **Player** next to it: a **CharacterBody3D** with a capsule **CollisionShape3D** and a **Camera3D** at eye height. See "How do I make a first-person player" in Help.
+3. Add a **DirectionalLight3D** (the sun) and a **WorldEnvironment** (the sky).
+
+The properties:
+
+- **Seed** chooses the world.
+- **Follow** is the node it's drawn around (`../Player`). Nothing is ever built inside that node.
+- **View Distance** is how many 8 m chunks are drawn each way.
+- **Height Chunks** is how tall the world is (5 = 40 m).
+- Turn off **Standard World** for flat ground at 10 m.
+
+## Cells
+
+A voxel's place is its **cell**: whole numbers like `{x: 8, y: 40, z: 8}`. Multiply by 0.25 for metres. `cell_at(position)` and `position_of(cell)` convert between the two.
+
+## Aiming
+
+```silk
+extends CharacterBody3D
+
+on press dig:
+    aim = $"../World".aim($Camera3D, 6)  # what you look at, up to 6 m away (None if nothing)
+    if aim:
+        $"../World".dig(aim.cell, 2)
+
+on press build:
+    aim = $"../World".aim($Camera3D, 6)
+    if aim:
+        $"../World".set(aim.place, "planks")  # one voxel
+```
+
+`aim` gives you:
+
+- `cell`: the voxel you hit;
+- `place`: the empty voxel in front of it, where building goes;
+- `normal`: the side you hit;
+- `position`: the point you hit, in metres;
+- `material` and `distance`.
+
+## Changing the world
+
+- `set(cell, "brick")` sets one voxel (`""` removes it). `get(cell)` says what's there (`""` for air).
+- `dig(cell, radius)` digs a round hole. `fill(cell, radius, "dirt")` adds round ground. `paint(cell, radius, "sand")` changes the material without changing the shape.
+- `place_block(cell, "planks")` places a 1 m block on the 1 m grid. It fills the empty part of that block, so it sits snugly on bumpy ground. `remove_block(cell)` removes one, and `block_cells(cell)` lists its 64 voxels.
+- Building only fills empty space and never goes inside the player. Bedrock can't be changed.
+
+## Shape tools
+
+`shape(kind, a, b, material, hollow)` builds a shape between two cells and `remove_shape(kind, a, b)` removes one:
+
+- `"box"`: corners a and b (`hollow` keeps only its shell);
+- `"wall"`: a straight wall from a to b, from the lower height to the higher;
+- `"roof"`: a sloped roof over the rectangle a to b, rising to a ridge;
+- `"cylinder"`: a is the centre of its base, b sets the radius (sideways) and the top (`hollow` makes a round tower);
+- `"cone"`: like the cylinder, narrowing to a point;
+- `"sphere"` and `"cube"`: a is the centre, b sets the size.
+
+`preview_shape(kind, a, b, hollow)` shows a see-through preview first and `hide_preview()` hides it.
+
+```silk
+extends CharacterBody3D
+
+# Two clicks: the first sets corner a, the second builds.
+corner = None
+
+on press build:
+    aim = $"../World".aim($Camera3D, 8)
+    if not aim:
+        return
+    if corner == None:
+        corner = aim.place
+    else:
+        $"../World".shape("box", corner, aim.place, "brick", True)
+        $"../World".hide_preview()
+        corner = None
+```
+
+## Blueprints (prefabs)
+
+- `save_blueprint("Tower top", a, b)` saves everything between two cells under a name.
+- `place_blueprint("Tower top", cell, turns)` puts it back with its lowest corner at `cell`, turned by `turns` quarter turns (0–3).
+- `preview_blueprint(name, cell, turns)` shows where it would go.
+- `blueprint_names()` lists them. `export_blueprint(name)` gives JSON text to share, and `import_blueprint(json)` adds one.
+
+Air in a blueprint doesn't carve away what's already there.
+
+## Saving
+
+```silk
+extends CharacterBody3D
+
+on start:
+    $"../World".load(SaveData.get("world"))
+
+def save_game():
+    SaveData.set("world", $"../World".save())  # your changes and your blueprints
+```
+
+## Make it yours
+
+- **Materials:** grass, dirt, stone, sand, sandstone, snow, wood, leaves, planks, brick, glass (see-through), cobble, gravel, clay and bedrock. `materials()` lists them.
+- **Colours and new materials:** `set_color("stone", "#7a7f8f")` changes a colour and `add_material("marble", "#eeeeea")` adds a material.
+- **Your own world:** `set_generator(fn)` fills each chunk your own way.
+- **The code:** all of it is in your project:
+  - `grid.ts` is the world and its biomes;
+  - `mesher.ts` is how it's drawn;
+  - `shapes.ts` and `blueprint.ts` are the tools;
+  - `main.ts` is the node.

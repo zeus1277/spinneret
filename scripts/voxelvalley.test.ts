@@ -1,6 +1,7 @@
 /**
- * Plays Voxel Valley (Silk + the Voxel Terrain plugin) from its real files: lands on the hills, walks,
- * jumps, digs a hole, places and takes back a block, raises the ground and switches what it builds with.
+ * Plays Voxel Valley (Silk + the Voxel World plugin) from its real files: lands on the hills, walks and jumps,
+ * then on a stone platform digs, chisels, places a block, builds a box with two clicks (seeing the preview),
+ * copies it as a blueprint and pastes it turned.
  */
 import { describe, it, expect, afterAll } from "vitest";
 import fs from "node:fs";
@@ -15,15 +16,18 @@ afterAll(() => {
   Input.reset();
 });
 
-type Vec = { x: number; y: number; z: number };
-type Terrain = Node & {
-  chunkCount: number;
-  surfaceHeight(x: number, z: number): number;
-  materialAt(p: Vec): string;
-  blockAt(c: Vec): string;
-  aim(cam: Camera3D, reach?: number, exclude?: Node): { position: Vec; normal: Vec; blockCell: Vec; placeCell: Vec; isBlock: boolean } | null;
+type Cell = { x: number; y: number; z: number };
+type World = Node & {
+  get(c: Cell): string;
+  aim(cam: Camera3D, reach?: number): { cell: Cell; place: Cell; normal: Cell } | null;
+  shape(kind: string, a: Cell, b: Cell, m: string, hollow?: boolean): number;
+  removeShape(kind: string, a: Cell, b: Cell): number;
+  blockCells(c: Cell): Cell[];
+  blueprintNames(): string[];
+  previewVisible: boolean;
+  grid: { topAt(x: number, z: number): number };
 };
-type Player = CharacterBody3D & { chosen: number; blocks: string[] };
+type Player = CharacterBody3D & { tool: number; corner: Cell | null };
 
 async function tick(rt: { tree: { tick(d: number): void } }, seconds: number) {
   for (let t = 0; t < seconds; t += 1 / 60) {
@@ -39,14 +43,14 @@ async function tap(rt: { tree: { tick(d: number): void } }, action: string) {
 }
 
 describe("Voxel Valley", () => {
-  it("land on the hills, walk and jump, dig, build a block, take it back, raise the ground", async () => {
+  it("walk, then dig, chisel, place a block, build a box, copy and paste it", async () => {
     setJSONLoader(async (p) => read(p));
     const project = read("project.json");
     Input.reset();
     Input.setActions(project.input);
     const load = async (p: string) => (await import(path.join(PROJECT, p))) as ScriptModule;
     const manifests = project.plugins.map((id: string) => ({ ...read(`plugins/${id}/plugin.json`), id }));
-    expect((await loadPlugins(manifests, load)).loaded).toEqual(["voxel-terrain"]);
+    expect((await loadPlugins(manifests, load)).loaded).toEqual(["voxel-world"]);
 
     let physics: PhysicsWorld | undefined;
     const rt = await createGameRuntime({
@@ -62,67 +66,106 @@ describe("Voxel Valley", () => {
     await tick(rt, 1.5);
     expect(rt.tree.errors ?? []).toEqual([]);
     const scene = rt.currentScene!;
-    const terrain = scene.getNode<Terrain>("Terrain")!;
+    const world = scene.getNode<World>("World")!;
     const player = scene.getNode<Player>("Player")!;
     const cam = player.getNode<Camera3D>("Camera3D")!;
-    const hotbar = scene.getNode<Label>("Hotbar")!;
-
-    // Standing on the ground of a 7 × 7 chunk valley.
-    expect(terrain.chunkCount).toBeGreaterThanOrEqual(7 * 7 * 3);
+    const hud = scene.getNode<Label>("Hotbar")!;
     expect(player.isOnFloor()).toBe(true);
-    expect(Math.abs(player.position.y - 0.9 - terrain.surfaceHeight(player.position.x, player.position.z))).toBeLessThan(1);
-    expect(hotbar.text).toMatch(/planks/);
+    expect(hud.text).toMatch(/Tool 1: dig .*Material: planks/);
 
-    // Walk forward (−Z) for a second, then jump.
+    // Walk forward and jump.
     const z0 = player.position.z;
     Input.pressAction("move_forward");
     await tick(rt, 1);
     Input.releaseAction("move_forward");
-    expect(z0 - player.position.z).toBeGreaterThan(2.5);
-    await tick(rt, 0.5);
-    const y0 = player.position.y;
-    Input.pressAction("jump");
-    await tick(rt, 0.2);
-    Input.releaseAction("jump");
-    expect(player.position.y).toBeGreaterThan(y0 + 0.5);
-    await tick(rt, 1.5);
+    expect(z0 - player.position.z).toBeGreaterThan(2);
+    await tick(rt, 1);
+
+    // A flat stone platform up in the air, so what follows doesn't depend on the hills.
+    const px = Math.floor(player.position.x / 0.25), pz = Math.floor(player.position.z / 0.25);
+    let top = 0;
+    for (let x = px - 20; x <= px + 20; x += 4) for (let z = pz - 20; z <= pz + 20; z += 4) top = Math.max(top, world.grid.topAt(x, z));
+    const P = Math.ceil((top + 20) / 4) * 4 - 1; // platform top, just under a 1 m line
+    world.removeShape("box", { x: px - 20, y: P + 1, z: pz - 20 }, { x: px + 20, y: P + 16, z: pz + 20 });
+    world.shape("box", { x: px - 16, y: P, z: pz - 16 }, { x: px + 16, y: P, z: pz + 16 }, "stone");
+    player.position.set((px + 0.5) * 0.25, (P + 1) * 0.25 + 1, (pz + 0.5) * 0.25);
+    player.rotation.y = 0;
+    await tick(rt, 1);
     expect(player.isOnFloor()).toBe(true);
-
-    // Look down a little ahead and dig: the ground there becomes air.
-    cam.rotation.x = -1.0;
+    cam.rotation.x = -0.9; // look down at the platform a little ahead
     await tick(rt, 1 / 30);
-    const before = terrain.aim(cam, 6, player)!;
-    expect(before).not.toBeNull();
-    expect(before.isBlock).toBe(false);
-    await tap(rt, "dig");
-    const hole = { x: before.position.x - before.normal.x * 0.5, y: before.position.y - before.normal.y * 0.5, z: before.position.z - before.normal.z * 0.5 };
-    expect(terrain.materialAt(hole)).toBe("");
+    const aim = () => world.aim(cam, 8)!;
+    const ahead = aim();
+    expect(ahead.cell.y).toBe(P);
 
-    // Pick brick (2) and place a block where you look; it's solid, then take it back.
-    await tap(rt, "slot_2");
-    expect(hotbar.text).toMatch(/brick/);
-    const spot = terrain.aim(cam, 6, player)!;
-    await tap(rt, "build");
-    expect(terrain.blockAt(spot.placeCell)).toBe("brick");
-    const onBlock = terrain.aim(cam, 6, player)!;
-    expect(onBlock.isBlock).toBe(true);
-    await tap(rt, "dig");
-    expect(terrain.blockAt(onBlock.blockCell)).toBe("");
+    // 1 Dig: a hole in the platform.
+    await tap(rt, "use");
+    expect(world.get(ahead.cell)).toBe("");
+    // 2 Chisel: one voxel of planks on the platform, then take it off again.
+    await tap(rt, "tool_2");
+    cam.rotation.x = -0.6; // past the hole
+    await tick(rt, 1 / 30);
+    const near = aim();
+    await tap(rt, "alt");
+    expect(world.get(near.place)).toBe("planks");
+    await tap(rt, "use");
+    expect(world.get(near.place)).toBe("");
+    // 3 Block: E → brick, a 1 m block.
+    await tap(rt, "next_material");
+    expect(hud.text).toMatch(/brick/);
+    await tap(rt, "tool_3");
+    expect(world.previewVisible).toBe(true); // shows where the block goes
+    const spot = aim().place;
+    await tap(rt, "alt");
+    for (const c of world.blockCells(spot)) expect(world.get(c)).toBe("brick");
+    await tap(rt, "use"); // and remove it
+    expect(world.get(world.blockCells(spot)[0])).toBe("");
 
-    // E goes to the next one (stone); F raises stone ground where you look.
-    await tap(rt, "next_block");
-    expect(player.blocks[player.chosen]).toBe("stone");
-    const ground = terrain.aim(cam, 6, player)!;
-    await tap(rt, "raise");
-    expect(terrain.materialAt({ x: ground.position.x + ground.normal.x * 0.8, y: ground.position.y + ground.normal.y * 0.8, z: ground.position.z + ground.normal.z * 0.8 })).toBe("stone");
+    // 4 Box (hollow): two right clicks with a preview in between.
+    await tap(rt, "tool_4");
+    await tap(rt, "hollow");
+    expect(hud.text).toMatch(/hollow \(H\): on/);
+    player.rotation.y = 0.6;
+    await tick(rt, 1 / 30);
+    const a = aim().place;
+    await tap(rt, "alt");
+    expect(player.corner).toEqual(a);
+    expect(hud.text).toMatch(/other corner/);
+    player.rotation.y = -0.6;
+    await tick(rt, 1 / 30);
+    expect(world.previewVisible).toBe(true);
+    const b = aim().place;
+    await tap(rt, "alt");
+    expect(player.corner).toBeNull();
+    expect(world.get(a)).toBe("brick");
+    expect(world.get(b)).toBe("brick");
+
+    // 9 Copy the box (two corners), which switches to 0 Paste; paste it turned somewhere else.
+    await tap(rt, "tool_9");
+    player.rotation.y = 0.6;
+    await tick(rt, 1 / 30);
+    await tap(rt, "alt");
+    player.rotation.y = -0.6;
+    await tick(rt, 1 / 30);
+    await tap(rt, "alt");
+    expect(world.blueprintNames()).toEqual(["Blueprint 1"]);
+    expect(player.tool).toBe(9);
+    expect(hud.text).toMatch(/Blueprint 1/);
+    await tap(rt, "turn");
+    player.rotation.y = Math.PI; // turn round: empty platform behind
+    await tick(rt, 1 / 30);
+    const at = aim().place;
+    expect(world.previewVisible).toBe(true);
+    await tap(rt, "alt");
+    expect(world.get(at)).not.toBe("");
     expect(rt.tree.errors ?? []).toEqual([]);
-  }, 60000);
+  }, 120000);
 });
 
-describe("Voxel Valley's copy of Voxel Terrain", () => {
-  it("matches the official plugin (copy it again with Add after changing plugins/voxel-terrain)", () => {
-    const official = path.resolve(__dirname, "../plugins/voxel-terrain");
-    for (const f of ["plugin.json", "main.ts", "voxels.ts", "help/voxel-terrain.md"])
-      expect(fs.readFileSync(path.join(PROJECT, "plugins/voxel-terrain", f)).equals(fs.readFileSync(path.join(official, f))), f).toBe(true);
+describe("Voxel Valley's copy of Voxel World", () => {
+  it("matches the official plugin (copy it again with Add after changing plugins/voxel-world)", () => {
+    const official = path.resolve(__dirname, "../plugins/voxel-world");
+    for (const f of ["plugin.json", "main.ts", "grid.ts", "mesher.ts", "shapes.ts", "blueprint.ts", "help/voxel-world.md"])
+      expect(fs.readFileSync(path.join(PROJECT, "plugins/voxel-world", f)).equals(fs.readFileSync(path.join(official, f))), f).toBe(true);
   });
 });

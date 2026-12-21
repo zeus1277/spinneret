@@ -1,0 +1,482 @@
+/**
+ * Voxel World: a world of tiny voxels (0.25 m cubes) like Lay of the Land. The ground and everything you build
+ * are made of the same voxels. Dig, build with shape tools (box, wall, cylinder, cone, roof), place 1 m blocks,
+ * and save anything you built as a blueprint to place again, turned any way.
+ *
+ * Only the chunks near the followed node (the player) are drawn and solid. Voxel positions ("cells") are whole
+ * numbers: cell (8, 40, 8) is the voxel from 2 m to 2.25 m on x. `aim` gives you the cell you're looking at.
+ * This file is yours once the plugin is in your project: change it however you like.
+ */
+import * as THREE from "three";
+import { Node3D, PhysicsWorld, Signal, definePlugin, type PropDef } from "@engine/runtime";
+import { CHUNK, COLORS, MATERIALS, VOXEL, VoxelGrid, flatGenerator, materialId, materialName, standardGenerator, type ChunkGenerator, type Voxel } from "./grid";
+import { makePalette, meshChunk, meshVoxels, type Palette } from "./mesher";
+import { box, cone, cube, cylinder, roof, sphere, wall } from "./shapes";
+import { blueprintFromJSON, capture, voxelsOf, type Blueprint } from "./blueprint";
+
+type V3 = { x: number; y: number; z: number };
+type Shown = { mesh: THREE.Mesh | null; collider: { remove(): void } | null };
+export type Aim = { cell: V3; place: V3; normal: V3; position: V3; material: string; distance: number };
+
+const SHAPES = ["box", "wall", "cylinder", "cone", "roof", "sphere", "cube"];
+
+/** Faint per-voxel light and dark, so big merged faces still look made of little cubes. */
+function voxelTint(m: THREE.Material) {
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vVoxPos;\nvarying vec3 vVoxN;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvVoxPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvVoxN = normal;");
+    s.fragmentShader = s.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vVoxPos;\nvarying vec3 vVoxN;")
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+        vec3 voxCell = floor(vVoxPos * ${(1 / VOXEL).toFixed(1)} - vVoxN * 0.01);
+        float voxH = fract(sin(dot(voxCell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+        diffuseColor.rgb *= 0.9 + 0.17 * voxH;`,
+      );
+  };
+}
+
+export class VoxelWorld extends Node3D {
+  static override readonly typeName: string = "VoxelWorld";
+  static override props: PropDef[] = [
+    ...Node3D.props,
+    { name: "seed", kind: "string" },
+    { name: "follow", kind: "string" },
+    { name: "viewDistance", kind: "number" },
+    { name: "heightChunks", kind: "number" },
+    { name: "chunksPerFrame", kind: "number" },
+    { name: "standardWorld", kind: "boolean" },
+  ];
+
+  /** The same seed always makes the same world. */
+  seed = "my world";
+  /** The node the world is drawn around (usually the player), as a path from here. Nothing is built inside it. */
+  follow = "../Player";
+  /** How many chunks (8 m) around it are drawn, each way. */
+  viewDistance = 3;
+  /** How many chunks tall the world is (5 = 40 m, from bedrock up). */
+  heightChunks = 5;
+  /** How many chunks to build each frame (more loads faster, fewer keeps the game smooth). */
+  chunksPerFrame = 2;
+  /** The standard world (hills, forests, deserts, snowy mountains, caves). Off: flat ground at 10 m, or set_generator. */
+  standardWorld = true;
+
+  /** Something changed: the cell, and "dig", "build", "remove", "block" or "blueprint". */
+  readonly changed = new Signal<[at: V3, what: string]>();
+
+  grid = new VoxelGrid();
+  private colors = [...COLORS];
+  private palette: Palette = makePalette(this.colors);
+  private shown = new Map<string, Shown>();
+  private blueprints = new Map<string, Blueprint>();
+  private solidMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
+  private clearMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.1, metalness: 0, transparent: true, opacity: 0.4, depthWrite: false });
+  private preview: THREE.Mesh | null = null;
+  private center: { x: number; z: number } | null = null;
+  private started = false;
+
+  constructor() {
+    super();
+    voxelTint(this.solidMat);
+  }
+
+  override _engineStart(): void {
+    this.grid = new VoxelGrid({
+      generator: this.standardWorld ? standardGenerator(this.seed, this.heightChunks * CHUNK) : flatGenerator(40),
+      height: this.heightChunks * CHUNK,
+    });
+    this.started = true;
+    this.update(1);
+  }
+
+  override _engineProcess(): void {
+    if (this.started) this.update(0);
+  }
+
+  private followed(): Node3D | null {
+    const n = this.follow ? this.getNode(this.follow) : null;
+    return n instanceof Node3D ? n : null;
+  }
+
+  /**
+   * Build the nearest missing chunks (a few per frame; on start, everything within `startRadius` chunks so the
+   * player has ground at once), and drop chunks well outside the view.
+   */
+  private update(startRadius: number) {
+    const f = this.followed();
+    const at = f ? this.object3d.worldToLocal(f.object3d.getWorldPosition(new THREE.Vector3())) : new THREE.Vector3();
+    const size = CHUNK * VOXEL;
+    // Move the centre only once the player is well into another chunk (no flicker at borders).
+    const fx = at.x / size - 0.5, fz = at.z / size - 0.5;
+    if (!this.center || Math.abs(fx - this.center.x) > 0.75 || Math.abs(fz - this.center.z) > 0.75) this.center = { x: Math.round(fx), z: Math.round(fz) };
+    const { x: cx, z: cz } = this.center;
+    const r = Math.max(1, Math.floor(this.viewDistance));
+    for (const [key, s] of this.shown) {
+      const [kx, , kz] = key.split(",").map(Number);
+      if (Math.abs(kx - cx) > r + 1 || Math.abs(kz - cz) > r + 1) this.drop(key, s);
+    }
+    const missing: { key: string; d: number }[] = [];
+    for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) for (let cy = 0; cy < this.grid.chunksHigh; cy++) {
+      const key = `${cx + dx},${cy},${cz + dz}`;
+      if (!this.shown.has(key)) missing.push({ key, d: Math.hypot(dx, dz) });
+    }
+    missing.sort((a, b) => a.d - b.d);
+    let budget = Math.max(1, this.chunksPerFrame);
+    for (const m of missing) {
+      if (m.d > startRadius * 1.5 && budget-- <= 0) break;
+      this.build(m.key);
+    }
+    this.grid.unloadExcept(new Set(this.shown.keys()));
+  }
+
+  /** How many chunks are drawn now (the view, plus up to one chunk beyond it on its way out). */
+  get chunkCount(): number {
+    return this.shown.size;
+  }
+  isShown(key: string): boolean {
+    return this.shown.has(key);
+  }
+
+  private build(key: string) {
+    const old = this.shown.get(key);
+    const [cx, cy, cz] = key.split(",").map(Number);
+    const m = meshChunk(this.grid, cx, cy, cz, this.palette);
+    old?.collider?.remove();
+    let mesh = old?.mesh ?? null;
+    if (!m.positions.length) {
+      if (mesh) {
+        mesh.geometry.dispose();
+        this.object3d.remove(mesh);
+      }
+      this.shown.set(key, { mesh: null, collider: null });
+      return;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(m.positions, 3));
+    geo.setAttribute("normal", new THREE.Float32BufferAttribute(m.normals, 3));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(m.colors, 3));
+    geo.setIndex([...m.indices, ...m.clearIndices]);
+    geo.addGroup(0, m.indices.length, 0);
+    if (m.clearIndices.length) geo.addGroup(m.indices.length, m.clearIndices.length, 1);
+    if (mesh) {
+      mesh.geometry.dispose();
+      mesh.geometry = geo;
+    } else {
+      mesh = new THREE.Mesh(geo, [this.solidMat, this.clearMat]);
+      mesh.name = `chunk ${key}`;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      this.object3d.add(mesh);
+    }
+    const physics = PhysicsWorld.current;
+    const all = [...m.indices, ...m.clearIndices];
+    const collider = physics && all.length ? physics.addMeshCollider(this, new Float32Array(m.positions), new Uint32Array(all)) : null;
+    this.shown.set(key, { mesh, collider });
+  }
+
+  private drop(key: string, s: Shown) {
+    if (s.mesh) {
+      s.mesh.geometry.dispose();
+      this.object3d.remove(s.mesh);
+    }
+    s.collider?.remove();
+    this.shown.delete(key);
+  }
+
+  private redraw(keys: string[]) {
+    for (const k of keys) if (this.shown.has(k)) this.build(k);
+  }
+
+  // ---- reading the world ----
+
+  /** The material in a cell ("" for air). */
+  get(cell: V3): string {
+    return materialName(this.grid.get(Math.floor(cell.x), Math.floor(cell.y), Math.floor(cell.z)));
+  }
+  /** The cell a point (in metres, in the world's space) is in. */
+  cellAt(position: V3): V3 {
+    return { x: Math.floor(position.x / VOXEL), y: Math.floor(position.y / VOXEL), z: Math.floor(position.z / VOXEL) };
+  }
+  /** The centre of a cell, in metres. */
+  positionOf(cell: V3): V3 {
+    return { x: (cell.x + 0.5) * VOXEL, y: (cell.y + 0.5) * VOXEL, z: (cell.z + 0.5) * VOXEL };
+  }
+  /** The height of the ground's top at (x, z) in metres. */
+  surfaceHeight(x: number, z: number): number {
+    return (this.grid.topAt(Math.floor(x / VOXEL), Math.floor(z / VOXEL)) + 1) * VOXEL;
+  }
+
+  /**
+   * What a camera (or any node) looks at, up to `reach` metres: the solid voxel hit (`cell`), the empty one in
+   * front of it (`place`, where building goes), the side that was hit (`normal`), the point (`position`, metres),
+   * its `material` and `distance`. None if nothing is in reach. It walks the voxels along the ray exactly.
+   */
+  aim(camera: Node3D, reach = 6): Aim | null {
+    const o = camera.object3d;
+    const from = this.object3d.worldToLocal(o.getWorldPosition(new THREE.Vector3()));
+    const dir = o.getWorldDirection(new THREE.Vector3());
+    if (!(o as THREE.Camera).isCamera) dir.multiplyScalar(-1);
+    dir.transformDirection(new THREE.Matrix4().copy(this.object3d.matrixWorld).invert());
+    const p = from.clone().multiplyScalar(1 / VOXEL);
+    const c = [Math.floor(p.x), Math.floor(p.y), Math.floor(p.z)];
+    const d = [dir.x, dir.y, dir.z], pos = [p.x, p.y, p.z];
+    const step = d.map((v) => (v > 0 ? 1 : v < 0 ? -1 : 0));
+    const tDelta = d.map((v) => (v ? Math.abs(1 / v) : Infinity));
+    const tMax = d.map((v, i) => (v > 0 ? (c[i] + 1 - pos[i]) / v : v < 0 ? (pos[i] - c[i]) / -v : Infinity));
+    const max = reach / VOXEL;
+    let t = 0, face = -1;
+    while (t <= max) {
+      const m = this.grid.get(c[0], c[1], c[2]);
+      if (m && face >= 0) {
+        const normal = { x: 0, y: 0, z: 0 };
+        (normal as Record<string, number>)["xyz"[face]] = -step[face];
+        return {
+          cell: { x: c[0], y: c[1], z: c[2] },
+          place: { x: c[0] + normal.x, y: c[1] + normal.y, z: c[2] + normal.z },
+          normal,
+          position: { x: (pos[0] + d[0] * t) * VOXEL, y: (pos[1] + d[1] * t) * VOXEL, z: (pos[2] + d[2] * t) * VOXEL },
+          material: materialName(m),
+          distance: t * VOXEL,
+        };
+      }
+      face = tMax[0] < tMax[1] ? (tMax[0] < tMax[2] ? 0 : 2) : tMax[1] < tMax[2] ? 1 : 2;
+      t = tMax[face];
+      tMax[face] += tDelta[face];
+      c[face] += step[face];
+    }
+    return null;
+  }
+
+  // ---- changing the world ----
+
+  /** Is this cell inside the followed body (the player)? Nothing is built there. */
+  private insideBody(): (v: V3) => boolean {
+    const f = this.followed();
+    if (!f) return () => false;
+    const p = this.object3d.worldToLocal(f.object3d.getWorldPosition(new THREE.Vector3()));
+    let half = [0.3, 0.9, 0.3];
+    for (const c of f.children) {
+      const s = (c as unknown as { shape?: { size?: number[] } }).shape;
+      if (s?.size?.length === 3) half = [s.size[0] / 2, s.size[1] / 2, s.size[2] / 2];
+    }
+    return (v) =>
+      (v.x + 1) * VOXEL > p.x - half[0] && v.x * VOXEL < p.x + half[0] &&
+      (v.y + 1) * VOXEL > p.y - half[1] && v.y * VOXEL < p.y + half[1] &&
+      (v.z + 1) * VOXEL > p.z - half[2] && v.z * VOXEL < p.z + half[2];
+  }
+
+  /** Fill only the empty cells of a list (never inside the player). Returns how many were placed. */
+  private buildList(list: Voxel[], material: number, what: string, at: V3): number {
+    const inside = this.insideBody();
+    const todo = list.filter((v) => this.grid.get(v.x, v.y, v.z) === 0 && this.grid.canChange(v.x, v.y, v.z) && !inside(v));
+    this.redraw(this.grid.apply(todo, material));
+    if (todo.length) this.changed.emit(at, what);
+    return todo.length;
+  }
+  private removeList(list: Voxel[], what: string, at: V3): number {
+    const todo = list.filter((v) => this.grid.get(v.x, v.y, v.z) !== 0 && this.grid.canChange(v.x, v.y, v.z));
+    this.redraw(this.grid.apply(todo, 0));
+    if (todo.length) this.changed.emit(at, what);
+    return todo.length;
+  }
+
+  /** Set one cell ("" or "air" removes). False if not allowed (bedrock, inside the player) or unchanged. */
+  set(cell: V3, material: string | number): boolean {
+    const id = material === "" ? 0 : materialId(material);
+    const v = { x: Math.floor(cell.x), y: Math.floor(cell.y), z: Math.floor(cell.z) };
+    if (id && this.insideBody()(v)) return false;
+    const keys = this.grid.set(v.x, v.y, v.z, id);
+    this.redraw(keys);
+    if (keys.length) this.changed.emit(v, id ? "build" : "remove");
+    return keys.length > 0;
+  }
+
+  /** Dig a round hole `radius` voxels around a cell. Returns how many voxels were removed. */
+  dig(cell: V3, radius = 2): number {
+    return this.removeList(sphere(cell, radius), "dig", cell);
+  }
+  /** Add round ground (only into empty space). Returns how many voxels were added. */
+  fill(cell: V3, radius: number, material: string | number): number {
+    return this.buildList(sphere(cell, radius), materialId(material), "build", cell);
+  }
+  /** Change the material of solid voxels around a cell, keeping the shape. */
+  paint(cell: V3, radius: number, material: string | number): number {
+    const id = materialId(material);
+    const list = sphere(cell, radius).filter((v) => { const m = this.grid.get(v.x, v.y, v.z); return m && m !== id && this.grid.canChange(v.x, v.y, v.z); });
+    this.redraw(this.grid.apply(list, id));
+    return list.length;
+  }
+
+  /** The 1 m block (4 × 4 × 4 voxels, on the 1 m grid) that holds a cell. */
+  blockCells(cell: V3): Voxel[] {
+    const b = { x: Math.floor(cell.x / 4) * 4, y: Math.floor(cell.y / 4) * 4, z: Math.floor(cell.z / 4) * 4 };
+    return box(b, { x: b.x + 3, y: b.y + 3, z: b.z + 3 });
+  }
+  /**
+   * Place a 1 m block around a cell, snapped to the 1 m grid. It fills the empty part of that block (so it sits
+   * snugly on bumpy ground). Nothing is placed if any of it would be inside the player. Returns voxels placed.
+   */
+  placeBlock(cell: V3, material: string | number): number {
+    const list = this.blockCells(cell);
+    const inside = this.insideBody();
+    if (list.some((v) => inside(v))) return 0;
+    return this.buildList(list, materialId(material), "block", cell);
+  }
+  /** Remove the whole 1 m block around a cell. */
+  removeBlock(cell: V3): number {
+    return this.removeList(this.blockCells(cell), "remove", cell);
+  }
+
+  /**
+   * The voxels of a shape between two cells:
+   * - "box" / "wall" / "roof": a and b are corners;
+   * - "cylinder" / "cone": a is the centre of the base, the radius is how far b is sideways, and b's height is the top;
+   * - "sphere" / "cube": a is the centre, the radius is how far b is.
+   */
+  shapeCells(kind: string, a: V3, b: V3, hollow = false): Voxel[] {
+    const radius = Math.round(Math.hypot(b.x - a.x, b.z - a.z));
+    const height = Math.abs(b.y - a.y) + 1;
+    switch (kind) {
+      case "box": return box(a, b, { hollow });
+      case "wall": return wall(a, b);
+      case "roof": return roof(a, b);
+      case "cylinder": return cylinder({ x: a.x, y: Math.min(a.y, b.y), z: a.z }, radius, height, { hollow });
+      case "cone": return cone({ x: a.x, y: Math.min(a.y, b.y), z: a.z }, radius, height);
+      case "sphere": return sphere(a, Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z));
+      case "cube": return cube(a, Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y), Math.abs(b.z - a.z)));
+    }
+    throw new Error(`There's no shape "${kind}". Shapes: ${SHAPES.join(", ")}.`);
+  }
+  /** Build a shape (only into empty space). Returns how many voxels were placed. */
+  shape(kind: string, a: V3, b: V3, material: string | number, hollow = false): number {
+    return this.buildList(this.shapeCells(kind, a, b, hollow), materialId(material), "build", a);
+  }
+  /** Remove the voxels of a shape (not bedrock). Returns how many were removed. */
+  removeShape(kind: string, a: V3, b: V3, hollow = false): number {
+    return this.removeList(this.shapeCells(kind, a, b, hollow), "remove", a);
+  }
+
+  // ---- previews ----
+
+  /** Show a see-through preview of a shape. Returns how many voxels it has. */
+  previewShape(kind: string, a: V3, b: V3, hollow = false, color = "#9fd4ff"): number {
+    const list = this.shapeCells(kind, a, b, hollow);
+    this.showPreview(list, color);
+    return list.length;
+  }
+  /** Show a see-through preview of a blueprint placed at a cell, turned. Returns how many voxels it has. */
+  previewBlueprint(name: string, at: V3, turns = 0, color = "#ffe08a"): number {
+    const list = voxelsOf(this.blueprint(name), at, turns);
+    this.showPreview(list, color);
+    return list.length;
+  }
+  hidePreview(): void {
+    if (this.preview) this.preview.visible = false;
+  }
+  get previewVisible(): boolean {
+    return !!this.preview?.visible;
+  }
+  private showPreview(list: Voxel[], color: string) {
+    const m = meshVoxels(list.length > 60000 ? list.slice(0, 60000) : list);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(m.positions, 3));
+    geo.setAttribute("normal", new THREE.Float32BufferAttribute(m.normals, 3));
+    geo.setIndex(m.indices);
+    if (!this.preview) {
+      this.preview = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.35, depthWrite: false }));
+      this.preview.name = "preview";
+      this.preview.renderOrder = 10;
+      this.object3d.add(this.preview);
+    } else {
+      this.preview.geometry.dispose();
+      this.preview.geometry = geo;
+    }
+    (this.preview.material as THREE.MeshBasicMaterial).color.set(color);
+    this.preview.visible = true;
+  }
+
+  // ---- blueprints ----
+
+  /** Save what's between two cells as a named blueprint (replacing one with that name). */
+  saveBlueprint(name: string, a: V3, b: V3): Blueprint {
+    const bp = capture(this.grid, a, b, String(name));
+    this.blueprints.set(bp.name, bp);
+    return bp;
+  }
+  private blueprint(name: string): Blueprint {
+    const bp = this.blueprints.get(name);
+    if (!bp) throw new Error(`There's no blueprint "${name}". Blueprints: ${this.blueprintNames().join(", ") || "none yet"}.`);
+    return bp;
+  }
+  /** Place a blueprint with its lowest corner at a cell, turned by quarter turns. Returns how many voxels were placed. */
+  placeBlueprint(name: string, at: V3, turns = 0): number {
+    const vs = voxelsOf(this.blueprint(name), at, turns);
+    const inside = this.insideBody();
+    const todo = vs.filter((v) => this.grid.get(v.x, v.y, v.z) !== v.m && this.grid.canChange(v.x, v.y, v.z) && !inside(v));
+    const keys = new Set<string>();
+    for (const v of todo) for (const k of this.grid.set(v.x, v.y, v.z, v.m)) keys.add(k);
+    this.redraw([...keys]);
+    if (todo.length) this.changed.emit(at, "blueprint");
+    return todo.length;
+  }
+  blueprintNames(): string[] {
+    return [...this.blueprints.keys()];
+  }
+  removeBlueprint(name: string): void {
+    this.blueprints.delete(name);
+  }
+  /** A blueprint as JSON text, to share or keep in a file. */
+  exportBlueprint(name: string): string {
+    return JSON.stringify(this.blueprint(name));
+  }
+  /** Add a blueprint from JSON (text or an object). */
+  importBlueprint(json: unknown): Blueprint {
+    const bp = blueprintFromJSON(typeof json === "string" ? JSON.parse(json) : json);
+    this.blueprints.set(bp.name, bp);
+    return bp;
+  }
+
+  // ---- making the world your own ----
+
+  /** Make the world your own way: fn(cx, cy, cz, voxels) fills one chunk (see grid.ts). Redraws everything. */
+  setGenerator(fn: ChunkGenerator): void {
+    this.grid.generator = fn;
+    for (const [k, s] of [...this.shown]) this.drop(k, s);
+    this.grid.unloadExcept(new Set());
+    if (this.started) this.update(1);
+  }
+  /** Give a material a colour ("#rrggbb"). */
+  setColor(material: string | number, color: string): void {
+    this.colors[materialId(material)] = color;
+    this.palette = makePalette(this.colors);
+    for (const k of [...this.shown.keys()]) this.build(k);
+  }
+  /** Add a new material with a colour. Returns its id. */
+  addMaterial(name: string, color: string): number {
+    if (MATERIALS[name] !== undefined) return MATERIALS[name];
+    const id = Math.max(...Object.values(MATERIALS)) + 1;
+    if (id > 255) throw new Error("There can be at most 255 materials.");
+    MATERIALS[name] = id;
+    this.setColor(id, color);
+    return id;
+  }
+  /** Names of all materials (not air). */
+  materials(): string[] {
+    return Object.keys(MATERIALS).filter((k) => MATERIALS[k] !== 0);
+  }
+
+  /** Everything changed, plus the blueprints. Keep it with SaveData. */
+  save(): { world: ReturnType<VoxelGrid["save"]>; blueprints: Blueprint[] } {
+    return { world: this.grid.save(), blueprints: [...this.blueprints.values()] };
+  }
+  load(data: { world?: ReturnType<VoxelGrid["save"]>; blueprints?: Blueprint[] } | null | undefined): void {
+    if (!data) return;
+    this.grid.load(data.world);
+    for (const b of data.blueprints ?? []) this.importBlueprint(b);
+    for (const k of [...this.shown.keys()]) this.build(k);
+  }
+}
+
+export default definePlugin({ nodes: [VoxelWorld] });

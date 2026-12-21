@@ -1,81 +1,189 @@
-# First-person player for Voxel Valley: walk, jump and look around with the mouse.
-# Left click digs the ground (or takes a block), right click places a block, F raises the ground.
-# 1–5 (or E) pick what you build with.
+# First-person builder for Voxel Valley (a Voxel World of tiny 0.25 m voxels).
+# WASD walk, Space jump, mouse to look. 1–0 (or Tab) pick a tool, Q/E pick a material.
+# Left click uses the tool, right click is its other use. Shapes and blueprints take two right clicks.
 extends CharacterBody3D
 
 speed = 5.0
 jump_speed = 7.0
 look_speed = 0.003
-reach = 6.0
-blocks = ["planks", "brick", "stone", "dirt", "sand"]
-chosen = 0
+reach = 8.0
+
+tools = ["dig", "chisel", "block", "box", "wall", "cylinder", "cone", "roof", "copy", "paste"]
+tool = 0
+building = ["planks", "brick", "stone", "cobble", "glass", "wood", "dirt", "sand", "snow", "clay"]
+material = 0
+hollow = False
+turns = 0
+corner = None     # the first click of a shape or copy
+blueprint = 0     # which blueprint paste uses
+shown = ""        # what the preview shows now (so it's only rebuilt when something changes)
 
 on start:
     Input.capture_mouse(True)  # after the first click the mouse turns the view; Escape gives it back
-    terrain = $"../Terrain"
-    position.y = terrain.surface_height(position.x, position.z) + 1.5
-    show_block()
+    position.y = $"../World".surface_height(position.x, position.z) + 1.2
+    show_hud()
 
 every frame:
     look = Input.get_mouse_motion()
-    rotation.y -= look.x * look_speed  # turn left and right
-    $Camera3D.rotation.x = Math.max(-1.5, Math.min(1.5, $Camera3D.rotation.x - look.y * look_speed))  # up and down
+    rotation.y -= look.x * look_speed
+    $Camera3D.rotation.x = Math.max(-1.5, Math.min(1.5, $Camera3D.rotation.x - look.y * look_speed))
+    update_preview()
 
 every physics frame:
     x = axis("move_left", "move_right")
     z = axis("move_forward", "move_back")
-    # Walk the way you face.
     s = Math.sin(rotation.y)
     c = Math.cos(rotation.y)
     velocity.x = (x * c + z * s) * speed
     velocity.z = (z * c - x * s) * speed
-    velocity.y -= 20 * delta  # gravity
+    velocity.y -= 20 * delta
     if is_on_floor() and just_pressed("jump"):
         velocity.y = jump_speed
     move_and_slide(delta)
-    if position.y < -20:  # fell out of the world: back on top
-        position.y = $"../Terrain".surface_height(position.x, position.z) + 2
+    if position.y < -10:  # fell out of the world: back on top
+        position.y = $"../World".surface_height(position.x, position.z) + 2
         velocity.y = 0
 
-on press dig:
-    aim = $"../Terrain".aim($Camera3D, reach, self)
-    if aim:
-        if aim.is_block:
-            $"../Terrain".remove_block(aim.block_cell)
-        else:
-            $"../Terrain".dig(aim.position, 1.5)
+# ---- choosing ----
 
-on press build:
-    aim = $"../Terrain".aim($Camera3D, reach, self)
-    if aim and not touches_me(aim.place_cell):
-        $"../Terrain".place_block(aim.place_cell, blocks[chosen])
+on press next_tool:
+    pick_tool((tool + 1) % len(tools))
+on press prev_tool:
+    pick_tool((tool + len(tools) - 1) % len(tools))
+on press tool_1:
+    pick_tool(0)
+on press tool_2:
+    pick_tool(1)
+on press tool_3:
+    pick_tool(2)
+on press tool_4:
+    pick_tool(3)
+on press tool_5:
+    pick_tool(4)
+on press tool_6:
+    pick_tool(5)
+on press tool_7:
+    pick_tool(6)
+on press tool_8:
+    pick_tool(7)
+on press tool_9:
+    pick_tool(8)
+on press tool_0:
+    pick_tool(9)
 
-on press raise:
-    aim = $"../Terrain".aim($Camera3D, reach, self)
-    if aim:
-        spot = {x: aim.position.x + aim.normal.x, y: aim.position.y + aim.normal.y, z: aim.position.z + aim.normal.z}
-        $"../Terrain".fill(spot, 1.2, blocks[chosen])
+on press next_material:
+    material = (material + 1) % len(building)
+    show_hud()
+on press prev_material:
+    material = (material + len(building) - 1) % len(building)
+    show_hud()
+on press hollow:
+    hollow = not hollow
+    show_hud()
+on press turn:
+    turns = (turns + 1) % 4
+    show_hud()
+on press next_blueprint:
+    names = $"../World".blueprint_names()
+    if len(names) > 0:
+        blueprint = (blueprint + 1) % len(names)
+    show_hud()
+on press cancel:
+    corner = None
+    show_hud()
 
-on press slot_1:
-    pick(0)
-on press slot_2:
-    pick(1)
-on press slot_3:
-    pick(2)
-on press slot_4:
-    pick(3)
-on press slot_5:
-    pick(4)
-on press next_block:
-    pick((chosen + 1) % len(blocks))
+def pick_tool(i):
+    tool = i
+    corner = None
+    show_hud()
 
-def pick(i):
-    chosen = i
-    show_block()
+# ---- using ----
 
-def show_block():
-    $"../Hotbar".text = "Building with: " + blocks[chosen] + "   (1–5 or E to change)"
+on press use:
+    world = $"../World"
+    aim = world.aim($Camera3D, reach)
+    kind = tools[tool]
+    if corner != None:  # left click while picking a second corner cancels
+        corner = None
+    elif not aim:
+        pass
+    elif kind == "dig":
+        world.dig(aim.cell, 2)
+    elif kind == "chisel":
+        world.set(aim.cell, "")
+    elif kind == "block":
+        world.remove_block(aim.cell)
+    show_hud()
 
-# Don't place a block where the player is standing.
-def touches_me(cell):
-    return Math.abs(cell.x + 0.5 - position.x) < 0.9 and Math.abs(cell.z + 0.5 - position.z) < 0.9 and cell.y + 1 > position.y - 0.9 and cell.y < position.y + 0.9
+on press alt:
+    world = $"../World"
+    aim = world.aim($Camera3D, reach)
+    kind = tools[tool]
+    if not aim:
+        return
+    what = building[material]
+    if kind == "dig":
+        world.fill(aim.place, 2, what)
+    elif kind == "chisel":
+        world.set(aim.place, what)
+    elif kind == "block":
+        world.place_block(aim.place, what)
+    elif kind == "paste":
+        names = world.blueprint_names()
+        if len(names) > 0:
+            world.place_blueprint(names[blueprint % len(names)], aim.place, turns)
+    elif corner == None:
+        corner = aim.place if kind != "copy" else aim.cell
+    elif kind == "copy":
+        names = world.blueprint_names()
+        world.save_blueprint("Blueprint " + str(len(names) + 1), corner, aim.cell)
+        blueprint = len(names)
+        corner = None
+        pick_tool(9)  # straight to paste
+    else:
+        world.shape(kind, corner, aim.place, what, hollow)
+        corner = None
+    show_hud()
+
+# The see-through preview of what the next click does.
+def update_preview():
+    world = $"../World"
+    aim = world.aim($Camera3D, reach)
+    kind = tools[tool]
+    want = ""
+    if aim and corner != None:
+        end = aim.cell if kind == "copy" else aim.place
+        want = kind + spot(corner) + spot(end) + str(hollow)
+        if want != shown:
+            if kind == "copy":
+                world.preview_shape("box", corner, end, True, "#ffe08a")
+            else:
+                world.preview_shape(kind, corner, end, hollow)
+    elif aim and kind == "paste" and len(world.blueprint_names()) > 0:
+        names = world.blueprint_names()
+        want = "paste" + spot(aim.place) + str(turns) + str(blueprint)
+        if want != shown:
+            world.preview_blueprint(names[blueprint % len(names)], aim.place, turns)
+    elif aim and kind == "block":
+        want = "block" + spot(world.block_cells(aim.place)[0])
+        if want != shown:
+            world.preview_shape("box", world.block_cells(aim.place)[0], world.block_cells(aim.place)[63], False)
+    if want == "":
+        world.hide_preview()
+    shown = want
+
+# A cell as text, e.g. "8,40,8".
+def spot(c):
+    return str(c.x) + "," + str(c.y) + "," + str(c.z)
+
+def show_hud():
+    kind = tools[tool]
+    text = "Tool " + str(tool + 1 if tool < 9 else 0) + ": " + kind + "   ·   Material: " + building[material]
+    if kind == "box" or kind == "cylinder":
+        text += "   ·   hollow (H): " + ("on" if hollow else "off")
+    if kind == "paste":
+        names = $"../World".blueprint_names()
+        text += "   ·   " + (names[blueprint % len(names)] + " (T next, R turn: " + str(turns * 90) + "°)" if len(names) > 0 else "no blueprints yet: copy something with 9")
+    if corner != None:
+        text += "   ·   right click the other corner (X cancels)"
+    $"../Hotbar".text = text

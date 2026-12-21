@@ -314,11 +314,14 @@ export class VoxelWorld extends Node3D {
     const b = { x: Math.floor(cell.x / 4) * 4, y: Math.floor(cell.y / 4) * 4, z: Math.floor(cell.z / 4) * 4 };
     return box(b, { x: b.x + 3, y: b.y + 3, z: b.z + 3 });
   }
-  /** Place a whole 1 m block around a cell, snapped to the 1 m grid. All or nothing: 0 if any of it is taken or inside the player. */
+  /**
+   * Place a 1 m block around a cell, snapped to the 1 m grid. It fills the empty part of that block (so it sits
+   * snugly on bumpy ground). Nothing is placed if any of it would be inside the player. Returns voxels placed.
+   */
   placeBlock(cell: V3, material: string | number): number {
     const list = this.blockCells(cell);
     const inside = this.insideBody();
-    if (list.some((v) => this.grid.get(v.x, v.y, v.z) !== 0 || !this.grid.canChange(v.x, v.y, v.z) || inside(v))) return 0;
+    if (list.some((v) => inside(v))) return 0;
     return this.buildList(list, materialId(material), "block", cell);
   }
   /** Remove the whole 1 m block around a cell. */

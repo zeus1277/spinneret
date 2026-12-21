@@ -56,7 +56,7 @@ on press build:
 
 - `set(cell, "brick")` sets one voxel (`""` removes it). `get(cell)` says what's there (`""` for air).
 - `dig(cell, radius)` digs a round hole. `fill(cell, radius, "dirt")` adds round ground. `paint(cell, radius, "sand")` changes the material without changing the shape.
-- `place_block(cell, "planks")` places a whole 1 m block on the 1 m grid. It's all or nothing: nothing is placed if any of it is taken. `remove_block(cell)` removes one.
+- `place_block(cell, "planks")` places a 1 m block on the 1 m grid. It fills the empty part of that block, so it sits snugly on bumpy ground. `remove_block(cell)` removes one, and `block_cells(cell)` lists its 64 voxels.
 - Building only fills empty space and never goes inside the player. Bedrock can't be changed.
 
 ## Shape tools
