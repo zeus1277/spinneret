@@ -7,6 +7,9 @@ import * as M from "./mesh";
 import type { Mesh, Vec } from "./mesh";
 import * as V from "./voxels";
 import type { Cell, VoxelData } from "./voxels";
+import * as T from "./texture";
+import type { SavedTexture, Texture } from "./texture";
+import { hasUVs, smartUnwrap } from "./uv";
 
 export type Material = { name: string; color: string; roughness: number; metalness: number };
 export type LoomObject = {
@@ -19,10 +22,13 @@ export type LoomObject = {
   smooth: boolean;
   /** A voxel object keeps its cubes here (its mesh stays empty; it's made from these when drawn). */
   voxels?: VoxelData;
+  /** A painted texture (paint mode), drawn with the mesh's UVs. */
+  texture?: SavedTexture;
 };
+export type Brush = { color: string; size: number; hardness: number; opacity: number };
 export type VoxelTool = "add" | "erase" | "paint" | "box" | "fill";
 export type LoomDoc = { version: 1; materials: Material[]; objects: LoomObject[] };
-export type Mode = "object" | "edit";
+export type Mode = "object" | "edit" | "paint";
 export type SelectMode = "vert" | "edge" | "face";
 export type ModalKind = "grab" | "rotate" | "scale" | "extrude" | "inset" | "bevel";
 export type Axis = "x" | "y" | "z" | null;
@@ -57,6 +63,7 @@ export function parseDoc(text: string): LoomDoc {
     if (typeof o?.name !== "string" || !isVec(o.position) || !isVec(o.rotation) || !isVec(o.scale)) throw bad("an object is missing its name or transform");
     if (!Array.isArray(o.mesh?.verts) || !Array.isArray(o.mesh?.faces) || !o.mesh.verts.every(isVec)) throw bad(`"${o.name}" has no proper mesh`);
     for (const f of o.mesh.faces) if (!Array.isArray(f?.v) || !f.v.every((x) => Number.isInteger(x) && x >= 0 && x < o.mesh.verts.length)) throw bad(`"${o.name}" has a face that points nowhere`);
+    if (o.texture !== undefined && (!Number.isInteger(o.texture?.w) || !Number.isInteger(o.texture?.h) || typeof o.texture?.rgba !== "string")) throw bad(`"${o.name}" has a broken texture`);
     if (o.voxels !== undefined && (typeof o.voxels?.size !== "number" || !Array.isArray(o.voxels.palette) || typeof o.voxels.cells !== "object")) throw bad(`"${o.name}" has broken voxels`);
   }
   return {
@@ -70,6 +77,7 @@ export function parseDoc(text: string): LoomDoc {
       mesh: M.clone(o.mesh),
       mirror: !!o.mirror,
       smooth: !!o.smooth,
+      ...(o.texture ? { texture: { w: o.texture.w, h: o.texture.h, rgba: o.texture.rgba } } : {}),
       ...(o.voxels ? { voxels: { size: o.voxels.size, palette: [...o.voxels.palette], cells: { ...o.voxels.cells } } } : {}),
     })),
   };
@@ -90,6 +98,10 @@ export class LoomSession {
   voxelColor = 1;
   /** The box tool's first corner (until the second click). */
   boxStart: Cell | null = null;
+  /** Paint mode's brush: size is its radius in texture pixels; hardness 1 = a sharp edge. */
+  brush: Brush = { color: "#d04040", size: 8, hardness: 0.7, opacity: 1 };
+  private texCache: { obj: LoomObject; saved: SavedTexture; tex: Texture } | null = null;
+  private strokeBefore: string | null = null;
   private past: string[] = [];
   private future: string[] = [];
   private listeners = new Set<() => void>();
@@ -121,7 +133,9 @@ export class LoomSession {
     const { doc, active } = JSON.parse(s);
     this.doc = doc;
     this.active = Math.min(active, this.doc.objects.length - 1);
-    if (this.mode === "edit" && !this.obj()) this.mode = "object";
+    if (this.mode !== "object" && !this.obj()) this.mode = "object";
+    if (this.mode === "paint" && !this.obj()?.texture) this.mode = "object";
+    this.texCache = null;
     this.clampSelection();
   }
   /** Run a change as one undo step. */
@@ -158,15 +172,78 @@ export class LoomSession {
   // ---- modes and selection ----
   setMode(mode: Mode) {
     if (this.modal) this.confirm();
-    if (mode === "edit" && !this.obj()) return;
+    if (this.strokeBefore) this.endStroke();
+    if (mode !== "object" && !this.obj()) return;
+    if (mode === "paint") {
+      const o = this.obj()!;
+      if (o.voxels) return; // voxels are painted with the voxel paint tool
+      // painting needs UVs and a texture: make them the first time (or after the shape changed)
+      if (!hasUVs(o.mesh) || !o.texture)
+        this.change(() => {
+          if (!hasUVs(o.mesh)) o.mesh = smartUnwrap(o.mesh);
+          if (!o.texture) o.texture = T.encode(T.newTexture(256, 256, this.doc.materials[o.mesh.faces[0]?.mat ?? 0]?.color ?? "#ffffff"));
+        });
+    }
     this.mode = mode;
     this.emit();
+  }
+
+  // ---- painting ----
+  /** The active object's texture, ready to paint on (null if it has none). */
+  texture(): Texture | null {
+    const o = this.obj();
+    if (!o?.texture) return null;
+    if (this.texCache?.obj !== o || this.texCache.saved !== o.texture) this.texCache = { obj: o, saved: o.texture, tex: T.decode(o.texture) };
+    return this.texCache.tex;
+  }
+  private saveTexture() {
+    const o = this.obj(), t = this.texture();
+    if (!o || !t) return;
+    o.texture = T.encode(t);
+    this.texCache = { obj: o, saved: o.texture, tex: t };
+  }
+  /** Unwrap the active object again (after changing its shape). The painting stays, but may land in new places. */
+  unwrap() {
+    const o = this.obj();
+    if (!o || o.voxels) return;
+    this.change(() => {
+      o.mesh = smartUnwrap(o.mesh);
+    });
+  }
+  /** A brush stroke: begin, paint at UV spots as the mouse moves, end. The whole stroke is one undo step. */
+  beginStroke() {
+    if (this.mode !== "paint" || !this.texture()) return;
+    this.strokeBefore = this.snap();
+  }
+  paintAt(uv: [number, number]) {
+    const t = this.texture();
+    if (this.mode !== "paint" || !t) return;
+    T.dab(t, uv[0], uv[1], this.brush.size, this.brush.color, this.brush.hardness, this.brush.opacity);
+    this.emit();
+  }
+  endStroke() {
+    if (!this.strokeBefore) return;
+    this.saveTexture();
+    this.past.push(this.strokeBefore);
+    if (this.past.length > 200) this.past.shift();
+    this.future = [];
+    this.strokeBefore = null;
+    this.emit();
+  }
+  /** Fill one face with the brush colour. */
+  fillFace(i: number) {
+    const m = this.mesh(), t = this.texture();
+    if (this.mode !== "paint" || !m?.faces[i]?.uv || !t) return;
+    this.change(() => {
+      T.fillPolygon(t, m.faces[i].uv!, this.brush.color);
+      this.saveTexture();
+    });
   }
   toggleEdit() {
     this.setMode(this.mode === "edit" ? "object" : "edit");
   }
   setActive(i: number) {
-    if (i < 0 || i >= this.doc.objects.length || this.mode === "edit") return;
+    if (i < 0 || i >= this.doc.objects.length || this.mode !== "object") return;
     this.active = i;
     this.emit();
   }
@@ -410,7 +487,7 @@ export class LoomSession {
   /** Shift+A: a new object in object mode, or a new part of the mesh in edit mode. */
   add(shape: Shape) {
     if (shape === "voxels") {
-      if (this.mode === "edit") this.setMode("object");
+      if (this.mode !== "object") this.setMode("object");
       this.change(() => {
         this.doc.objects.push({ name: this.uniqueName("Voxels"), position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1], mesh: { verts: [], faces: [] }, mirror: false, smooth: false, voxels: V.setCells(V.newVoxels(), [[0, 0, 0]], 1) });
         this.active = this.doc.objects.length - 1;
@@ -526,7 +603,7 @@ export class LoomSession {
   /** Put a .vox model in as a new voxel object. */
   importVox(bytes: Uint8Array, name = "Imported") {
     const voxels = V.importVox(bytes);
-    if (this.mode === "edit") this.setMode("object");
+    if (this.mode !== "object") this.setMode("object");
     this.change(() => {
       this.doc.objects.push({ name: this.uniqueName(name), position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1], mesh: { verts: [], faces: [] }, mirror: false, smooth: false, voxels });
       this.active = this.doc.objects.length - 1;

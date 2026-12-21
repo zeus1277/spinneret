@@ -4,7 +4,8 @@
  * never changes the one it was given, which is what makes undo simple.
  */
 export type Vec = [number, number, number];
-export type Face = { v: number[]; mat: number };
+/** A face: its corners (vertex indices), its material, and (once unwrapped) a UV for each corner. */
+export type Face = { v: number[]; mat: number; uv?: [number, number][] };
 export type Mesh = { verts: Vec[]; faces: Face[] };
 
 // ---- vector helpers ----
@@ -19,7 +20,7 @@ const norm = (a: Vec): Vec => {
   return l > 1e-12 ? mul(a, 1 / l) : [0, 0, 0];
 };
 
-export const clone = (m: Mesh): Mesh => ({ verts: m.verts.map((v) => [...v] as Vec), faces: m.faces.map((f) => ({ v: [...f.v], mat: f.mat })) });
+export const clone = (m: Mesh): Mesh => ({ verts: m.verts.map((v) => [...v] as Vec), faces: m.faces.map((f) => ({ v: [...f.v], mat: f.mat, ...(f.uv ? { uv: f.uv.map((p) => [...p] as [number, number]) } : {}) })) });
 export const edgeKey = (a: number, b: number) => (a < b ? `${a},${b}` : `${b},${a}`);
 
 /** A face's normal (Newell's method, so it works for any polygon), length 1. */
@@ -110,17 +111,24 @@ export function volume(m: Mesh): number {
 export function compact(m: Mesh): Mesh {
   const faces: Face[] = [];
   for (const f of m.faces) {
-    const v: number[] = [];
-    for (const x of f.v) if (v[v.length - 1] !== x) v.push(x);
-    while (v.length > 1 && v[0] === v[v.length - 1]) v.pop();
-    if (new Set(v).size >= 3 && new Set(v).size === v.length) faces.push({ v, mat: f.mat });
+    const v: number[] = [], uv: [number, number][] = [];
+    f.v.forEach((x, k) => {
+      if (v[v.length - 1] === x) return;
+      v.push(x);
+      if (f.uv) uv.push(f.uv[k]);
+    });
+    while (v.length > 1 && v[0] === v[v.length - 1]) {
+      v.pop();
+      uv.pop();
+    }
+    if (new Set(v).size >= 3 && new Set(v).size === v.length) faces.push({ v, mat: f.mat, ...(f.uv && f.uv.length === f.v.length ? { uv } : {}) });
   }
   const map = new Map<number, number>(), verts: Vec[] = [];
   for (const f of faces) for (const x of f.v) if (!map.has(x)) {
     map.set(x, verts.length);
     verts.push([...m.verts[x]] as Vec);
   }
-  return { verts, faces: faces.map((f) => ({ v: f.v.map((x) => map.get(x)!), mat: f.mat })) };
+  return { verts, faces: faces.map((f) => ({ ...f, v: f.v.map((x) => map.get(x)!) })) };
 }
 
 /** Join vertices at the same spot (within eps), then compact. */
@@ -520,11 +528,11 @@ export function applyMirror(m: Mesh, eps = 1e-5): Mesh {
   });
   const onPlane = (f: Face) => f.v.every((x) => Math.abs(m.verts[x][0]) < eps);
   out.faces = out.faces.filter((f) => !onPlane(f));
-  for (const f of m.faces) if (!onPlane(f)) out.faces.push({ v: f.v.map((x) => map[x]).reverse(), mat: f.mat });
+  for (const f of m.faces) if (!onPlane(f)) out.faces.push({ v: f.v.map((x) => map[x]).reverse(), mat: f.mat, ...(f.uv ? { uv: [...f.uv].reverse() } : {}) });
   return compact(out);
 }
 
-export type Evaluated = { positions: number[]; normals: number[]; indices: number[]; groups: { start: number; count: number; material: number }[] };
+export type Evaluated = { positions: number[]; normals: number[]; indices: number[]; groups: { start: number; count: number; material: number }[]; uvs?: number[] };
 
 /** Triangles ready to draw or export: mirror applied, flat (each face its own corners) or smooth (shared, blended normals). */
 export function evaluate(o: { mesh: Mesh; smooth: boolean; mirror: boolean }): Evaluated {
@@ -535,7 +543,25 @@ export function evaluate(o: { mesh: Mesh; smooth: boolean; mirror: boolean }): E
     if (!byMat.has(mat)) byMat.set(mat, []);
     byMat.get(mat)!.push(a, b, c);
   };
-  if (o.smooth) {
+  const withUV = m.faces.length > 0 && m.faces.every((f) => f.uv && f.uv.length === f.v.length);
+  const uvs: number[] = [];
+  if (withUV) {
+    // each face corner is its own vertex, so UV seams stay sharp; normals are blended (smooth) or the face's (flat)
+    const acc: Vec[] = m.verts.map(() => [0, 0, 0]);
+    if (o.smooth) m.faces.forEach((f) => {
+      const n = newell(m, f.v);
+      for (const v of f.v) acc[v] = addv(acc[v], n);
+    });
+    m.faces.forEach((f, i) => {
+      const fn = faceNormal(m, i), base = positions.length / 3;
+      f.v.forEach((v, k) => {
+        positions.push(...m.verts[v]);
+        normals.push(...(o.smooth ? norm(acc[v]) : fn));
+        uvs.push(f.uv![k][0], f.uv![k][1]);
+      });
+      for (let k = 1; k + 1 < f.v.length; k++) tri(f.mat, base, base + k, base + k + 1);
+    });
+  } else if (o.smooth) {
     const acc: Vec[] = m.verts.map(() => [0, 0, 0]);
     m.faces.forEach((f) => {
       const n = newell(m, f.v);
@@ -562,5 +588,5 @@ export function evaluate(o: { mesh: Mesh; smooth: boolean; mirror: boolean }): E
     groups.push({ start: indices.length, count: list.length, material: mat });
     indices.push(...list);
   }
-  return { positions, normals, indices, groups };
+  return { positions, normals, indices, groups, ...(withUV ? { uvs } : {}) };
 }
