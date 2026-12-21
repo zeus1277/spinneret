@@ -73,3 +73,27 @@ Play it right where it happens: in the coin's `bodyEntered` handler, or in `hurt
 ## How do I make a sound come from a place in 3D?
 <!-- keywords: positional audio, 3d sound, spatial -->
 Use **AudioPlayer3D** instead. It gets louder as the camera gets closer.
+
+## How do I play a sound on a certain step of an animation (footsteps)?
+<!-- keywords: footsteps, sound on animation, animation sound, frame sound, step sound, sync sound, timeline sound -->
+Drag the sound file from the **FileSystem** onto the spot where it should play.
+
+- **On a sprite's frames** (pixel editor): drop the sound onto a frame in the frame strip. A 🔊 shows on that frame, and the sound plays every time any animation shows that frame. Click 🔊 to remove it.
+- **On an AnimationPlayer timeline**: drop the sound onto the timeline at the moment it should play. It goes on a **🔊 Sounds** track; drag the key to move it, or pick another sound for it on the right.
+
+Looping animations play each sound once per loop.
+
+## How do I play a quick sound without adding a node?
+<!-- keywords: play sound, one shot, sfx, quick sound, coin sound -->
+```ts
+import { Area2D, playSound } from "@engine/runtime";
+
+export default class Coin extends Area2D {
+  _ready() {
+    this.bodyEntered.connect(() => {
+      playSound("assets/coin.wav", { pitchRandom: 0.1 });
+      this.queueFree();
+    });
+  }
+}
+```

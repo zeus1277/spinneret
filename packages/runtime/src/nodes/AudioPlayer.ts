@@ -84,6 +84,20 @@ class Playback {
   }
 }
 
+/**
+ * Play a sound file once, without a node: `playSound("assets/coin.wav")`. Used by sound keys on animations too.
+ */
+export function playSound(stream: string, opts: { volume?: number; bus?: string; pitch?: number; pitchRandom?: number } = {}): void {
+  if (!stream) return;
+  const p = new Playback(false);
+  p.stream = stream;
+  if (opts.volume !== undefined) p.volume = opts.volume;
+  if (opts.bus) p.bus = opts.bus;
+  if (opts.pitch !== undefined) p.pitch = opts.pitch;
+  if (opts.pitchRandom !== undefined) p.pitchRandom = opts.pitchRandom;
+  void p.play();
+}
+
 /** Plays a sound or music track (not positional). `this.getNode("Jump").play()` */
 export class AudioPlayer extends Node {
   static override readonly typeName: string = "AudioPlayer";

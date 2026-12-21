@@ -366,3 +366,5 @@ button.brand { background: none; border: 0; padding: 0 4px; font-size: 16px; }
 .plugin-row input:not([type="checkbox"]) { flex: 1; }
 .plugin-info { flex: 1; }
 .plugin-problem { color: #ffb86b; }
+.px-thumb { position: relative; }
+.px-sound { position: absolute; top: 1px; right: 2px; font-size: 11px; cursor: pointer; }

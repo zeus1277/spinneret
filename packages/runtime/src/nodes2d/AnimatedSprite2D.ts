@@ -3,13 +3,15 @@ import { Node2D } from "./Node2D";
 import { Sprite2D } from "./Sprite2D";
 import { Signal } from "../Signal";
 import { loadJSON } from "../resources";
+import { playSound } from "../nodes/AudioPlayer";
 
 /** What the pixel editor exports next to a sprite sheet (name.sprite.json). */
 export type SpriteFramesData = {
   texture: string;
   hframes: number;
   vframes: number;
-  animations: Record<string, { frames: number[]; fps: number; loop: boolean }>;
+  /** `sounds` plays a sound file when a frame (by its place in the animation, from 0) is shown. */
+  animations: Record<string, { frames: number[]; fps: number; loop: boolean; sounds?: Record<number, string> }>;
 };
 
 /**
@@ -124,6 +126,7 @@ export class AnimatedSprite2D extends Sprite2D {
       this.index = 0;
       this.time = 0;
       this.showFrame();
+      this.frameSound();
     } else if (this._playing) {
       return;
     } else {
@@ -133,6 +136,7 @@ export class AnimatedSprite2D extends Sprite2D {
         this.index = 0;
         this.time = 0;
         this.showFrame();
+        this.frameSound();
       }
     }
     this._playing = true;
@@ -153,15 +157,25 @@ export class AnimatedSprite2D extends Sprite2D {
     this.time += delta;
     while (this.time + 1e-9 >= step && this._playing) {
       this.time -= step;
-      if (this.index < a.frames.length - 1) this.index++;
-      else if (a.loop) this.index = 0;
-      else {
+      if (this.index < a.frames.length - 1) {
+        this.index++;
+        this.frameSound();
+      } else if (a.loop) {
+        this.index = 0;
+        this.frameSound();
+      } else {
         this._playing = false;
         this.time = 0;
         this.animationFinished.emit(this._animation);
       }
     }
     this.showFrame();
+  }
+
+  /** The sound on the frame being shown, if it has one. */
+  private frameSound() {
+    const path = this.anim(this._animation)?.sounds?.[this.index];
+    if (path) playSound(path);
   }
 
   private anim(name: string) {

@@ -140,7 +140,7 @@ _process(delta: number) {
     extends: "Node2D",
     kind: "node",
     summary:
-      "Plays animations from a .sprite.json made in the pixel editor (tag frames as idle, run…). For switching animations by rules, add an AnimationTree.",
+      "Plays animations from a .sprite.json made in the pixel editor (tag frames as idle, run…). In the pixel editor, drag a sound file onto a frame to play it whenever that frame shows (footsteps). For switching animations by rules, add an AnimationTree.",
     props: {
       opacity: "1 = solid, 0 = invisible.",
       offset: "Moves the picture, not the node, in pixels (see Sprite2D).",
@@ -761,7 +761,7 @@ if (sky.isNight) this.speed = 40;`,
     extends: "Node",
     kind: "node",
     summary:
-      "Plays keyframed animations of any property (position, color, frame, visible…). Select it to open the Animation panel; key properties with 🔑 in the Inspector.",
+      "Plays keyframed animations of any property (position, color, frame, visible…). Select it to open the Animation panel; key properties with 🔑 in the Inspector. Drag a sound file from the FileSystem onto the timeline to play it at that moment (a 🔊 Sounds track).",
     props: {
       animations: "The animations (edit them in the Animation panel).",
       autoplay: "Animation to start when the game starts.",
@@ -1105,6 +1105,14 @@ class Rain extends Node2D {
 }
 
 export default definePlugin({ nodes: [Rain] });`,
+  },
+  {
+    name: "playSound",
+    kind: "api",
+    summary: "Play a sound file once, without adding a node: a coin, a click, a hit. For music, or a sound you start and stop, use an AudioPlayer.",
+    methods: [{ name: "playSound", signature: "playSound(path, { volume?, bus?, pitch?, pitchRandom? })", doc: "`bus` defaults to \"sfx\". `pitchRandom` (like 0.1) changes the pitch a little each time, so repeats don't sound the same." }],
+    example: `playSound("assets/coin.wav");
+playSound("assets/hit.wav", { volume: 0.6, pitchRandom: 0.1 });`,
   },
   {
     name: "Physics2D",

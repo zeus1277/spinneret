@@ -211,6 +211,17 @@ describe("files", () => {
     });
   });
 
+  it("a frame's sound goes into each animation that shows that frame (by its place in the animation)", () => {
+    const d = createDoc(2, 2);
+    duplicateFrame(d, 0);
+    duplicateFrame(d, 0);
+    d.frames[2].sound = "assets/step.wav";
+    d.tags.push({ name: "idle", from: 0, to: 0, fps: 4, loop: true }, { name: "run", from: 1, to: 2, fps: 10, loop: true });
+    const out = exportSheet(d, "art/hero.png");
+    expect(out.sprite.animations.run).toEqual({ frames: [1, 2], fps: 10, loop: true, sounds: { 1: "assets/step.wav" } });
+    expect(out.sprite.animations.idle.sounds).toBeUndefined();
+  });
+
   it("without tags, one 'default' animation plays every frame", () => {
     const d = createDoc(1, 1);
     addFrame(d);

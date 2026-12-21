@@ -21,7 +21,7 @@ export { Input, setTouchscreenOverride } from "./input/Input";
 export { DEFAULT_INPUT_MAP, GAMEPAD_BUTTONS, type InputMap } from "./input/defaults";
 export { Signal } from "./Signal";
 export { Control, Label, Button, Panel, ProgressBar, type Anchor } from "./ui/Control";
-export { AudioPlayer, AudioPlayer3D } from "./nodes/AudioPlayer";
+export { AudioPlayer, AudioPlayer3D, playSound } from "./nodes/AudioPlayer";
 export { setAudioBackend, getAudioBackend, getAudioListener, whenAudioReady, Audio, busGain, onBusChange, type AudioBackend, type Voice } from "./audio/audio";
 export { Vec2 } from "./nodes2d/Vec2";
 export { Node2D } from "./nodes2d/Node2D";

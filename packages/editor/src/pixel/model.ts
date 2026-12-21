@@ -5,7 +5,8 @@
 
 export type RGBA = [number, number, number, number];
 export type Layer = { name: string; visible: boolean; opacity: number };
-export type Frame = { duration: number };
+/** `sound`: a sound file that plays whenever an animation shows this frame (dropped onto the frame). */
+export type Frame = { duration: number; sound?: string };
 /** A named run of frames, e.g. "run" = frames 1–4 at 10 fps. Becomes an animation on export. */
 export type Tag = { name: string; from: number; to: number; fps: number; loop: boolean };
 export type PixelDoc = {
@@ -331,7 +332,7 @@ export type SpriteFramesJSON = {
   texture: string;
   hframes: number;
   vframes: number;
-  animations: Record<string, { frames: number[]; fps: number; loop: boolean }>;
+  animations: Record<string, { frames: number[]; fps: number; loop: boolean; sounds?: Record<number, string> }>;
 };
 
 /** All frames side by side in one image, plus the animations (from tags) for AnimatedSprite2D. */
@@ -346,8 +347,14 @@ export function exportSheet(d: PixelDoc, texturePath: string) {
   }
   const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
   const animations: SpriteFramesJSON["animations"] = {};
-  for (const t of d.tags) animations[t.name] = { frames: range(t.from, t.to), fps: t.fps, loop: t.loop };
-  if (!d.tags.length) animations.default = { frames: range(0, n - 1), fps: 8, loop: true };
+  const withSounds = (frames: number[], anim: SpriteFramesJSON["animations"][string]) => {
+    const sounds: Record<number, string> = {};
+    frames.forEach((f, i) => d.frames[f]?.sound && (sounds[i] = d.frames[f].sound!));
+    if (Object.keys(sounds).length) anim.sounds = sounds;
+    return anim;
+  };
+  for (const t of d.tags) animations[t.name] = withSounds(range(t.from, t.to), { frames: range(t.from, t.to), fps: t.fps, loop: t.loop });
+  if (!d.tags.length) animations.default = withSounds(range(0, n - 1), { frames: range(0, n - 1), fps: 8, loop: true });
   const sprite: SpriteFramesJSON = { texture: texturePath, hframes: n, vframes: 1, animations };
   return { rgba, width, height, sprite };
 }

@@ -1,3 +1,5 @@
+import { getDraggedPath, isDraggingPath } from "../dnd";
+import { isSoundFile } from "../anim/ops";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   addFrame,
@@ -432,9 +434,35 @@ export default function PixelEditor({ path, tabs, active, readText, writeText, w
         </div>
         <div className="px-strip">
           {thumbs.map((src, i) => (
-            <div key={i} className={"px-thumb" + (i === (playing ? frame : f) ? " on" : "")} onClick={() => (setPlaying(null), setFrame(i))}>
+            <div
+              key={i}
+              className={"px-thumb" + (i === (playing ? frame : f) ? " on" : "")}
+              onClick={() => (setPlaying(null), setFrame(i))}
+              title="Drag a sound file here to play it when this frame shows"
+              onDragOver={(e) => {
+                if (isDraggingPath(e)) e.preventDefault();
+              }}
+              onDrop={(e) => {
+                const path = getDraggedPath(e);
+                if (!path || !isSoundFile(path)) return;
+                e.preventDefault();
+                change((doc) => (doc.frames[i].sound = path));
+              }}
+            >
               <img src={src} alt={`frame ${i + 1}`} />
               <span>{i + 1}</span>
+              {d.frames[i]?.sound && (
+                <span
+                  className="px-sound"
+                  title={`🔊 ${d.frames[i].sound} plays on this frame. Click to remove.`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    change((d2) => delete d2.frames[i].sound);
+                  }}
+                >
+                  🔊
+                </span>
+              )}
             </div>
           ))}
         </div>

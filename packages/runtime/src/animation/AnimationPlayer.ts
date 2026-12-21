@@ -1,3 +1,4 @@
+import { playSound } from "../nodes/AudioPlayer";
 import { Node, type PropDef } from "../Node";
 import { Signal } from "../Signal";
 import { getPropValue, propsOf, setPropValue } from "../scene";
@@ -50,12 +51,14 @@ export class AnimationPlayer extends Node {
       }
       return;
     }
-    if (n !== this._current || !this._playing) {
+    const starting = n !== this._current || !this._playing;
+    if (starting) {
       if (n !== this._current || this._time >= this.animations[n].length) this._time = 0;
       this._current = n;
     }
     this._playing = true;
     this.apply(n, this._time);
+    if (starting && this._time === 0) this.playSounds(n, -1, 0);
   }
 
   pause(): void {
@@ -108,18 +111,40 @@ export class AnimationPlayer extends Node {
   override _engineProcess(delta: number): void {
     const a = this.animations[this._current];
     if (!this._playing || !a) return;
+    const before = this._time;
     this._time += delta * this.speedScale;
     const len = Math.max(a.length, 1e-6);
     if (this._time >= len) {
-      if (a.loop) this._time %= len;
-      else {
+      if (a.loop) {
+        // Around the loop: the rest of this pass, whole passes, then the start of the next.
+        const passes = Math.floor(this._time / len);
+        this.playSounds(this._current, before, len);
+        for (let i = 1; i < passes; i++) this.playSounds(this._current, -1, len);
+        this._time %= len;
+        this.playSounds(this._current, -1, this._time);
+      } else {
+        this.playSounds(this._current, before, a.length);
         this._time = a.length;
         this._playing = false;
         this.apply(this._current, this._time);
         this.animationFinished.emit(this._current);
         return;
       }
-    }
+    } else this.playSounds(this._current, before, this._time);
     this.apply(this._current, this._time);
+  }
+
+  /** Sound keys ("@sound" tracks) with from < t <= to. A key at the loop point plays as the loop starts. */
+  private playSounds(name: string, from: number, to: number): void {
+    const a = this.animations[name];
+    if (!a) return;
+    const len = Math.max(a.length, 1e-6);
+    for (const tr of a.tracks) {
+      if (tr.prop !== "@sound") continue;
+      for (const k of tr.keys) {
+        const t = a.loop && k.t >= len - 1e-9 ? 0 : k.t; // a key at the very end is the same moment as 0
+        if (t > from + 1e-9 && t <= to + 1e-9 && typeof k.v === "string" && k.v) playSound(k.v);
+      }
+    }
   }
 }

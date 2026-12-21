@@ -82,3 +82,28 @@ describe("animation ops", () => {
     expect(trackPath(player, coin)).toBe("../Coin");
   });
 });
+
+import { addSoundKey, isSoundFile } from "../src/anim/ops";
+
+describe("sound keys", () => {
+  const lib = { walk: { length: 1, loop: true, tracks: [{ path: "Sprite", prop: "frame", keys: [{ t: 0, v: 0 }] }] } };
+
+  it("dropping a sound makes a Sounds track, and later drops add keys to it in time order", () => {
+    const a = addSoundKey(lib, "walk", 0.5, "assets/step.wav");
+    expect(a.walk.tracks[1]).toEqual({ path: ".", prop: "@sound", keys: [{ t: 0.5, v: "assets/step.wav" }] });
+    const b = addSoundKey(a, "walk", 0.25, "assets/step2.wav");
+    expect(b.walk.tracks).toHaveLength(2);
+    expect(b.walk.tracks[1].keys.map((k) => k.t)).toEqual([0.25, 0.5]);
+    expect(lib.walk.tracks).toHaveLength(1); // not changed in place
+  });
+
+  it("a drop at the same time replaces that key's sound", () => {
+    const a = addSoundKey(addSoundKey(lib, "walk", 0.5, "a.wav"), "walk", 0.5, "b.wav");
+    expect(a.walk.tracks[1].keys).toEqual([{ t: 0.5, v: "b.wav" }]);
+  });
+
+  it("knows sound files", () => {
+    expect(["a.wav", "b.MP3", "c.ogg"].map(isSoundFile)).toEqual([true, true, true]);
+    expect(isSoundFile("d.png")).toBe(false);
+  });
+});

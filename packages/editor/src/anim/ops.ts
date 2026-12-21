@@ -105,3 +105,19 @@ export function trackPath(player: Node, target: Node): string {
   const parts = [...Array(a.length - i).fill(".."), ...b.slice(i).map((n) => n.name)];
   return parts.length ? parts.join("/") : ".";
 }
+
+export const isSoundFile = (path: string) => /\.(wav|mp3|ogg)$/i.test(path);
+
+/** A sound key at time t (dropped from the FileSystem): goes on the animation's Sounds track ("@sound"). */
+export function addSoundKey(lib: AnimationLibrary, anim: string, t: number, path: string): AnimationLibrary {
+  const out = clone(lib);
+  const a = out[anim];
+  if (!a) return lib;
+  let track = a.tracks.find((tr) => tr.prop === "@sound");
+  if (!track) a.tracks.push((track = { path: ".", prop: "@sound", keys: [] }));
+  const same = track.keys.find((k) => Math.abs(k.t - t) < 1e-6);
+  if (same) same.v = path;
+  else track.keys.push({ t, v: path });
+  track.keys.sort((x, y) => x.t - y.t);
+  return out;
+}

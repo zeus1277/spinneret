@@ -4,7 +4,8 @@ import type { EditorStore } from "../state/editorStore";
 import { useEditorState } from "../useStore";
 import { PropEditor } from "../panels/InspectorPanel";
 import type { AnimEdit } from "./animEdit";
-import { addAnimation, moveKey, removeAnimation, removeKey, removeTrack, renameAnimation, setAnimMeta, setKey } from "./ops";
+import { addAnimation, addSoundKey, isSoundFile, moveKey, removeAnimation, removeKey, removeTrack, renameAnimation, setAnimMeta, setKey } from "./ops";
+import { getDraggedPath, isDraggingPath } from "../dnd";
 
 const SNAP = 0.05;
 const EASES: { id: Ease; label: string }[] = [
@@ -221,11 +222,11 @@ export function AnimationDock({ store, anim: edit, files }: { store: EditorStore
               <div className="anim-ruler-spacer" />
               {a.tracks.map((tr, i) => {
                 const target = base?.getNode(tr.path);
-                const missing = !target || !propsOf(target).some((d) => d.name === tr.prop);
+                const missing = tr.prop !== "@sound" && (!target || !propsOf(target).some((d) => d.name === tr.prop));
                 return (
                   <div key={i} className={"anim-track-name" + (missing ? " missing" : "")} title={missing ? "This node or property no longer exists" : tr.path}>
                     <span>
-                      {tr.path === "." ? base?.name : tr.path.split("/").pop()} › {tr.prop}
+                      {tr.prop === "@sound" ? "🔊 Sounds" : `${tr.path === "." ? base?.name : tr.path.split("/").pop()} › ${tr.prop}`}
                     </span>
                     <span className="badge" title="Remove track" onClick={() => setLib(removeTrack(lib, s.anim, i))}>
                       ✕
@@ -235,7 +236,23 @@ export function AnimationDock({ store, anim: edit, files }: { store: EditorStore
               })}
               {a.tracks.length === 0 && <div className="hint small anim-hint">Select a node, then click 🔑 next to a property in the Inspector to add a key at the playhead.</div>}
             </div>
-            <div className="anim-lanes" ref={laneRef}>
+            <div
+              className="anim-lanes"
+              ref={laneRef}
+              title="Drag a sound file here from the FileSystem to play it at that moment"
+              onDragOver={(e) => {
+                if (isDraggingPath(e)) {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = "copy";
+                }
+              }}
+              onDrop={(e) => {
+                const path = getDraggedPath(e);
+                if (!path || !isSoundFile(path) || !a) return;
+                e.preventDefault();
+                setLib(addSoundKey(lib, s.anim, timeAt(e.clientX, e.altKey), path));
+              }}
+            >
               <div className="anim-ruler" onPointerDown={scrub}>
                 {ticks.map((t) => (
                   <span key={t} className={"tick" + (Math.abs(t - Math.round(t)) < 1e-6 ? " major" : "")} style={{ left: pct(t) }}>
@@ -253,7 +270,7 @@ export function AnimationDock({ store, anim: edit, files }: { store: EditorStore
                         key={ki}
                         className={"anim-key" + (selected ? " selected" : "")}
                         style={{ left: pct(dragging ? dragKey!.t : k.t) }}
-                        title={`${k.t.toFixed(2)}s`}
+                        title={tr.prop === "@sound" ? `🔊 ${String(k.v).split("/").pop()} at ${k.t.toFixed(2)}s` : `${k.t.toFixed(2)}s`}
                         onPointerDown={(e) => grabKey(e, ti, ki)}
                         onDoubleClick={() => edit.seek(k.t)}
                       />
@@ -276,7 +293,15 @@ export function AnimationDock({ store, anim: edit, files }: { store: EditorStore
                 </div>
                 <div className="prop">
                   <span>{selTrack.prop}</span>
-                  {selDef && selNode ? (
+                  {selTrack.prop === "@sound" ? (
+                    <select value={String(selTrack.keys[sel.key].v)} onChange={(e) => setLib(setKey(lib, s.anim, sel.track, sel.key, { v: e.target.value }))}>
+                      {files.filter(isSoundFile).map((f) => (
+                        <option key={f} value={f}>
+                          {f}
+                        </option>
+                      ))}
+                    </select>
+                  ) : selDef && selNode ? (
                     <PropEditor
                       node={selNode}
                       def={selDef}
