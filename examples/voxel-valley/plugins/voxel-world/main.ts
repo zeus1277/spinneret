@@ -86,7 +86,7 @@ export class VoxelWorld extends Node3D {
   private blueprints = new Map<string, Blueprint>();
   private solidMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
   private clearMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.1, metalness: 0, transparent: true, opacity: 0.4, depthWrite: false });
-  private liquidMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, metalness: 0, transparent: true, opacity: 0.62, depthWrite: false });
+  private liquidMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, metalness: 0, transparent: true, opacity: 0.78, depthWrite: false });
   private glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85 });
   private preview: THREE.Mesh | null = null;
   private center: { x: number; z: number } | null = null;
@@ -326,7 +326,8 @@ export class VoxelWorld extends Node3D {
     return todo.length;
   }
   private removeList(list: Voxel[], what: string, at: V3): number {
-    const todo = list.filter((v) => this.grid.get(v.x, v.y, v.z) !== 0 && this.grid.canChange(v.x, v.y, v.z));
+    // Digging and removing take ground and builds, not water (it flows into the hole instead).
+    const todo = list.filter((v) => { const m = this.grid.get(v.x, v.y, v.z); return m !== 0 && this.palette.kind[m] !== KIND.liquid && this.grid.canChange(v.x, v.y, v.z); });
     this.redraw(this.grid.apply(todo, 0));
     this.sim.wakeList(todo);
     if (todo.length) this.changed.emit(at, what);

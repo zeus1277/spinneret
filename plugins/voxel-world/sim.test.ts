@@ -76,6 +76,20 @@ describe("Simulation", () => {
     expect(count(g, M.water, { x: 0, y: 30, z: 0 }, { x: 40, y: 45, z: 40 })).toBe(15);
   });
 
+  it("a lake stays smooth when water drains into a hole under it: the shore drops instead", () => {
+    const g = flat();
+    const sim = new Simulation(g, { seed: 11 });
+    g.apply(box({ x: 0, y: 36, z: 0 }, { x: 23, y: 39, z: 23 }), M.water); // a lake 24 × 24, 4 deep
+    const hole = box({ x: 10, y: 32, z: 10 }, { x: 12, y: 35, z: 12 }); // dig 36 voxels out of the lake bed
+    g.apply(hole, 0);
+    sim.wakeList(hole);
+    settle(sim, 4000);
+    expect(sim.activeCount).toBe(0);
+    expect(count(g, M.water, { x: 0, y: 30, z: 0 }, { x: 23, y: 39, z: 23 })).toBe(24 * 24 * 4); // nothing lost
+    expect(count(g, M.water, { x: 10, y: 32, z: 10 }, { x: 12, y: 35, z: 12 })).toBe(36); // the hole filled
+    expect(count(g, M.water, { x: 3, y: 39, z: 3 }, { x: 20, y: 39, z: 20 })).toBe(18 * 18); // no pits in the middle of the surface
+  });
+
   it("sand sinks through water (they swap)", () => {
     const g = flat();
     const sim = new Simulation(g, { seed: 4 });

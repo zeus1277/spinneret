@@ -210,6 +210,7 @@ export function standardGenerator(seed: string, worldHeight = 160): ChunkGenerat
   const peaks = new Noise(seed + ":peaks");
   const climate = new Noise(seed + ":climate");
   const caves = new Noise(seed + ":caves");
+  const water = new Noise(seed + ":water");
   const cache = new Map<number, { top: number; biome: number }>();
 
   const column = (x: number, z: number) => {
@@ -223,6 +224,17 @@ export function standardGenerator(seed: string, worldHeight = 160): ChunkGenerat
     metres += mountain;
     const heat = climate.fbm(mx / 260 + 40, mz / 260, { octaves: 2 });
     const wet = climate.fbm(mx / 200 - 70, mz / 200 + 30, { octaves: 2 });
+    // Lakes: some low basins. Rivers: winding valleys along the lines where a noise crosses zero.
+    if (mountain < 3) {
+      const basin = Math.max(0, water.fbm(mx / 90 + 300, mz / 90, { octaves: 2 }) - 0.22) * 28;
+      metres -= basin;
+      const rv = Math.abs(water.fbm(mx / 240, mz / 240 - 300, { octaves: 3 }));
+      if (rv < 0.045) {
+        const t = 1 - rv / 0.045;
+        const k = t * t * (3 - 2 * t);
+        metres = metres * (1 - k) + (WATER_LEVEL * VOXEL - 1.6) * k;
+      }
+    }
     const biome = mountain > 4 ? BIOMES.mountains : heat > 0.22 ? BIOMES.desert : wet > 0.08 ? BIOMES.forest : BIOMES.plains;
     const top = Math.max(12, Math.min(worldHeight - 24, Math.round(metres / VOXEL)));
     const c = { top, biome };

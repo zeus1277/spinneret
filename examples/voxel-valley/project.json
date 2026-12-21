@@ -2,32 +2,109 @@
   "name": "Voxel Valley",
   "type": "3d",
   "mainScene": "scenes/main.scene.json",
-  "plugins": ["voxel-world"],
+  "plugins": [
+    "voxel-world"
+  ],
   "input": {
-    "move_left": ["KeyA", "ArrowLeft", "Gamepad:LeftStickLeft"],
-    "move_right": ["KeyD", "ArrowRight", "Gamepad:LeftStickRight"],
-    "move_forward": ["KeyW", "ArrowUp", "Gamepad:LeftStickUp"],
-    "move_back": ["KeyS", "ArrowDown", "Gamepad:LeftStickDown"],
-    "jump": ["Space", "Gamepad:A"],
-    "use": ["Mouse:Left", "Gamepad:RT"],
-    "alt": ["Mouse:Right", "Gamepad:LT"],
-    "next_tool": ["Tab", "Gamepad:RB"],
-    "prev_tool": ["Backquote", "Gamepad:LB"],
-    "tool_1": ["Digit1"],
-    "tool_2": ["Digit2"],
-    "tool_3": ["Digit3"],
-    "tool_4": ["Digit4"],
-    "tool_5": ["Digit5"],
-    "tool_6": ["Digit6"],
-    "tool_7": ["Digit7"],
-    "tool_8": ["Digit8"],
-    "tool_9": ["Digit9"],
-    "tool_0": ["Digit0"],
-    "next_material": ["KeyE", "Gamepad:Right"],
-    "prev_material": ["KeyQ", "Gamepad:Left"],
-    "hollow": ["KeyH", "Gamepad:Up"],
-    "turn": ["KeyR", "Gamepad:Down"],
-    "next_blueprint": ["KeyT", "Gamepad:Y"],
-    "cancel": ["KeyX", "Gamepad:B"]
+    "move_left": [
+      "KeyA",
+      "ArrowLeft",
+      "Gamepad:LeftStickLeft"
+    ],
+    "move_right": [
+      "KeyD",
+      "ArrowRight",
+      "Gamepad:LeftStickRight"
+    ],
+    "move_forward": [
+      "KeyW",
+      "ArrowUp",
+      "Gamepad:LeftStickUp"
+    ],
+    "move_back": [
+      "KeyS",
+      "ArrowDown",
+      "Gamepad:LeftStickDown"
+    ],
+    "jump": [
+      "Space",
+      "Gamepad:A"
+    ],
+    "use": [
+      "Mouse:Left",
+      "Gamepad:RT"
+    ],
+    "alt": [
+      "Mouse:Right",
+      "Gamepad:LT"
+    ],
+    "next_tool": [
+      "Tab",
+      "Gamepad:RB"
+    ],
+    "prev_tool": [
+      "Backquote",
+      "Gamepad:LB"
+    ],
+    "tool_1": [
+      "Digit1"
+    ],
+    "tool_2": [
+      "Digit2"
+    ],
+    "tool_3": [
+      "Digit3"
+    ],
+    "tool_4": [
+      "Digit4"
+    ],
+    "tool_5": [
+      "Digit5"
+    ],
+    "tool_6": [
+      "Digit6"
+    ],
+    "tool_7": [
+      "Digit7"
+    ],
+    "tool_8": [
+      "Digit8"
+    ],
+    "tool_9": [
+      "Digit9"
+    ],
+    "tool_0": [
+      "Digit0"
+    ],
+    "next_material": [
+      "KeyE",
+      "Gamepad:Right"
+    ],
+    "prev_material": [
+      "KeyQ",
+      "Gamepad:Left"
+    ],
+    "hollow": [
+      "KeyH",
+      "Gamepad:Up"
+    ],
+    "turn": [
+      "KeyR",
+      "Gamepad:Down"
+    ],
+    "next_blueprint": [
+      "KeyT",
+      "Gamepad:Y"
+    ],
+    "cancel": [
+      "KeyX",
+      "Gamepad:B"
+    ],
+    "tool_minus": [
+      "Minus"
+    ],
+    "tool_equal": [
+      "Equal"
+    ]
   }
 }

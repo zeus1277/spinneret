@@ -47,7 +47,7 @@ export function makePalette(colors: string[] = COLORS, kinds: Record<number, num
 }
 
 /** How bright a corner is with 0, 1, 2 or 3 open sides around it. */
-const AO = [0.45, 0.65, 0.83, 1];
+const AO = [0.56, 0.73, 0.88, 1];
 const P = CHUNK + 2;
 const CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
 

@@ -177,6 +177,12 @@ describe("VoxelWorld node", () => {
     expect(world.scoop({ x: 22, y: 39, z: 22 }, 64)).toBe(64);
     expect(world.get({ x: 22, y: 39, z: 22 })).toBe("");
     expect(world.pour({ x: 40, y: 40, z: 40 }, 64)).toBe(64);
+    // digging under water removes the ground, not the water (the water then flows into the hole)
+    const before = world.save().world;
+    expect(world.dig({ x: 22, y: 33, z: 22 }, 2)).toBe(0); // only water around there: nothing dug
+    expect(world.removeShape("box", { x: 20, y: 35, z: 20 }, { x: 25, y: 36, z: 25 })).toBe(0);
+    expect(world.save().world).toEqual(before);
+    expect(world.dig({ x: 22, y: 29, z: 22 }, 2)).toBeGreaterThan(0); // the ground under the pond
     world.livingWorld = false;
     world.shape("box", { x: 10, y: 50, z: 30 }, { x: 10, y: 52, z: 30 }, "sand");
     run(1);

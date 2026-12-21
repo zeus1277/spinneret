@@ -1,5 +1,5 @@
 # First-person builder for Voxel Valley (a Voxel World of tiny 0.25 m voxels).
-# WASD walk, Space jump, mouse to look. 1–0 (or Tab) pick a tool, Q/E pick a material.
+# WASD walk, Space jump, mouse to look. 1–0, - and = (or Tab) pick a tool, Q/E pick a material.
 # Left click uses the tool, right click is its other use. Shapes and blueprints take two right clicks.
 extends CharacterBody3D
 
@@ -8,15 +8,16 @@ jump_speed = 7.0
 look_speed = 0.003
 reach = 8.0
 
-tools = ["dig", "chisel", "block", "box", "wall", "cylinder", "cone", "roof", "copy", "paste"]
+tools = ["dig", "chisel", "block", "box", "wall", "cylinder", "cone", "roof", "copy", "paste", "bucket", "fire"]
 tool = 0
-building = ["planks", "brick", "stone", "cobble", "glass", "wood", "dirt", "sand", "snow", "clay"]
+building = ["planks", "brick", "stone", "cobble", "glass", "wood", "dirt", "sand", "gravel", "snow", "clay"]
 material = 0
 hollow = False
 turns = 0
 corner = None     # the first click of a shape or copy
 blueprint = 0     # which blueprint paste uses
 shown = ""        # what the preview shows now (so it's only rebuilt when something changes)
+bucket = 0        # voxels of water in the bucket (64 = 1 m³)
 
 on start:
     Input.capture_mouse(True)  # after the first click the mouse turns the view; Escape gives it back
@@ -70,6 +71,10 @@ on press tool_9:
     pick_tool(8)
 on press tool_0:
     pick_tool(9)
+on press tool_minus:
+    pick_tool(10)
+on press tool_equal:
+    pick_tool(11)
 
 on press next_material:
     material = (material + 1) % len(building)
@@ -115,6 +120,14 @@ on press use:
         world.remove_block(aim.cell)
     show_hud()
 
+# The bucket fills from water (which the normal aim looks through).
+on press use:
+    if tools[tool] == "bucket" and bucket == 0:
+        wet = $"../World".aim($Camera3D, reach, True)
+        if wet and wet.material == "water":
+            bucket = $"../World".scoop(wet.cell, 64)
+            show_hud()
+
 on press alt:
     world = $"../World"
     aim = world.aim($Camera3D, reach)
@@ -128,6 +141,11 @@ on press alt:
         world.set(aim.place, what)
     elif kind == "block":
         world.place_block(aim.place, what)
+    elif kind == "bucket":
+        if bucket > 0:
+            bucket -= world.pour(aim.place, bucket)
+    elif kind == "fire":
+        world.ignite(aim.place)
     elif kind == "paste":
         names = world.blueprint_names()
         if len(names) > 0:
@@ -178,7 +196,14 @@ def spot(c):
 
 def show_hud():
     kind = tools[tool]
-    text = "Tool " + str(tool + 1 if tool < 9 else 0) + ": " + kind + "   ·   Material: " + building[material]
+    keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="]
+    text = "Tool " + keys[tool] + ": " + kind
+    if kind == "bucket":
+        text += "   ·   " + ("full (" + str(bucket) + "): right click pours" if bucket > 0 else "empty: left click on water fills it")
+    elif kind == "fire":
+        text += "   ·   right click lights a fire (leaves, planks and wood burn)"
+    else:
+        text += "   ·   Material: " + building[material]
     if kind == "box" or kind == "cylinder":
         text += "   ·   hollow (H): " + ("on" if hollow else "off")
     if kind == "paste":

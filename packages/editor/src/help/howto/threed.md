@@ -126,3 +126,30 @@ on press copy:
 ```
 
 Shapes are `box`, `wall`, `cylinder`, `cone`, `roof`, `sphere` and `cube`. `preview_shape` shows one before it's built. `place_blueprint(name, cell, turns)` puts a blueprint back, turned. The **Voxel Valley** example on the project screen is a whole builder made this way, with a tool bar for all of it.
+
+## How do I make water flow, sand fall and fire spread?
+<!-- keywords: water, flowing water, bucket, lake, river, fire, burn, sand, gravel, falling sand, physics voxels, living world -->
+In a **VoxelWorld**, keep **Living World** on. Sand and gravel fall, water flows and levels out, and fire spreads through leaves, planks and wood. The world has lakes and rivers, and water stays still until you disturb it. Light a fire or carry water with a bucket from a script:
+
+```silk
+extends CharacterBody3D
+
+bucket = 0
+
+on press scoop:
+    aim = $"../World".aim($Camera3D, 6, True)  # True: hit water instead of looking through it
+    if aim and aim.material == "water":
+        bucket += $"../World".scoop(aim.cell, 64 - bucket)
+
+on press pour:
+    aim = $"../World".aim($Camera3D, 6)
+    if aim and bucket > 0:
+        bucket -= $"../World".pour(aim.place, bucket)
+
+on press light:
+    aim = $"../World".aim($Camera3D, 6)
+    if aim:
+        $"../World".ignite(aim.place)
+```
+
+Water is never made or lost by flowing, so draining a pond into a pit really moves it. In **Voxel Valley**, `-` is the bucket and `=` lights fires.

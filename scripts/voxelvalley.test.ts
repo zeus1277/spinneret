@@ -23,11 +23,12 @@ type World = Node & {
   shape(kind: string, a: Cell, b: Cell, m: string, hollow?: boolean): number;
   removeShape(kind: string, a: Cell, b: Cell): number;
   blockCells(c: Cell): Cell[];
+  shapeCells(kind: string, a: Cell, b: Cell): Cell[];
   blueprintNames(): string[];
   previewVisible: boolean;
   grid: { topAt(x: number, z: number): number };
 };
-type Player = CharacterBody3D & { tool: number; corner: Cell | null };
+type Player = CharacterBody3D & { tool: number; corner: Cell | null; bucket: number };
 
 async function tick(rt: { tree: { tick(d: number): void } }, seconds: number) {
   for (let t = 0; t < seconds; t += 1 / 60) {
@@ -74,11 +75,11 @@ describe("Voxel Valley", () => {
     expect(hud.text).toMatch(/Tool 1: dig .*Material: planks/);
 
     // Walk forward and jump.
-    const z0 = player.position.z;
-    Input.pressAction("move_forward");
+    const x0 = player.position.x, z0 = player.position.z;
+    Input.pressAction("move_back"); // the start faces the lake: walk back up the shore
     await tick(rt, 1);
-    Input.releaseAction("move_forward");
-    expect(z0 - player.position.z).toBeGreaterThan(2);
+    Input.releaseAction("move_back");
+    expect(Math.hypot(player.position.x - x0, player.position.z - z0)).toBeGreaterThan(2);
     await tick(rt, 1);
 
     // A flat stone platform up in the air, so what follows doesn't depend on the hills.
@@ -158,6 +159,40 @@ describe("Voxel Valley", () => {
     expect(world.previewVisible).toBe(true);
     await tap(rt, "alt");
     expect(world.get(at)).not.toBe("");
+
+    // - Bucket: fill it from a puddle ahead, pour it out behind.
+    player.rotation.y = Math.PI / 2;
+    await tick(rt, 1 / 30);
+    const puddle = aim().place;
+    world.shape("box", { x: puddle.x - 3, y: P + 1, z: puddle.z - 3 }, { x: puddle.x + 3, y: P + 1, z: puddle.z + 3 }, "water");
+    await tap(rt, "tool_minus");
+    expect(hud.text).toMatch(/bucket .*empty/);
+    await tap(rt, "use");
+    expect(player.bucket).toBeGreaterThan(30);
+    const carried = player.bucket;
+    player.rotation.y = -Math.PI / 2;
+    await tick(rt, 1 / 30);
+    const dry = aim().place;
+    await tap(rt, "alt");
+    expect(player.bucket).toBe(0);
+    let poured = 0;
+    for (const c of [dry, { ...dry, x: dry.x + 1 }, { ...dry, x: dry.x - 1 }, { ...dry, z: dry.z + 1 }]) if (world.get(c) === "water") poured++;
+    expect(poured).toBeGreaterThan(0);
+    expect(carried).toBeLessThanOrEqual(64);
+
+    // = Fire: a planks block ahead catches and burns down.
+    player.rotation.y = Math.PI;
+    await tick(rt, 1 / 30);
+    const wood = aim().place;
+    world.shape("box", wood, { x: wood.x + 3, y: wood.y + 3, z: wood.z - 3 }, "planks");
+    await tap(rt, "tool_equal");
+    player.position.y += 0; // stay put
+    cam.rotation.x = -0.4;
+    await tick(rt, 1 / 30);
+    await tap(rt, "alt");
+    const burning = () => world.shapeCells("box", wood, { x: wood.x + 3, y: wood.y + 3, z: wood.z - 3 }).filter((c) => world.get(c) === "planks").length;
+    await tick(rt, 12);
+    expect(burning()).toBeLessThan(50);
     expect(rt.tree.errors ?? []).toEqual([]);
   }, 120000);
 });

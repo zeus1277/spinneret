@@ -164,7 +164,11 @@ export class Simulation {
   private water(k: number, x: number, y: number, z: number) {
     const below = this.peek(x, y - 1, z);
     if (below === -1) return void this.waiting.add(k);
-    if (below === 0) return this.swap(x, y, z, x, y - 1, z, M.water, 0);
+    if (below === 0) {
+      this.swap(x, y, z, x, y - 1, z, M.water, 0);
+      this.refill(x, y, z);
+      return;
+    }
     if (below === M.fire) {
       this.put(x, y - 1, z, 0);
       this.lives.delete(pack(x, y - 1, z));
@@ -204,6 +208,44 @@ export class Simulation {
       this.restless.set(k, tries);
       this.active.add(k);
     } else this.restless.delete(k);
+  }
+
+  /**
+   * A water voxel just left a gap in the surface of a still body of water (it fell into a hole below). Real lakes
+   * drop a tiny bit everywhere; voxels can't, so instead the gap takes the water from the body's shore (the
+   * farthest surface voxel touching solid ground). The surface stays smooth and the shore creeps back a little.
+   */
+  private refill(x: number, y: number, z: number) {
+    const resting = (cx: number, cz: number) => this.peek(cx, y, cz) === M.water && this.peek(cx, y - 1, cz) > 0;
+    let around = 0;
+    for (const [dx, dz] of SIDES) if (resting(x + dx, z + dz)) around++;
+    if (around < 2) return;
+    const start = pack(x, y, z);
+    const seen = new Set<number>([start]);
+    const queue: [number, number][] = [];
+    for (const [dx, dz] of SIDES) if (resting(x + dx, z + dz)) {
+      seen.add(pack(x + dx, y, z + dz));
+      queue.push([x + dx, z + dz]);
+    }
+    let shore: [number, number] | null = null;
+    for (let i = 0; i < queue.length && i < 2000; i++) {
+      const [cx, cz] = queue[i];
+      if (this.peek(cx, y + 1, cz) === M.water) continue; // not on the surface
+      for (const [dx, dz] of SIDES) {
+        const nx = cx + dx, nz = cz + dz, nk = pack(nx, y, nz);
+        if (nk === start) continue;
+        const m = this.peek(nx, y, nz);
+        if (m > 0 && m !== M.water && m !== M.fire) shore = [cx, cz];
+        if (!seen.has(nk) && resting(nx, nz)) {
+          seen.add(nk);
+          queue.push([nx, nz]);
+        }
+      }
+    }
+    if (!shore) return;
+    this.put(shore[0], y, shore[1], 0);
+    this.put(x, y, z, M.water);
+    this.wake(shore[0], y, shore[1]);
   }
 
   private life(): number {

@@ -98,13 +98,13 @@
         "script": "scripts/Player.silk",
         "props": {
           "position": [
-            8,
+            -11.5,
             40,
-            8
+            14
           ],
           "rotation": [
             0,
-            0,
+            140,
             0
           ],
           "scale": [
@@ -220,7 +220,7 @@
             0
           ],
           "visible": true,
-          "text": "WASD walk \u00b7 Space jump \u00b7 1\u20130 tools \u00b7 Q/E material \u00b7 Left: dig/remove \u00b7 Right: build \u00b7 H hollow \u00b7 R turn \u00b7 T next blueprint \u00b7 X cancel",
+          "text": "WASD walk \u00b7 Space jump \u00b7 1\u20130 - = tools \u00b7 Q/E material \u00b7 Left: dig/remove \u00b7 Right: build \u00b7 H hollow \u00b7 R turn \u00b7 T next blueprint \u00b7 X cancel",
           "fontSize": 13,
           "color": "#e8eef8"
         }
