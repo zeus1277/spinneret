@@ -10,7 +10,7 @@
 import * as THREE from "three";
 import { Node3D, PhysicsWorld, Signal, definePlugin, type PropDef } from "@engine/runtime";
 import { CHUNK, COLORS, MATERIALS, VOXEL, VoxelGrid, flatGenerator, materialId, materialName, standardGenerator, type ChunkGenerator, type Voxel } from "./grid";
-import { makePalette, meshChunk, meshVoxels, type Palette } from "./mesher";
+import { KIND, makePalette, meshChunk, meshVoxels, type Palette } from "./mesher";
 import { box, cone, cube, cylinder, roof, sphere, wall } from "./shapes";
 import { blueprintFromJSON, capture, voxelsOf, type Blueprint } from "./blueprint";
 
@@ -73,6 +73,8 @@ export class VoxelWorld extends Node3D {
   private blueprints = new Map<string, Blueprint>();
   private solidMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
   private clearMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.1, metalness: 0, transparent: true, opacity: 0.4, depthWrite: false });
+  private liquidMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, metalness: 0, transparent: true, opacity: 0.62, depthWrite: false });
+  private glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85 });
   private preview: THREE.Mesh | null = null;
   private center: { x: number; z: number } | null = null;
   private started = false;
@@ -157,21 +159,26 @@ export class VoxelWorld extends Node3D {
     geo.setAttribute("position", new THREE.Float32BufferAttribute(m.positions, 3));
     geo.setAttribute("normal", new THREE.Float32BufferAttribute(m.normals, 3));
     geo.setAttribute("color", new THREE.Float32BufferAttribute(m.colors, 3));
-    geo.setIndex([...m.indices, ...m.clearIndices]);
-    geo.addGroup(0, m.indices.length, 0);
-    if (m.clearIndices.length) geo.addGroup(m.indices.length, m.clearIndices.length, 1);
+    // Solid, see-through, liquid and glowing faces, each with its own look.
+    const parts = [m.indices, m.clearIndices, m.liquidIndices, m.glowIndices];
+    geo.setIndex(parts.flat());
+    let start = 0;
+    parts.forEach((p, i) => {
+      if (p.length) geo.addGroup(start, p.length, i);
+      start += p.length;
+    });
     if (mesh) {
       mesh.geometry.dispose();
       mesh.geometry = geo;
     } else {
-      mesh = new THREE.Mesh(geo, [this.solidMat, this.clearMat]);
+      mesh = new THREE.Mesh(geo, [this.solidMat, this.clearMat, this.liquidMat, this.glowMat]);
       mesh.name = `chunk ${key}`;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       this.object3d.add(mesh);
     }
     const physics = PhysicsWorld.current;
-    const all = [...m.indices, ...m.clearIndices];
+    const all = [...m.indices, ...m.clearIndices]; // water and fire aren't solid
     const collider = physics && all.length ? physics.addMeshCollider(this, new Float32Array(m.positions), new Uint32Array(all)) : null;
     this.shown.set(key, { mesh, collider });
   }
@@ -212,8 +219,9 @@ export class VoxelWorld extends Node3D {
    * What a camera (or any node) looks at, up to `reach` metres: the solid voxel hit (`cell`), the empty one in
    * front of it (`place`, where building goes), the side that was hit (`normal`), the point (`position`, metres),
    * its `material` and `distance`. None if nothing is in reach. It walks the voxels along the ray exactly.
+   * It looks through water and fire, unless `hitWater` is true (then water counts, e.g. for a bucket).
    */
-  aim(camera: Node3D, reach = 6): Aim | null {
+  aim(camera: Node3D, reach = 6, hitWater = false): Aim | null {
     const o = camera.object3d;
     const from = this.object3d.worldToLocal(o.getWorldPosition(new THREE.Vector3()));
     const dir = o.getWorldDirection(new THREE.Vector3());
@@ -229,7 +237,7 @@ export class VoxelWorld extends Node3D {
     let t = 0, face = -1;
     while (t <= max) {
       const m = this.grid.get(c[0], c[1], c[2]);
-      if (m && face >= 0) {
+      if (m && face >= 0 && (this.palette.kind[m] < KIND.liquid || (hitWater && this.palette.kind[m] === KIND.liquid))) {
         const normal = { x: 0, y: 0, z: 0 };
         (normal as Record<string, number>)["xyz"[face]] = -step[face];
         return {
@@ -267,10 +275,15 @@ export class VoxelWorld extends Node3D {
       (v.z + 1) * VOXEL > p.z - half[2] && v.z * VOXEL < p.z + half[2];
   }
 
+  /** Air, water and fire count as empty space for building. */
+  private isEmpty(m: number): boolean {
+    return m === 0 || this.palette.kind[m] >= KIND.liquid;
+  }
+
   /** Fill only the empty cells of a list (never inside the player). Returns how many were placed. */
   private buildList(list: Voxel[], material: number, what: string, at: V3): number {
     const inside = this.insideBody();
-    const todo = list.filter((v) => this.grid.get(v.x, v.y, v.z) === 0 && this.grid.canChange(v.x, v.y, v.z) && !inside(v));
+    const todo = list.filter((v) => this.isEmpty(this.grid.get(v.x, v.y, v.z)) && this.grid.canChange(v.x, v.y, v.z) && !inside(v));
     this.redraw(this.grid.apply(todo, material));
     if (todo.length) this.changed.emit(at, what);
     return todo.length;

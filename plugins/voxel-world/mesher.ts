@@ -17,14 +17,20 @@ export type ChunkMesh = {
   indices: number[];
   /** Triangles of see-through voxels (glass), drawn with a see-through material. */
   clearIndices: number[];
+  /** Triangles of liquids (water): see-through and not solid. */
+  liquidIndices: number[];
+  /** Triangles of glowing voxels (fire): bright and not solid. */
+  glowIndices: number[];
 };
 
-export type Palette = { rgb: Float32Array; clear: Uint8Array };
+/** How a material is drawn: 0 solid, 1 see-through (glass), 2 liquid (water), 3 glowing (fire). */
+export const KIND = { solid: 0, clear: 1, liquid: 2, glow: 3 } as const;
+export type Palette = { rgb: Float32Array; clear: Uint8Array; kind: Uint8Array };
 
 const toLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
 
-/** Colours (as "#rrggbb", index = material id) → the mesher's palette. Glass is see-through. */
-export function makePalette(colors: string[] = COLORS, clear: number[] = [MATERIALS.glass]): Palette {
+/** Colours (as "#rrggbb", index = material id) → the mesher's palette. Glass is see-through, water liquid, fire glows. */
+export function makePalette(colors: string[] = COLORS, kinds: Record<number, number> = { [MATERIALS.glass]: KIND.clear, [MATERIALS.water]: KIND.liquid, [MATERIALS.fire]: KIND.glow }): Palette {
   const rgb = new Float32Array(256 * 3);
   colors.forEach((hex, i) => {
     const n = parseInt(hex.replace("#", ""), 16);
@@ -32,9 +38,12 @@ export function makePalette(colors: string[] = COLORS, clear: number[] = [MATERI
     rgb[i * 3 + 1] = toLinear(((n >> 8) & 255) / 255);
     rgb[i * 3 + 2] = toLinear((n & 255) / 255);
   });
-  const c = new Uint8Array(256);
-  for (const id of clear) c[id] = 1;
-  return { rgb, clear: c };
+  const c = new Uint8Array(256), kind = new Uint8Array(256);
+  for (const [id, k] of Object.entries(kinds)) {
+    kind[Number(id)] = k;
+    c[Number(id)] = k ? 1 : 0;
+  }
+  return { rgb, clear: c, kind };
 }
 
 /** How bright a corner is with 0, 1, 2 or 3 open sides around it. */
@@ -52,13 +61,13 @@ export function meshChunk(g: VoxelGrid, cx: number, cy: number, cz: number, pale
     pad[x + 1 + (z + 1) * P + (y + 1) * P * P] = inside ? own[x + z * CHUNK + y * CHUNK * CHUNK] : g.get(x0 + x, y0 + y, z0 + z);
   }
   const at = (c: number[]) => pad[c[0] + 1 + (c[2] + 1) * P + (c[1] + 1) * P * P];
-  const { rgb, clear } = palette;
+  const { rgb, clear, kind } = palette;
   const solid = (c: number[]) => {
     const m = at(c);
     return m !== 0 && !clear[m];
   };
 
-  const out: ChunkMesh = { positions: [], normals: [], colors: [], indices: [], clearIndices: [] };
+  const out: ChunkMesh = { positions: [], normals: [], colors: [], indices: [], clearIndices: [], liquidIndices: [], glowIndices: [] };
   const mask = new Int32Array(CHUNK * CHUNK);
   const c = [0, 0, 0], q = [0, 0, 0];
 
@@ -103,7 +112,7 @@ export function meshChunk(g: VoxelGrid, cx: number, cy: number, cz: number, pale
             h++;
           }
           for (let hb = 0; hb < h; hb++) for (let k = 0; k < w; k++) mask[a + k + (b + hb) * CHUNK] = 0;
-          emit(out, d, u, v, s, i, a, b, w, h, key, x0, y0, z0, rgb, clear);
+          emit(out, d, u, v, s, i, a, b, w, h, key, x0, y0, z0, rgb, kind);
           a += w;
         }
       }
@@ -112,7 +121,7 @@ export function meshChunk(g: VoxelGrid, cx: number, cy: number, cz: number, pale
   return out;
 }
 
-function emit(out: ChunkMesh, d: number, u: number, v: number, s: number, i: number, a: number, b: number, w: number, h: number, key: number, x0: number, y0: number, z0: number, rgb: Float32Array, clear: Uint8Array) {
+function emit(out: ChunkMesh, d: number, u: number, v: number, s: number, i: number, a: number, b: number, w: number, h: number, key: number, x0: number, y0: number, z0: number, rgb: Float32Array, kind: Uint8Array) {
   const m = key & 255;
   const ao = [0, 1, 2, 3].map((k) => (key >> (8 + k * 2)) & 3);
   const plane = i + (s > 0 ? 1 : 0);
@@ -132,7 +141,8 @@ function emit(out: ChunkMesh, d: number, u: number, v: number, s: number, i: num
     out.colors.push(rgb[m * 3] * f, rgb[m * 3 + 1] * f, rgb[m * 3 + 2] * f);
   }
   const A = order.map((k) => ao[k]);
-  const list = clear[m] ? out.clearIndices : out.indices;
+  const k = kind[m];
+  const list = k === KIND.clear ? out.clearIndices : k === KIND.liquid ? out.liquidIndices : k === KIND.glow ? out.glowIndices : out.indices;
   // Split the rectangle along the diagonal that keeps the shading smooth.
   if (A[0] + A[2] >= A[1] + A[3]) list.push(base, base + 1, base + 2, base, base + 2, base + 3);
   else list.push(base + 1, base + 2, base + 3, base + 1, base + 3, base);

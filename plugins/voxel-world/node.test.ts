@@ -129,6 +129,26 @@ describe("VoxelWorld node", () => {
     expect(() => world.importBlueprint({ name: 1 })).toThrow(/isn't a blueprint/);
   });
 
+  it("water and fire aren't solid: you sink through water, aiming passes through it unless you ask; you can build in it", async () => {
+    const { world, player, cam, run } = await setup();
+    world.dig({ x: 8, y: 36, z: 8 }, 3); // a pit under the player…
+    run(1.5);
+    const bottom = player.position.y;
+    player.position.y += 2.2; // lift the player out of the pit…
+    run(1 / 60);
+    world.shape("box", { x: 4, y: 30, z: 4 }, { x: 12, y: 39, z: 12 }, "water"); // …fill it with water…
+    expect(world.get({ x: 8, y: 36, z: 8 })).toBe("water");
+    run(1.5); // …and let go
+    expect(player.position.y).toBeCloseTo(bottom, 1); // fell through the water to the bottom
+    cam.rotation.x = -Math.PI / 2 + 0.001;
+    run(1 / 60);
+    expect(world.aim(cam)!.material).not.toBe("water");
+    expect(world.aim(cam, 6, true)!.material).toBe("water");
+    expect(world.set({ x: 11, y: 38, z: 11 }, "planks")).toBe(true); // replaces the water
+    world.set({ x: 20, y: 40, z: 20 }, "fire");
+    expect(world.get({ x: 20, y: 40, z: 20 })).toBe("fire");
+  });
+
   it("walking away drops far chunks; save/load keeps edits and blueprints", async () => {
     const { world, player, run } = await setup();
     world.set({ x: 4, y: 45, z: 4 }, "brick");

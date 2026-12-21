@@ -1,6 +1,6 @@
 /** Voxel World's data: tiny voxels in chunks, a made-from-a-seed world, edits, save/load. */
 import { describe, it, expect } from "vitest";
-import { VoxelGrid, CHUNK, VOXEL, MATERIALS, materialId, standardGenerator, flatGenerator, chunkKey } from "./grid";
+import { VoxelGrid, CHUNK, VOXEL, MATERIALS, WATER_LEVEL, materialId, standardGenerator, flatGenerator, chunkKey } from "./grid";
 
 describe("VoxelGrid", () => {
   it("is 0.25 m voxels in 32-voxel chunks; air is 0", () => {
@@ -117,6 +117,32 @@ describe("VoxelGrid", () => {
     let air = 0;
     for (let x = 0; x < 64; x += 2) for (let z = 0; z < 64; z += 2) for (let y = 6; y < gen.columnAt(x, z).top - 12; y += 2) if (!a.get(x, y, z)) air++;
     expect(air).toBeGreaterThan(0);
+  });
+
+  it("the standard world has lakes: low ground fills with still water up to the water level, with sand beaches", () => {
+    const gen = standardGenerator("valley");
+    const g = new VoxelGrid({ generator: gen });
+    let lakes = 0, land = 0;
+    for (let x = -3000; x <= 3000; x += 150)
+      for (let z = -3000; z <= 3000; z += 150) {
+        const c = gen.columnAt(x, z);
+        if (c.top < WATER_LEVEL) lakes++;
+        else land++;
+      }
+    expect(lakes).toBeGreaterThan(0);
+    expect(land).toBeGreaterThan(lakes * 2); // mostly land
+    // find one lake column and check it
+    for (let x = -3000; x <= 3000; x += 50)
+      for (let z = -3000; z <= 3000; z += 50) {
+        const c = gen.columnAt(x, z);
+        if (c.top >= WATER_LEVEL - 2) continue;
+        expect(g.get(x, WATER_LEVEL, z)).toBe(MATERIALS.water);
+        expect(g.get(x, WATER_LEVEL + 1, z)).toBe(0);
+        expect(g.get(x, c.top + 1, z)).toBe(MATERIALS.water);
+        expect([MATERIALS.sand, MATERIALS.gravel, MATERIALS.clay, MATERIALS.stone, MATERIALS.dirt]).toContain(g.get(x, c.top, z));
+        return;
+      }
+    throw new Error("no lake found");
   });
 
   it("makes a chunk quickly", () => {

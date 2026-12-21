@@ -16,13 +16,15 @@ const VOLUME = AREA * CHUNK;
 /** Material ids. 0 is air. Add your own with `addMaterial` on the world. */
 export const MATERIALS: Record<string, number> = {
   air: 0, bedrock: 1, stone: 2, dirt: 3, grass: 4, sand: 5, sandstone: 6, snow: 7, wood: 8, leaves: 9,
-  planks: 10, brick: 11, glass: 12, cobble: 13, gravel: 14, clay: 15,
+  planks: 10, brick: 11, glass: 12, cobble: 13, gravel: 14, clay: 15, water: 16, fire: 17,
 };
 /** Colours of the materials (index = id). */
 export const COLORS: string[] = [
   "#000000", "#2b2b30", "#7d7f86", "#7a5534", "#5f9e3c", "#dccb8e", "#c9a96b", "#f2f6fa", "#6b4a2b", "#3f7d31",
-  "#b88a55", "#a8503d", "#bfe3f0", "#8a8c90", "#8f8a84", "#b3735a",
+  "#b88a55", "#a8503d", "#bfe3f0", "#8a8c90", "#8f8a84", "#b3735a", "#2f6fc4", "#ff9a3c",
 ];
+/** Lakes fill low ground with water up to this height (voxels; 9.5 m). */
+export const WATER_LEVEL = 38;
 
 export function materialId(name: string | number): number {
   if (typeof name === "number") return name;
@@ -248,14 +250,20 @@ export function standardGenerator(seed: string, worldHeight = 160): ChunkGenerat
     for (let lz = 0; lz < CHUNK; lz++) for (let lx = 0; lx < CHUNK; lx++) {
       const x = x0 + lx, z = z0 + lz;
       const { top, biome } = column(x, z);
-      if (y0 > top) continue;
+      if (y0 > Math.max(top, WATER_LEVEL)) continue;
+      const beach = top <= WATER_LEVEL + 2 && biome !== BIOMES.mountains;
       for (let ly = 0; ly < CHUNK; ly++) {
         const y = y0 + ly;
-        if (y > top) break;
+        if (y > top) {
+          if (y > WATER_LEVEL) break;
+          out[idx(lx, ly, lz)] = MATERIALS.water; // a lake
+          continue;
+        }
         let m: number;
         const depth = top - y;
         if (y <= 1 || (y <= 3 && hash(x, z, y) < 0.5)) m = MATERIALS.bedrock;
         else if (depth > 10 && y > 5 && caveAt(lx, ly, lz) > 0.3) m = 0;
+        else if (beach && depth < 6) m = top < WATER_LEVEL - 6 && depth < 2 ? (hash(x, z, 7) < 0.5 ? MATERIALS.clay : MATERIALS.gravel) : MATERIALS.sand;
         else if (biome === BIOMES.desert) m = depth < 8 ? MATERIALS.sand : depth < 20 ? MATERIALS.sandstone : MATERIALS.stone;
         else if (biome === BIOMES.mountains) m = top * VOXEL > 26 && depth < 2 ? MATERIALS.snow : depth < 3 && top * VOXEL <= 26 ? MATERIALS.grass : MATERIALS.stone;
         else m = depth === 0 ? MATERIALS.grass : depth < 12 ? MATERIALS.dirt : depth < 14 && hash(x, z, y) < 0.3 ? MATERIALS.gravel : MATERIALS.stone;
@@ -270,7 +278,7 @@ export function standardGenerator(seed: string, worldHeight = 160): ChunkGenerat
         const bx = tx * CELL + 4 + Math.floor(hash(tx, tz, 1) * (CELL - 8));
         const bz = tz * CELL + 4 + Math.floor(hash(tx, tz, 2) * (CELL - 8));
         const col = column(bx, bz);
-        const chance = col.biome === BIOMES.forest ? 0.75 : col.biome === BIOMES.plains ? 0.08 : 0;
+        const chance = col.top <= WATER_LEVEL + 2 ? 0 : col.biome === BIOMES.forest ? 0.75 : col.biome === BIOMES.plains ? 0.08 : 0;
         if (hash(tx, tz, 3) >= chance) continue;
         const trunk = 14 + Math.floor(hash(tx, tz, 4) * 8);
         const base = col.top + 1;

@@ -5,7 +5,7 @@ import { meshChunk, makePalette } from "./mesher";
 
 const empty = () => new VoxelGrid({ generator: () => {} });
 const palette = makePalette();
-const quads = (m: { indices: number[]; clearIndices: number[] }) => (m.indices.length + m.clearIndices.length) / 6;
+const quads = (m: { indices: number[]; clearIndices: number[]; liquidIndices: number[]; glowIndices: number[] }) => (m.indices.length + m.clearIndices.length + m.liquidIndices.length + m.glowIndices.length) / 6;
 
 function checkWinding(m: { positions: number[]; normals: number[]; indices: number[] }) {
   for (let t = 0; t < m.indices.length; t += 3) {
@@ -80,6 +80,17 @@ describe("meshChunk", () => {
     expect(m.clearIndices.length / 6).toBe(1); // the glass top (its sides touch ground, hidden)
     // the dirt under the glass and the grass around it show faces toward the glass
     expect(m.indices.length / 6).toBeGreaterThan(1);
+  });
+
+  it("water is drawn as liquid and fire as glow, apart from solid faces; ground under water still shows", () => {
+    const g = new VoxelGrid({ generator: flatGenerator(40) });
+    g.set(4, 40, 4, MATERIALS.water);
+    g.set(9, 40, 9, MATERIALS.fire);
+    const m = meshChunk(g, 0, 1, 0, palette);
+    expect(m.liquidIndices.length / 6).toBe(5); // the water voxel's top and four sides (its bottom sits on grass)
+    expect(m.glowIndices.length / 6).toBe(5);
+    // the grass under them still has its top face: the floor stays one whole face (water and fire cast no shade)
+    expect(m.indices.length / 6).toBe(1);
   });
 
   it("meshes a standard-world chunk quickly", () => {
