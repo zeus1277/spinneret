@@ -149,6 +149,43 @@ describe("VoxelWorld node", () => {
     expect(world.get({ x: 20, y: 40, z: 20 })).toBe("fire");
   });
 
+  it("the living world runs: sand falls, water flows into a hole you dig, fire burns planks", async () => {
+    const { world, run } = await setup();
+    world.shape("box", { x: 20, y: 50, z: 20 }, { x: 20, y: 55, z: 20 }, "sand");
+    world.shape("box", { x: 30, y: 40, z: 4 }, { x: 34, y: 40, z: 8 }, "water"); // a sheet of water…
+    run(1);
+    expect(world.get({ x: 20, y: 50, z: 20 })).toBe(""); // the sand fell
+    expect(world.get({ x: 20, y: 40, z: 20 })).toBe("sand");
+    world.removeShape("box", { x: 36, y: 34, z: 4 }, { x: 38, y: 39, z: 8 }); // …and a hole beside it
+    run(4);
+    let inHole = 0;
+    for (let y = 34; y < 40; y++) for (let z = 4; z <= 8; z++) for (let x = 36; x <= 38; x++) if (world.get({ x, y, z }) === "water") inHole++;
+    expect(inHole).toBeGreaterThan(5);
+    world.shape("box", { x: 50, y: 40, z: 50 }, { x: 56, y: 44, z: 56 }, "planks", true);
+    expect(world.ignite({ x: 53, y: 45, z: 53 })).toBe(true);
+    expect(world.get({ x: 53, y: 45, z: 53 })).toBe("fire");
+    run(15);
+    let planks = 0;
+    for (let y = 40; y <= 44; y++) for (let z = 50; z <= 56; z++) for (let x = 50; x <= 56; x++) if (world.get({ x, y, z }) === "planks") planks++;
+    expect(planks).toBeLessThan(100);
+  });
+
+  it("buckets scoop and pour; with the living world off nothing moves", async () => {
+    const { world, run } = await setup();
+    world.removeShape("box", { x: 20, y: 30, z: 20 }, { x: 25, y: 39, z: 25 });
+    world.shape("box", { x: 20, y: 30, z: 20 }, { x: 25, y: 39, z: 25 }, "water");
+    expect(world.scoop({ x: 22, y: 39, z: 22 }, 64)).toBe(64);
+    expect(world.get({ x: 22, y: 39, z: 22 })).toBe("");
+    expect(world.pour({ x: 40, y: 40, z: 40 }, 64)).toBe(64);
+    world.livingWorld = false;
+    world.shape("box", { x: 10, y: 50, z: 30 }, { x: 10, y: 52, z: 30 }, "sand");
+    run(1);
+    expect(world.get({ x: 10, y: 52, z: 30 })).toBe("sand");
+    world.livingWorld = true;
+    run(1);
+    expect(world.get({ x: 10, y: 40, z: 30 })).toBe("sand");
+  });
+
   it("walking away drops far chunks; save/load keeps edits and blueprints", async () => {
     const { world, player, run } = await setup();
     world.set({ x: 4, y: 45, z: 4 }, "brick");

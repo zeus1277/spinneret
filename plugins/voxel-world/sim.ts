@@ -240,7 +240,7 @@ export class Simulation {
   ignite(x: number, y: number, z: number): boolean {
     const m = this.grid.get(x, y, z);
     if (!(m === 0 || this.flammable[m]) || !this.grid.canChange(x, y, z)) return false;
-    this.grid.set(x, y, z, M.fire);
+    this.put(x, y, z, M.fire);
     this.lives.set(pack(x, y, z), this.life());
     this.wake(x, y, z);
     return true;
