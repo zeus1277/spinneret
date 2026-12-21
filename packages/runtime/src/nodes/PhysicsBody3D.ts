@@ -68,3 +68,52 @@ export class RigidBody3D extends PhysicsBody3D {
     return out;
   }
 }
+
+/** What a CharacterBody3D needs from physics (set by PhysicsWorld). */
+export type CharacterMover = { move(desired: THREE.Vector3): { grounded: boolean; moved: THREE.Vector3; normals: THREE.Vector3[] } };
+
+/**
+ * A body you move from a script: players and creatures. Set `velocity` and call `moveAndSlide(delta)` each physics
+ * frame. It slides along walls, walks up small steps and slopes, and stays on the ground going down them. Add
+ * gravity yourself (`velocity.y -= 20 * delta`), like in Godot. To jump it somewhere (a respawn), set `position`.
+ */
+export class CharacterBody3D extends PhysicsBody3D {
+  static override readonly typeName: string = "CharacterBody3D";
+  static override props: PropDef[] = [...Node3D.props];
+  /** Metres per second. */
+  readonly velocity = new THREE.Vector3();
+  /** Set by PhysicsWorld while the game runs. */
+  mover: CharacterMover | null = null;
+  private onFloor = false;
+  private hitCeiling = false;
+
+  moveAndSlide(delta: number): void {
+    const desired = this.velocity.clone().multiplyScalar(delta);
+    if (!this.mover) {
+      this.position.add(desired); // no physics in this scene: just move
+      this.onFloor = false;
+      return;
+    }
+    const r = this.mover.move(desired);
+    this.onFloor = r.grounded;
+    this.hitCeiling = desired.y > 1e-6 && r.moved.y < desired.y * 0.5;
+    if ((this.onFloor && this.velocity.y < 0) || this.hitCeiling) this.velocity.y = 0;
+    // Bumping into a wall stops the part of the speed that goes into it (sliding along it keeps going).
+    for (const n of r.normals) {
+      if (Math.abs(n.y) > 0.7) continue; // floors and ceilings are handled above
+      const into = this.velocity.x * n.x + this.velocity.z * n.z;
+      if (into < 0) {
+        this.velocity.x -= n.x * into;
+        this.velocity.z -= n.z * into;
+      }
+    }
+  }
+  /** Standing on something (after the last moveAndSlide). */
+  isOnFloor(): boolean {
+    return this.onFloor;
+  }
+  /** Bumped its head (after the last moveAndSlide). */
+  isOnCeiling(): boolean {
+    return this.hitCeiling;
+  }
+}

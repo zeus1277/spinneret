@@ -626,6 +626,25 @@ if (!this.getNode<RayCast2D>("LedgeCheck")!.isColliding()) this.dir *= -1;`,
   },
   { name: "StaticBody3D", extends: "Node3D", kind: "node", summary: "Something solid that doesn't move: floors, walls. Give it a CollisionShape3D." },
   {
+    name: "CharacterBody3D",
+    extends: "Node3D",
+    kind: "node",
+    summary: "A body you move from a script: the player, creatures. Give it a CollisionShape3D (a capsule is best). Set `velocity` and call `moveAndSlide(delta)` every physics frame: it slides along walls, walks up small steps and slopes, and stays on the ground going downhill. Add gravity yourself. To jump it somewhere (a respawn), set `position`.",
+    props: {},
+    methods: [
+      { name: "velocity", doc: "Speed and direction in metres per second (x, y, z). Change it, then call moveAndSlide." },
+      { name: "moveAndSlide", signature: "moveAndSlide(delta: number): void", doc: "Move by velocity × delta, sliding along whatever it bumps into." },
+      { name: "isOnFloor", signature: "isOnFloor(): boolean", doc: "Standing on something: you can jump." },
+      { name: "isOnCeiling", signature: "isOnCeiling(): boolean", doc: "Bumped its head." },
+    ],
+    example: `_physicsProcess(delta: number) {
+  this.velocity.y -= 20 * delta; // gravity
+  if (this.isOnFloor() && Input.isActionJustPressed("jump")) this.velocity.y = 7;
+  this.velocity.x = Input.getAxis("move_left", "move_right") * 5;
+  this.moveAndSlide(delta);
+}`,
+  },
+  {
     name: "RigidBody3D",
     extends: "Node3D",
     kind: "node",
@@ -913,6 +932,9 @@ Game.currentScene?.addChild(fx);`,
       { name: "isActionJustPressed", signature: "Input.isActionJustPressed(action: string): boolean", doc: "Pressed this frame (or this physics step, inside _physicsProcess). Use for jumping and shooting." },
       { name: "isActionJustReleased", signature: "Input.isActionJustReleased(action: string): boolean", doc: "Let go this frame." },
       { name: "getAxis", signature: "Input.getAxis(negative: string, positive: string): number", doc: "-1 to 1 from two actions, e.g. move_left / move_right (analog on sticks)." },
+      { name: "getMouseMotion", signature: "Input.getMouseMotion(): { x, y }", doc: "How far the mouse moved this frame, in pixels. Turn the camera by it for mouse look." },
+      { name: "captureMouse", signature: "Input.captureMouse(on = true)", doc: "Mouse look: hide the pointer and keep it in the game from the player's next click (browsers need a click). Escape lets go." },
+      { name: "isMouseCaptured", signature: "Input.isMouseCaptured(): boolean", doc: "The pointer is locked to the game right now." },
       { name: "getActionStrength", signature: "Input.getActionStrength(action: string): number", doc: "0 to 1 (analog for sticks and triggers)." },
       { name: "isKeyPressed", signature: "Input.isKeyPressed(code: string): boolean", doc: 'A specific key by code, e.g. "KeyW". Prefer actions.' },
       { name: "mousePosition / mouseDelta", doc: "Where the mouse is on the page, and how far it moved this frame." },
@@ -1013,6 +1035,8 @@ const loot = rng.pick(["coin", "gem", "key"]);`,
     methods: [
       { name: "get", signature: "noise.get(x, y): number", doc: "The noise at a point, from -1 to 1." },
       { name: "fbm", signature: "noise.fbm(x, y, { octaves?, lacunarity?, gain? }): number", doc: "Several layers of noise, each finer and fainter, for natural-looking terrain. -1 to 1. More octaves, more detail." },
+      { name: "get3d", signature: "noise.get3d(x, y, z): number", doc: "3D noise, -1 to 1: caves, ore veins, clouds." },
+      { name: "fbm3d", signature: "noise.fbm3d(x, y, z, { octaves?, lacunarity?, gain? }): number", doc: "Layered 3D noise." },
     ],
     example: `const noise = new Noise(42);
 // A wobbling light: gentle, never jumpy
@@ -1113,6 +1137,24 @@ export default definePlugin({ nodes: [Rain] });`,
     methods: [{ name: "playSound", signature: "playSound(path, { volume?, bus?, pitch?, pitchRandom? })", doc: "`bus` defaults to \"sfx\". `pitchRandom` (like 0.1) changes the pitch a little each time, so repeats don't sound the same." }],
     example: `playSound("assets/coin.wav");
 playSound("assets/hit.wav", { volume: 0.6, pitchRandom: 0.1 });`,
+  },
+  {
+    name: "Physics3D",
+    kind: "api",
+    summary: "Ask the 3D physics what's along a line: what the player is looking at, line of sight, the ground under something.",
+    methods: [
+      {
+        name: "raycast",
+        signature: "Physics3D.raycast(from, to, { exclude? }): { node, position, normal, distance } | null",
+        doc: "The first solid thing from `from` to `to` (both { x, y, z }). `exclude` skips a node's own body, usually the player's.",
+      },
+    ],
+    example: `// What is 5 metres in front of the camera?
+const cam = this.getNode<Camera3D>("Camera3D")!;
+const from = cam.object3d.getWorldPosition(new THREE.Vector3());
+const ahead = cam.object3d.getWorldDirection(new THREE.Vector3()).multiplyScalar(5).add(from);
+const hit = Physics3D.raycast(from, ahead, { exclude: this });
+if (hit) console.log("looking at", hit.node.name);`,
   },
   {
     name: "Physics2D",

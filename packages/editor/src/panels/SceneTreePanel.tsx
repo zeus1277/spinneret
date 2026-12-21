@@ -16,6 +16,7 @@ export const ICONS: Record<string, string> = {
   OmniLight3D: "💡",
   StaticBody3D: "🧱",
   RigidBody3D: "🪨",
+  CharacterBody3D: "🧍",
   CollisionShape3D: "⬚",
   Control: "▭",
   Label: "🔤",

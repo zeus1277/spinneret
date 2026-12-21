@@ -39,6 +39,54 @@ export class Noise {
     return Math.max(-1, Math.min(1, r * 0.95));
   }
 
+  /** 3D noise at a point, -1…1: caves, ore veins, clouds. */
+  get3d(x: number, y: number, z: number): number {
+    const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
+    const xf = x - xi, yf = y - yi, zf = z - zi;
+    const X = xi & 255, Y = yi & 255, Z = zi & 255;
+    const p = this.perm;
+    const g = (h: number, dx: number, dy: number, dz: number) => {
+      // 12 edge directions of a cube
+      switch (h % 12) {
+        case 0: return dx + dy;
+        case 1: return -dx + dy;
+        case 2: return dx - dy;
+        case 3: return -dx - dy;
+        case 4: return dx + dz;
+        case 5: return -dx + dz;
+        case 6: return dx - dz;
+        case 7: return -dx - dz;
+        case 8: return dy + dz;
+        case 9: return -dy + dz;
+        case 10: return dy - dz;
+        default: return -dy - dz;
+      }
+    };
+    const h = (a: number, b: number, c: number) => p[p[p[(X + a) & 255] + ((Y + b) & 255)] + ((Z + c) & 255)];
+    const u = fade(xf), v = fade(yf), w = fade(zf);
+    const x00 = lerp(g(h(0, 0, 0), xf, yf, zf), g(h(1, 0, 0), xf - 1, yf, zf), u);
+    const x10 = lerp(g(h(0, 1, 0), xf, yf - 1, zf), g(h(1, 1, 0), xf - 1, yf - 1, zf), u);
+    const x01 = lerp(g(h(0, 0, 1), xf, yf, zf - 1), g(h(1, 0, 1), xf - 1, yf, zf - 1), u);
+    const x11 = lerp(g(h(0, 1, 1), xf, yf - 1, zf - 1), g(h(1, 1, 1), xf - 1, yf - 1, zf - 1), u);
+    const r = lerp(lerp(x00, x10, v), lerp(x01, x11, v), w);
+    return Math.max(-1, Math.min(1, r));
+  }
+
+  /** Layers of 3D noise, each finer and fainter. -1…1. */
+  fbm3d(x: number, y: number, z: number, opts: FbmOptions = {}): number {
+    const octaves = Math.max(1, Math.min(10, Math.floor(opts.octaves ?? 4)));
+    const lacunarity = opts.lacunarity ?? 2;
+    const gain = opts.gain ?? 0.5;
+    let sum = 0, amp = 1, freq = 1, total = 0;
+    for (let i = 0; i < octaves; i++) {
+      sum += this.get3d(x * freq + i * 17.3, y * freq + i * 5.7, z * freq + i * 9.1) * amp;
+      total += amp;
+      amp *= gain;
+      freq *= lacunarity;
+    }
+    return sum / total;
+  }
+
   /** Layers of noise, each finer and fainter ("fractal" noise): natural-looking terrain. -1…1. */
   fbm(x: number, y: number, opts: FbmOptions = {}): number {
     const octaves = Math.max(1, Math.min(10, Math.floor(opts.octaves ?? 4)));

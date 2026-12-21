@@ -64,3 +64,21 @@ describe("Noise", () => {
     expect(noiseMap(20, 10, { seed: 3, scale: 8, octaves: 3 })).toEqual(m);
   });
 });
+
+describe("3D noise (caves)", () => {
+  it("get3d is smooth, -1..1, repeats per seed; fbm3d layers it", () => {
+    const n = new Noise(5);
+    let min = 1, max = -1;
+    for (let i = 0; i < 3000; i++) {
+      const v = n.get3d(i * 0.13, i * 0.07, i * 0.05);
+      min = Math.min(min, v);
+      max = Math.max(max, v);
+      expect(Math.abs(n.fbm3d(i * 0.2, i * 0.1, i * 0.3, { octaves: 3 }))).toBeLessThanOrEqual(1);
+    }
+    expect(min).toBeGreaterThanOrEqual(-1);
+    expect(max).toBeLessThanOrEqual(1);
+    expect(max - min).toBeGreaterThan(0.8);
+    expect(Math.abs(n.get3d(1.2, 3.4, 5.6) - n.get3d(1.21, 3.4, 5.6))).toBeLessThan(0.05);
+    expect(new Noise(5).get3d(1.5, 2.5, 3.5)).toBe(n.get3d(1.5, 2.5, 3.5));
+  });
+});

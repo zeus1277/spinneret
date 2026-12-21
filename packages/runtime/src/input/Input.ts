@@ -22,6 +22,8 @@ let firstInteraction: (() => void)[] = [];
 
 const mousePosition = { x: 0, y: 0 };
 const mouseDelta = { x: 0, y: 0 };
+/** Mouse look: lock the pointer to the game on the next click. */
+let wantCapture = false;
 /** Waiting for "press the new key" in a controls menu. */
 let capturing: ((binding: string | null) => void) | null = null;
 /** Forces isTouchscreen() (the editor shows touch controls; tests). null = detect. */
@@ -108,6 +110,26 @@ export const Input = {
     return actions;
   },
 
+  /** How far the mouse moved since the last frame, in pixels (works while the pointer is locked). */
+  getMouseMotion(): { x: number; y: number } {
+    return { x: mouseDelta.x, y: mouseDelta.y };
+  },
+  /**
+   * Mouse look: hide the pointer and keep it in the game (first-person cameras). Browsers allow this on a click,
+   * so it starts on the player's next click; Escape lets go. `captureMouse(false)` frees it.
+   */
+  captureMouse(on = true): void {
+    wantCapture = !!on;
+    if (!on && typeof document !== "undefined" && document.pointerLockElement) document.exitPointerLock?.();
+  },
+  isMouseCaptureWanted(): boolean {
+    return wantCapture;
+  },
+  /** The pointer is locked to the game right now. */
+  isMouseCaptured(): boolean {
+    return typeof document !== "undefined" && !!document.pointerLockElement;
+  },
+
   /** Start listening to a window or element. Returns a function that stops listening. */
   attach(target: EventTarget): () => void {
     const on = (type: string, fn: (e: Event) => void) => {
@@ -123,6 +145,16 @@ export const Input = {
       on("keyup", (e) => release((e as KeyboardEvent).code)),
       on("mousedown", (e) => {
         interact();
+        // Browsers only lock the pointer from a click.
+        if (wantCapture && !(typeof document !== "undefined" && document.pointerLockElement)) {
+          // Lock the thing that was clicked (the game's canvas); a window can't be locked.
+          const el = (e.target ?? target) as EventTarget & { requestPointerLock?: () => unknown };
+          try {
+            void el.requestPointerLock?.();
+          } catch {
+            /* not allowed here */
+          }
+        }
         const b = MOUSE_BUTTONS[(e as MouseEvent).button] ?? `Mouse:${(e as MouseEvent).button}`;
         if (captured(b)) return;
         press(b);
@@ -276,6 +308,7 @@ export const Input = {
     interacted = false;
     firstInteraction = [];
     mousePosition.x = mousePosition.y = mouseDelta.x = mouseDelta.y = 0;
+    wantCapture = false;
   },
 
   /** Run once the player first presses something (browsers only allow sound after that). */

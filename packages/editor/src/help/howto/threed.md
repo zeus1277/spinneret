@@ -34,3 +34,42 @@ _process(delta: number) {
   this.rotation.y += 1.5 * delta; // radians per second
 }
 ```
+
+## How do I make a first-person player (walk, jump, mouse look)?
+<!-- keywords: first person, fps, mouse look, fps controller, walk 3d, jump 3d, character controller, minecraft controls -->
+Make a **CharacterBody3D** with a **CollisionShape3D** (a capsule, size 0.6 × 1.8 × 0.6) and a **Camera3D** child at eye height (y 0.7, **Current** on). Add actions `move_left`, `move_right`, `move_forward`, `move_back` and `jump` in the Input Map, then:
+
+```ts
+import { CharacterBody3D, Camera3D, Input } from "@engine/runtime";
+
+export default class Player extends CharacterBody3D {
+  speed = 5;
+  jumpSpeed = 7;
+  lookSpeed = 0.003;
+
+  _ready() {
+    Input.captureMouse(true); // the mouse turns the view after the first click
+  }
+
+  _process() {
+    const look = Input.getMouseMotion();
+    this.rotation.y -= look.x * this.lookSpeed; // turn left and right
+    const cam = this.getNode<Camera3D>("Camera3D")!;
+    cam.rotation.x = Math.max(-1.5, Math.min(1.5, cam.rotation.x - look.y * this.lookSpeed)); // look up and down
+  }
+
+  _physicsProcess(delta: number) {
+    const x = Input.getAxis("move_left", "move_right");
+    const z = Input.getAxis("move_forward", "move_back");
+    // Walk the way you face.
+    const sin = Math.sin(this.rotation.y), cos = Math.cos(this.rotation.y);
+    this.velocity.x = (x * cos + z * sin) * this.speed;
+    this.velocity.z = (z * cos - x * sin) * this.speed;
+    this.velocity.y -= 20 * delta; // gravity
+    if (this.isOnFloor() && Input.isActionJustPressed("jump")) this.velocity.y = this.jumpSpeed;
+    this.moveAndSlide(delta);
+  }
+}
+```
+
+It walks up small steps and slopes, slides along walls, and stops falling when it lands. Escape gives the mouse back.

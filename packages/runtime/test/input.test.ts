@@ -247,3 +247,38 @@ describe("Viewport screen → world (2D)", () => {
     Input.setPointerMapper(null);
   });
 });
+
+describe("mouse look", () => {
+  it("getMouseMotion is how far the mouse moved this frame, then resets", () => {
+    Input.reset();
+    const target = new EventTarget();
+    const off = Input.attach(target);
+    const move = (x: number, y: number) => {
+      const e = new Event("mousemove") as Event & { movementX: number; movementY: number; clientX: number; clientY: number };
+      Object.assign(e, { movementX: x, movementY: y, clientX: 0, clientY: 0 });
+      target.dispatchEvent(e);
+    };
+    move(3, -2);
+    move(4, 1);
+    expect(Input.getMouseMotion()).toEqual({ x: 7, y: -1 });
+    Input.endFrame();
+    expect(Input.getMouseMotion()).toEqual({ x: 0, y: 0 });
+    off();
+  });
+
+  it("captureMouse locks the pointer on the next click (browsers need a click), and can be turned off", () => {
+    Input.reset();
+    let locked = 0;
+    const target = Object.assign(new EventTarget(), { requestPointerLock: () => void locked++ });
+    const off = Input.attach(target);
+    Input.captureMouse(true);
+    expect(Input.isMouseCaptureWanted()).toBe(true);
+    const down = Object.assign(new Event("mousedown"), { button: 0 });
+    target.dispatchEvent(down);
+    expect(locked).toBe(1);
+    Input.captureMouse(false);
+    target.dispatchEvent(Object.assign(new Event("mousedown"), { button: 0 }));
+    expect(locked).toBe(1);
+    off();
+  });
+});
