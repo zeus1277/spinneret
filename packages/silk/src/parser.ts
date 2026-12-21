@@ -42,6 +42,8 @@ export type VarDecl = { k: "var"; name: string; init: Expr | null; line: number;
 export type Hook =
   | { k: "start" | "frame" | "physics"; body: Stmt[]; line: number }
   | { k: "every"; seconds: number; body: Stmt[]; line: number }
+  /** on press jump: / on release jump: / on hold jump: (actions from the Input Map) */
+  | { k: "action"; when: "press" | "release" | "hold"; action: string; body: Stmt[]; line: number }
   | { k: "when"; target: Expr; signal: string; params: string[]; body: Stmt[]; line: number };
 
 export type Item =
@@ -163,6 +165,15 @@ class Parser {
     }
     if (this.isWord("on")) {
       this.next();
+      for (const when of ["press", "release", "hold"] as const) {
+        if (!this.isWord(when)) continue;
+        this.next();
+        let action = "";
+        if (this.tt() === "string") action = this.next().value;
+        else if (this.tt() === "name") action = this.next().value;
+        if (!action) this.fail(`After "on ${when}", name the action from the Input Map, like: on ${when} jump:`);
+        return { k: "action", when, action, body: this.block(`on ${when} ${action}`), line: t.line };
+      }
       const words: string[] = [];
       while (this.tt() === "name") words.push(this.next().value);
       if (!words.length) this.fail('After "on", say when: on start, or the name of a signal, like on died.');

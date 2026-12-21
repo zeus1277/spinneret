@@ -81,6 +81,18 @@ every 2 seconds:
 - `every frame:` runs every frame. `delta` is the seconds since the last one, so `speed * delta` moves at the same speed on any screen.
 - `every physics frame:` runs 60 times a second. Movement and physics go here.
 - `every 2 seconds:` (or `every second:`) runs on a timer.
+- `on press jump:` runs when the player presses an action from the Input Map. `on release jump:` runs when they let go, and `on hold run:` runs every frame while it's held. Write the action name in quotes if it has spaces: `on press "move left":`.
+
+```silk
+extends CharacterBody2D
+
+on press jump:
+    if is_on_floor():
+        velocity.y = -260
+
+on hold run:
+    velocity.x *= 1.02
+```
 
 ## When something happens
 

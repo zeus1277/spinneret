@@ -98,3 +98,25 @@ Input.pressAction("shoot");
 Input.releaseAction("shoot");
 if (Input.isTouchscreen()) console.log("playing on a phone");
 ```
+
+## How do I make a key do something, without writing the check myself?
+<!-- keywords: key does something, bind key to function, controller mapping, on press, keybind, map key, jump on space -->
+1. Open **⚙ Project → Input Map**. Add an action (say `jump`), press **＋ Add input** and press Space.
+2. Under the action, press **＋ Do something**. Choose **press**, **release** or **hold**, the script, and the function to call (pick one of its functions, or type a new name).
+3. Press **Add**. The script opens on the new lines:
+
+```silk
+extends CharacterBody2D
+
+on press jump:
+    jump()
+
+def jump():
+    velocity.y = -260
+```
+
+If the function was new, an empty `def jump():` is added too, ready to fill in. Under each action, the Input Map lists every script line that uses it; click one to go there. If you give a key to two actions, it warns you. Both actions happen when the key is pressed.
+
+## How do I let players change the keys?
+<!-- keywords: rebind, remap, change controls, key settings, options menu, controls menu -->
+In **Project → Input Map**, press **Advanced: controls in code**. That makes `scripts/controls.silk`, which runs for the whole game, with `rebind(action)` ("press a key…") and `label_for(action)` ready to use from a settings menu: `Controls.rebind("jump")`. The player's choice is saved and comes back next time.

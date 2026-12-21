@@ -17,6 +17,7 @@ import { BottomPanel, type BottomTab } from "./bottom/BottomPanel";
 import { OutputPanel } from "./bottom/OutputPanel";
 import { AssetsPanel } from "./bottom/AssetsPanel";
 import { DebuggerPanel } from "./debug/DebuggerPanel";
+import { debugStore } from "./debug/debugStore";
 import type { PluginList } from "./plugins/plugins";
 import { PluginsWindow } from "./plugins/PluginsWindow";
 import type { OutputLog } from "./bottom/output";
@@ -339,6 +340,13 @@ export function App({ store, tabs, project, anim, log }: AppProps) {
           mainScene={project.mainScene}
           onMainScene={(p) => project.setMainScene(p).catch((e) => alert(String(e)))}
           files={project.files}
+          readText={project.readText}
+          writeText={project.writeText}
+          openAt={(path, line) => {
+            project.openFile(path);
+            debugStore().reveal(path, line);
+            setSettingsOpen(false);
+          }}
           onClose={() => setSettingsOpen(false)}
         />
       )}

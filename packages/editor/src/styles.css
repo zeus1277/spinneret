@@ -368,3 +368,7 @@ button.brand { background: none; border: 0; padding: 0 4px; font-size: 16px; }
 .plugin-problem { color: #ffb86b; }
 .px-thumb { position: relative; }
 .px-sound { position: absolute; top: 1px; right: 2px; font-size: 11px; cursor: pointer; }
+.action-uses { grid-column: 1 / -1; flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 2px 0 6px 4px; }
+.use-link { color: #7aa2ff; cursor: pointer; font-size: 12px; }
+.do-something { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; }
+.do-something input { width: 110px; }

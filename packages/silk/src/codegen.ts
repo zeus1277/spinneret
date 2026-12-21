@@ -176,10 +176,12 @@ export class CodeGen {
       });
     }
     const frames = hooks("frame");
-    if (frames.length || everys.length) {
-      clash("every frame", "_process", (frames[0] ?? everys[0].h).line);
-      const async = [...frames, ...everys.map((e) => e.h)].some((h) => usesAwait(h.body));
-      this.method(`${async ? "async " : ""}_process(delta)`, (frames[0] ?? everys[0].h).line, () => {
+    const actions = p.items.filter((i) => i.k === "action") as Extract<Item, { k: "action" }>[];
+    if (frames.length || everys.length || actions.length) {
+      const first = frames[0] ?? everys[0]?.h ?? actions[0];
+      clash("every frame", "_process", first.line);
+      const async = [...frames, ...everys.map((e) => e.h), ...actions].some((h) => usesAwait(h.body));
+      this.method(`${async ? "async " : ""}_process(delta)`, first.line, () => {
         for (const e of everys) {
           this.emit(`this.${e.field} += delta;`, e.h.line);
           this.emit(`while (this.${e.field} >= ${e.h.seconds}) {`, e.h.line);
@@ -188,6 +190,15 @@ export class CodeGen {
           this.body(e.h.body, { locals: new Set(["delta"]), delta: true }, true);
           this.indent--;
           this.emit("}", e.h.line);
+        }
+        // on press / release / hold <action>: checked every frame
+        const CHECK = { press: "isActionJustPressed", release: "isActionJustReleased", hold: "isActionPressed" };
+        for (const a of actions) {
+          this.emit(`if (__e.Input.${CHECK[a.when]}(${JSON.stringify(a.action)})) {`, a.line);
+          this.indent++;
+          this.body(a.body, { locals: new Set(["delta"]), delta: true }, true);
+          this.indent--;
+          this.emit("}", a.line);
         }
         for (const f of frames) this.body(f.body, { locals: new Set(["delta"]), delta: true }, true);
       });

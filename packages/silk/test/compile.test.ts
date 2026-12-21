@@ -35,10 +35,11 @@ class Vec2 {
 }
 const held = new Set<string>();
 const just = new Set<string>();
+const released = new Set<string>();
 const Input = {
   isActionPressed: (a: string) => held.has(a),
   isActionJustPressed: (a: string) => just.has(a),
-  isActionJustReleased: () => false,
+  isActionJustReleased: (a: string) => released.has(a),
   getAxis: (a: string, b: string) => (held.has(b) ? 1 : 0) - (held.has(a) ? 1 : 0),
 };
 const ENGINE = { Signal, Node, CharacterBody2D, Vec2, Input };
@@ -364,6 +365,35 @@ def label():
     const out = compile("extends Node\non start:\n    m = noise_map(4, 4)\n", { file: "t.silk", engine: { ...TABLE, globals: { ...TABLE.globals, noiseMap: "value" } } });
     expect(out.errors).toEqual([]);
     expect(out.code).toContain("__e.noiseMap(4, 4)");
+  });
+
+  it("on press / on release / on hold <action>: run when the player presses, lets go or holds a key", () => {
+    const S = load(`
+extends Node
+log = []
+on press jump:
+    log.push("jump")
+on release "fire":
+    log.push("stop firing")
+on hold run:
+    log.push(f"run {delta}")
+every frame:
+    log.push("frame")
+`);
+    const s = new S();
+    s._process(0.5);
+    just.add("jump");
+    held.add("run");
+    released.add("fire");
+    s._process(0.25);
+    just.clear();
+    held.clear();
+    released.clear();
+    expect(s.log).toEqual(["frame", "jump", "stop firing", "run 0.25", "frame"]);
+  });
+
+  it("on press needs an action name", () => {
+    expect(errorsOf("extends Node\non press:\n    pass\n")[0].message).toMatch(/action/);
   });
 
   it("when <own signal> (no thing in front) listens to the script's own signal", () => {

@@ -80,3 +80,9 @@ describe("declaring values", () => {
     expect(errorsOf("extends Node\nint health = 100\n\ndef f():\n    health = \"x\"\n")[0].line).toBe(5);
   });
 });
+
+describe("typed values inside action hooks", () => {
+  it("are checked too", () => {
+    expect(first("extends Node\nint n = 0\non press jump:\n    n = \"x\"\n")).toMatch(/n is an int/);
+  });
+});

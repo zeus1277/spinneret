@@ -65,6 +65,8 @@ class Checker {
       case "when":
         this.walkExpr(it.target);
         return this.body(it.body, it.params);
+      case "action":
+        return this.body(it.body, ["delta"]);
     }
   }
 
