@@ -2,9 +2,12 @@ import { SHADER_TEMPLATES } from "../scripting/shaderTemplates";
 import { useMemo, useState } from "react";
 import { getDraggedPath, isDraggingPath, setDraggedPath } from "../dnd";
 import type { ProjectActions } from "../App";
+import { editorIconFor } from "../plugins/editorApi";
 import { buildTree, baseName, parentOf, type TreeNode } from "../files/tree";
 
 function iconFor(f: string) {
+  const plugin = editorIconFor(f);
+  if (plugin) return plugin;
   if (f.endsWith(".scene.json")) return "🎬";
   if (f.endsWith(".sprite.json")) return "🎞";
   if (f.endsWith(".tileset.json")) return "🧱";

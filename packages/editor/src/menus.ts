@@ -28,6 +28,9 @@ export type MenuContext = {
   showBottom(tab: string): void;
   showView(view: "2d" | "3d"): void;
   openHelp(page?: string): void;
+  /** Menu items that editor plugins add (they show in the Plugins menu). */
+  pluginItems?: { label: string; plugin?: string }[];
+  runPluginItem?(item: { label: string }): void;
 };
 
 export function buildMenus(c: MenuContext): Menu[] {
@@ -76,6 +79,8 @@ export function buildMenus(c: MenuContext): Menu[] {
       label: "Plugins",
       items: [
         { label: "Manage plugins…", run: c.openPlugins, disabled: p },
+        ...(c.pluginItems?.length ? (["-"] as MenuItem[]) : []),
+        ...(c.pluginItems ?? []).map((it) => ({ label: it.label, run: () => c.runPluginItem?.(it), disabled: p })),
         ...(c.plugins.length ? (["-"] as MenuItem[]) : []),
         ...c.plugins.map((pl) => ({ label: pl.name, checked: pl.enabled, run: () => c.togglePlugin(pl.id, !pl.enabled), disabled: p })),
       ],

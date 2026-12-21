@@ -1,4 +1,5 @@
 import { levelTemplate } from "./scripting/silk";
+import { loadEditorPlugins } from "./plugins/editorApi";
 import { addPlugin, loadEnabledPlugins, pluginIdFor, pluginTemplate, withPluginEnabled, type PluginList } from "./plugins/plugins";
 import {
   deserializeScene,
@@ -99,6 +100,9 @@ export async function openProject(
   const reloadPlugins = async () => {
     const r = await loadEnabledPlugins(scriptLoader(info.root));
     plugins = r.list;
+    // Plugins can also add tools to the editor (games never load these).
+    const ed = await loadEditorPlugins(r.list?.installed ?? [], scriptLoader(info.root));
+    for (const f of ed.failed) console.error(`Plugin "${f.id}" couldn't add its editor tools: ${f.error}`);
   };
 
   const load = async (path: string) => {

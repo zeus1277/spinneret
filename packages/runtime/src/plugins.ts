@@ -22,6 +22,8 @@ export type PluginManifest = {
   help?: string[];
   /** Icons for its node types in the Scene tree: { "BlockWorld": "🧱" }. */
   icons?: Record<string, string>;
+  /** An editor module (only the editor loads it, never a game): file editors and menu items. See @engine/editor. */
+  editor?: string;
 };
 
 /** What a plugin's main module exports. */

@@ -23,6 +23,7 @@ import { buildMenus } from "./menus";
 import { debugStore } from "./debug/debugStore";
 import type { PluginList } from "./plugins/plugins";
 import { PluginsWindow } from "./plugins/PluginsWindow";
+import { editorFor, editorPluginsVersion, pluginMenuItems, subscribeEditorPlugins, type EditorTools, type MenuItem as PluginMenuItem } from "./plugins/editorApi";
 import type { OutputLog } from "./bottom/output";
 import type { AnimEdit } from "./anim/animEdit";
 import { AnimationDock } from "./anim/AnimationDock";
@@ -97,7 +98,7 @@ function TabBar({ tabs, onClose }: { tabs: Tabs; onClose(path: string): void }) 
       </div>
       {t.tabs.map((path) => (
         <div key={path} className={"tab" + (t.active === path ? " active" : "")} onClick={() => tabs.activate(path)} title={path}>
-          {path.endsWith(".pixel") ? "🎨" : path.endsWith(".tileset.json") ? "🧱" : path.endsWith(".shader") ? "✨" : path.endsWith(".silk") ? "🧵" : "📜"} {path.split("/").pop()}
+          {editorFor(path)?.icon ?? (path.endsWith(".pixel") ? "🎨" : path.endsWith(".tileset.json") ? "🧱" : path.endsWith(".shader") ? "✨" : path.endsWith(".silk") ? "🧵" : "📜")} {path.split("/").pop()}
           {t.dirty.has(path) ? " •" : ""}
           <span
             className="close"
@@ -116,6 +117,25 @@ function TabBar({ tabs, onClose }: { tabs: Tabs; onClose(path: string): void }) 
 }
 
 export const isSceneTab = (id: string) => id === "3d" || id === "2d";
+
+/** What a plugin's menu item gets to work with. */
+function editorTools(project: ProjectActions): EditorTools {
+  return {
+    files: project.files,
+    readText: project.readText,
+    writeText: project.writeText,
+    openFile: project.openFile,
+    async newFile(path, text) {
+      const dot = path.lastIndexOf(".");
+      const [stem, ext] = dot > path.lastIndexOf("/") ? [path.slice(0, dot), path.slice(dot)] : [path, ""];
+      let out = path;
+      for (let i = 2; project.files.includes(out); i++) out = `${stem} ${i}${ext}`;
+      await project.writeText(out, text);
+      await project.openFile(out);
+      return out;
+    },
+  };
+}
 
 type AppProps = { store: EditorStore; tabs: Tabs; project?: ProjectActions; anim: AnimEdit; log: OutputLog };
 
@@ -140,6 +160,8 @@ export function App({ store, tabs, project, anim, log }: AppProps) {
   const { root } = useEditorState(store);
   const smOpen = smTree && smTree.isInside(root) ? smTree : null;
   const { active, tabs: openTabs } = useSyncExternalStore(tabs.subscribe, tabs.getState);
+  useSyncExternalStore(subscribeEditorPlugins, editorPluginsVersion); // re-render when editor plugins load
+  const pluginEditor = editorFor(active);
   const sceneActive = active === "3d" || active === "2d";
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [pluginsOpen, setPluginsOpen] = useState(false);
@@ -248,6 +270,8 @@ export function App({ store, tabs, project, anim, log }: AppProps) {
     showBottom: (tab) => setBottomTab(tab),
     showView: (view) => tabs.activate(view),
     openHelp: (page) => setHelp(page ? { page } : {}),
+    pluginItems: pluginMenuItems(),
+    runPluginItem: (it) => project && void (it as PluginMenuItem).run(editorTools(project)),
   });
 
   return (
@@ -346,7 +370,30 @@ export function App({ store, tabs, project, anim, log }: AppProps) {
                   </Suspense>
                 </div>
               ))}
-          {!sceneActive && !active.endsWith(".pixel") && !active.endsWith(".tileset.json") && project && (
+          {/* Editors from plugins (like Loom's models) stay mounted while their tab is open, too. */}
+          {project &&
+            openTabs
+              .filter((p) => editorFor(p))
+              .map((p) => {
+                const ed = editorFor(p)!;
+                const Editor = ed.component;
+                return (
+                  <div key={p} className="center-page" style={{ display: active === p ? "block" : "none" }}>
+                    <Suspense fallback={<div className="hint">Loading {ed.name}…</div>}>
+                      <Editor
+                        path={p}
+                        active={active === p}
+                        readText={project.readText}
+                        writeText={project.writeText}
+                        writeBytes={(path, bytes) => project.writeBytes(path, new Blob([bytes as Uint8Array<ArrayBuffer>]))}
+                        setDirty={(d) => tabs.setDirty(p, d)}
+                        openFile={project.openFile}
+                      />
+                    </Suspense>
+                  </div>
+                );
+              })}
+          {!sceneActive && !active.endsWith(".pixel") && !active.endsWith(".tileset.json") && !pluginEditor && project && (
             <div className="center-page">
               <Suspense fallback={<div className="hint">Loading code editor…</div>}>
                 <ScriptEditor path={active} tabs={tabs} readText={project.readText} writeText={project.writeText} />
