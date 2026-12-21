@@ -1,0 +1,10 @@
+{
+  "id": "voxel-terrain",
+  "name": "Voxel Terrain",
+  "version": "0.1.0",
+  "author": "Spinneret",
+  "description": "Smooth 3D ground made of voxels: hills, layers, caves and bedrock. Dig it, build it up, and place blocks. Made from a seed.",
+  "main": "main.ts",
+  "help": ["help/voxel-terrain.md"],
+  "icons": { "VoxelTerrain": "⛰" }
+}

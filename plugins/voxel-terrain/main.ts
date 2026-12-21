@@ -180,8 +180,10 @@ export class VoxelTerrain extends Node3D {
     const x = Math.round(at.x), y = Math.round(at.y), z = Math.round(at.z);
     return this.data.density(x, y, z) > 0 ? this.materialName(this.data.material(x, y, z)) : "";
   }
+  /** A material's name ("" for air). */
   materialName(id: number): string {
-    return Object.entries(MATERIALS).find(([, v]) => v === id)?.[0] ?? (id ? String(id) : "");
+    if (!id) return "";
+    return Object.entries(MATERIALS).find(([, v]) => v === id)?.[0] ?? String(id);
   }
   /** The height of the ground's top at (x, z), scanning down from the top of the world. */
   surfaceHeight(x: number, z: number): number {

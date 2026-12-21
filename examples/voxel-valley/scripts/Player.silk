@@ -1,0 +1,81 @@
+# First-person player for Voxel Valley: walk, jump and look around with the mouse.
+# Left click digs the ground (or takes a block), right click places a block, F raises the ground.
+# 1–5 (or E) pick what you build with.
+extends CharacterBody3D
+
+speed = 5.0
+jump_speed = 7.0
+look_speed = 0.003
+reach = 6.0
+blocks = ["planks", "brick", "stone", "dirt", "sand"]
+chosen = 0
+
+on start:
+    Input.capture_mouse(True)  # after the first click the mouse turns the view; Escape gives it back
+    terrain = $"../Terrain"
+    position.y = terrain.surface_height(position.x, position.z) + 1.5
+    show_block()
+
+every frame:
+    look = Input.get_mouse_motion()
+    rotation.y -= look.x * look_speed  # turn left and right
+    $Camera3D.rotation.x = Math.max(-1.5, Math.min(1.5, $Camera3D.rotation.x - look.y * look_speed))  # up and down
+
+every physics frame:
+    x = axis("move_left", "move_right")
+    z = axis("move_forward", "move_back")
+    # Walk the way you face.
+    s = Math.sin(rotation.y)
+    c = Math.cos(rotation.y)
+    velocity.x = (x * c + z * s) * speed
+    velocity.z = (z * c - x * s) * speed
+    velocity.y -= 20 * delta  # gravity
+    if is_on_floor() and just_pressed("jump"):
+        velocity.y = jump_speed
+    move_and_slide(delta)
+    if position.y < -20:  # fell out of the world: back on top
+        position.y = $"../Terrain".surface_height(position.x, position.z) + 2
+        velocity.y = 0
+
+on press dig:
+    aim = $"../Terrain".aim($Camera3D, reach, self)
+    if aim:
+        if aim.is_block:
+            $"../Terrain".remove_block(aim.block_cell)
+        else:
+            $"../Terrain".dig(aim.position, 1.5)
+
+on press build:
+    aim = $"../Terrain".aim($Camera3D, reach, self)
+    if aim and not touches_me(aim.place_cell):
+        $"../Terrain".place_block(aim.place_cell, blocks[chosen])
+
+on press raise:
+    aim = $"../Terrain".aim($Camera3D, reach, self)
+    if aim:
+        spot = {x: aim.position.x + aim.normal.x, y: aim.position.y + aim.normal.y, z: aim.position.z + aim.normal.z}
+        $"../Terrain".fill(spot, 1.2, blocks[chosen])
+
+on press slot_1:
+    pick(0)
+on press slot_2:
+    pick(1)
+on press slot_3:
+    pick(2)
+on press slot_4:
+    pick(3)
+on press slot_5:
+    pick(4)
+on press next_block:
+    pick((chosen + 1) % len(blocks))
+
+def pick(i):
+    chosen = i
+    show_block()
+
+def show_block():
+    $"../Hotbar".text = "Building with: " + blocks[chosen] + "   (1–5 or E to change)"
+
+# Don't place a block where the player is standing.
+def touches_me(cell):
+    return Math.abs(cell.x + 0.5 - position.x) < 0.9 and Math.abs(cell.z + 0.5 - position.z) < 0.9 and cell.y + 1 > position.y - 0.9 and cell.y < position.y + 0.9

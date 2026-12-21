@@ -1,0 +1,22 @@
+{
+  "name": "Voxel Valley",
+  "type": "3d",
+  "mainScene": "scenes/main.scene.json",
+  "plugins": ["voxel-terrain"],
+  "input": {
+    "move_left": ["KeyA", "ArrowLeft", "Gamepad:LeftStickLeft"],
+    "move_right": ["KeyD", "ArrowRight", "Gamepad:LeftStickRight"],
+    "move_forward": ["KeyW", "ArrowUp", "Gamepad:LeftStickUp"],
+    "move_back": ["KeyS", "ArrowDown", "Gamepad:LeftStickDown"],
+    "jump": ["Space", "Gamepad:A"],
+    "dig": ["Mouse:Left", "Gamepad:RT"],
+    "build": ["Mouse:Right", "Gamepad:LT"],
+    "raise": ["KeyF", "Gamepad:Y"],
+    "slot_1": ["Digit1"],
+    "slot_2": ["Digit2"],
+    "slot_3": ["Digit3"],
+    "slot_4": ["Digit4"],
+    "slot_5": ["Digit5"],
+    "next_block": ["KeyE", "Gamepad:RB"]
+  }
+}

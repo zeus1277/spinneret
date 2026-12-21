@@ -1,0 +1,230 @@
+{
+  "version": 1,
+  "root": {
+    "type": "Node3D",
+    "name": "Valley",
+    "props": {
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "children": [
+      {
+        "type": "WorldEnvironment",
+        "name": "WorldEnvironment",
+        "props": {
+          "background": "sky",
+          "color": "#87b7e8",
+          "skyTop": "#3a7bd5",
+          "skyHorizon": "#cfe6f7",
+          "skyBottom": "#8aa0b0",
+          "ambientColor": "#e6eeff",
+          "ambientEnergy": 0.35,
+          "fog": true,
+          "fogColor": "#cfe6f7",
+          "fogNear": 35,
+          "fogFar": 75,
+          "toneMapping": "aces",
+          "exposure": 1.0,
+          "bloom": false
+        }
+      },
+      {
+        "type": "DirectionalLight3D",
+        "name": "Sun",
+        "props": {
+          "position": [
+            10,
+            40,
+            10
+          ],
+          "rotation": [
+            -40,
+            35,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "color": "#fff4e0",
+          "intensity": 2.8,
+          "shadows": false
+        }
+      },
+      {
+        "type": "VoxelTerrain",
+        "name": "Terrain",
+        "props": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "seed": "voxel valley",
+          "follow": "../Player",
+          "viewDistance": 3,
+          "heightChunks": 3,
+          "chunksPerFrame": 2,
+          "standardWorld": true
+        }
+      },
+      {
+        "type": "CharacterBody3D",
+        "name": "Player",
+        "script": "scripts/Player.silk",
+        "props": {
+          "position": [
+            8,
+            40,
+            8
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "children": [
+          {
+            "type": "CollisionShape3D",
+            "name": "Shape",
+            "props": {
+              "position": [
+                0,
+                0,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "shape": {
+                "kind": "capsule",
+                "size": [
+                  0.6,
+                  1.8,
+                  0.6
+                ]
+              }
+            }
+          },
+          {
+            "type": "Camera3D",
+            "name": "Camera3D",
+            "props": {
+              "position": [
+                0,
+                0.7,
+                0
+              ],
+              "rotation": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                1,
+                1,
+                1
+              ],
+              "fov": 75,
+              "current": true
+            }
+          }
+        ]
+      },
+      {
+        "type": "Label",
+        "name": "Crosshair",
+        "props": {
+          "anchor": "center",
+          "offset": [
+            0,
+            0
+          ],
+          "size": [
+            0,
+            0
+          ],
+          "visible": true,
+          "text": "+",
+          "fontSize": 26,
+          "color": "#ffffff"
+        }
+      },
+      {
+        "type": "Label",
+        "name": "Hotbar",
+        "props": {
+          "anchor": "bottom",
+          "offset": [
+            0,
+            46
+          ],
+          "size": [
+            0,
+            0
+          ],
+          "visible": true,
+          "text": "Building with: planks",
+          "fontSize": 18,
+          "color": "#ffffff"
+        }
+      },
+      {
+        "type": "Label",
+        "name": "Help",
+        "props": {
+          "anchor": "bottom",
+          "offset": [
+            0,
+            16
+          ],
+          "size": [
+            0,
+            0
+          ],
+          "visible": true,
+          "text": "Click to look around \u00b7 WASD walk \u00b7 Space jump \u00b7 Left click dig / take a block \u00b7 Right click place a block \u00b7 F raise the ground \u00b7 Esc frees the mouse",
+          "fontSize": 14,
+          "color": "#e8eef8"
+        }
+      }
+    ]
+  }
+}

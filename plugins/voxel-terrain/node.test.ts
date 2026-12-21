@@ -81,6 +81,8 @@ describe("VoxelTerrain node", () => {
     const b = terrain.aim(cam, 6, player)!;
     expect(b.isBlock).toBe(true);
     expect(terrain.removeBlock(b.blockCell)).toBe("planks");
+    expect(terrain.blockAt(b.blockCell)).toBe(""); // nothing there now
+    expect(terrain.materialAt({ x: 4, y: 14, z: 4 })).toBe(""); // air
   });
 
   it("walking far draws new chunks and drops the old ones; changes are kept", async () => {
