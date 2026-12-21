@@ -137,3 +137,28 @@ function emit(out: ChunkMesh, d: number, u: number, v: number, s: number, i: num
   if (A[0] + A[2] >= A[1] + A[3]) list.push(base, base + 1, base + 2, base, base + 2, base + 3);
   else list.push(base + 1, base + 2, base + 3, base + 1, base + 3, base);
 }
+
+/** Faces of a loose list of voxels (no merging), for see-through previews of shapes and blueprints. */
+export function meshVoxels(list: { x: number; y: number; z: number }[]): { positions: number[]; normals: number[]; indices: number[] } {
+  const set = new Set(list.map((v) => `${v.x},${v.y},${v.z}`));
+  const out = { positions: [] as number[], normals: [] as number[], indices: [] as number[] };
+  const n = [0, 0, 0], p = [0, 0, 0];
+  for (const vox of list) {
+    const c = [vox.x, vox.y, vox.z];
+    for (let d = 0; d < 3; d++) for (const s of [1, -1]) {
+      n[0] = n[1] = n[2] = 0;
+      n[d] = s;
+      if (set.has(`${c[0] + n[0]},${c[1] + n[1]},${c[2] + n[2]}`)) continue;
+      const u = (d + 1) % 3, v = (d + 2) % 3;
+      const order = s > 0 ? [[0, 0], [1, 0], [1, 1], [0, 1]] : [[0, 0], [0, 1], [1, 1], [1, 0]];
+      const base = out.positions.length / 3;
+      for (const [a, b] of order) {
+        p[d] = c[d] + (s > 0 ? 1 : 0); p[u] = c[u] + a; p[v] = c[v] + b;
+        out.positions.push(p[0] * VOXEL, p[1] * VOXEL, p[2] * VOXEL);
+        out.normals.push(n[0], n[1], n[2]);
+      }
+      out.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+  }
+  return out;
+}

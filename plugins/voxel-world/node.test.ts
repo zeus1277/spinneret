@@ -1,0 +1,144 @@
+/** The VoxelWorld node with real physics: chunks around the player, aiming, tools, blueprints, save/load. */
+import { describe, it, expect } from "vitest";
+import { Node3D, Camera3D, CharacterBody3D, CollisionShape3D, PhysicsWorld, SceneTree } from "@engine/runtime";
+import { VoxelWorld } from "./main";
+import { VOXEL, CHUNK } from "./grid";
+
+class Walker extends CharacterBody3D {
+  _physicsProcess(delta: number) {
+    this.velocity.y -= 20 * delta;
+    this.moveAndSlide(delta);
+  }
+}
+
+async function setup() {
+  const root = new Node3D();
+  const world = new VoxelWorld();
+  world.name = "World";
+  world.viewDistance = 1;
+  world.heightChunks = 3;
+  world.standardWorld = false; // flat: grass top at voxel 39 (ground surface at 10 m)
+  root.addChild(world);
+  const player = new Walker();
+  player.name = "Player";
+  const shape = new CollisionShape3D();
+  shape.shape = { kind: "capsule", size: [0.6, 1.8, 0.6] };
+  player.addChild(shape);
+  const cam = new Camera3D();
+  cam.name = "Camera3D";
+  cam.position.y = 0.7;
+  player.addChild(cam);
+  root.addChild(player);
+  player.position.set(2.1, 12, 2.1);
+  const physics = await PhysicsWorld.create();
+  physics.addTree(root);
+  const tree = new SceneTree(root, { mode: "play", physics });
+  tree.start();
+  const run = (s: number) => {
+    for (let t = 0; t < s; t += 1 / 60) tree.tick(1 / 60);
+  };
+  run(1.5);
+  return { root, world, player, cam, tree, run };
+}
+
+describe("VoxelWorld node", () => {
+  it("draws the chunks around the player; you stand on the ground at 10 m", async () => {
+    const { world, player } = await setup();
+    expect(world.chunkCount).toBe(3 * 3 * 3);
+    expect(player.isOnFloor()).toBe(true);
+    expect(player.position.y).toBeGreaterThan(10.7);
+    expect(player.position.y).toBeLessThan(11.1);
+    expect(world.surfaceHeight(2, 2)).toBeCloseTo(10);
+    expect(world.get({ x: 8, y: 39, z: 8 })).toBe("grass");
+  });
+
+  it("aims along the camera with a voxel ray: the voxel hit, its side, and the empty voxel in front", async () => {
+    const { world, cam, run } = await setup();
+    cam.rotation.x = -Math.PI / 2 + 0.001;
+    run(1 / 60);
+    const a = world.aim(cam)!;
+    expect(a.cell).toEqual({ x: 8, y: 39, z: 8 });
+    expect(a.normal).toEqual({ x: 0, y: 1, z: 0 });
+    expect(a.place).toEqual({ x: 8, y: 40, z: 8 });
+    expect(a.material).toBe("grass");
+    expect(a.position.y).toBeCloseTo(10);
+    cam.rotation.x = 0.3; // looking up at the sky: nothing in reach
+    run(1 / 60);
+    expect(world.aim(cam, 6)).toBeNull();
+  });
+
+  it("digging under the player drops it into the hole; bedrock stays", async () => {
+    const { world, player, run } = await setup();
+    const y0 = player.position.y;
+    expect(world.dig({ x: 8, y: 38, z: 8 }, 6)).toBeGreaterThan(100);
+    run(1.5);
+    expect(player.position.y).toBeLessThan(y0 - 1);
+    world.dig({ x: 8, y: 1, z: 8 }, 3);
+    expect(world.get({ x: 8, y: 1, z: 8 })).toBe("bedrock");
+    expect(world.get({ x: 8, y: 0, z: 8 })).toBe("bedrock");
+  });
+
+  it("builds only into empty space, never inside the player", async () => {
+    const { world } = await setup();
+    // a 1 m block snaps to the 1 m grid: 4 × 4 × 4 voxels
+    expect(world.placeBlock({ x: 21, y: 41, z: 22 }, "brick")).toBe(64);
+    expect(world.get({ x: 20, y: 40, z: 20 })).toBe("brick");
+    expect(world.get({ x: 23, y: 43, z: 23 })).toBe("brick");
+    expect(world.placeBlock({ x: 22, y: 42, z: 21 }, "stone")).toBe(0); // already full
+    // the player stands at voxel (8, 40..47, 8): a block there is refused
+    expect(world.placeBlock({ x: 8, y: 41, z: 8 }, "brick")).toBe(0);
+    expect(world.set({ x: 8, y: 42, z: 8 }, "brick")).toBe(false);
+    expect(world.set({ x: 30, y: 42, z: 30 }, "brick")).toBe(true);
+    expect(() => world.set({ x: 30, y: 43, z: 30 }, "cheese")).toThrow(/no material "cheese"/);
+  });
+
+  it("shape tools build, remove and preview", async () => {
+    const { world } = await setup();
+    const a = { x: 20, y: 40, z: 20 }, b = { x: 26, y: 46, z: 26 };
+    expect(world.shape("box", a, b, "planks", true)).toBe(343 - 125);
+    expect(world.get({ x: 23, y: 43, z: 23 })).toBe("");
+    expect(world.removeShape("box", a, b)).toBe(343 - 125);
+    expect(world.shape("cylinder", { x: 40, y: 40, z: 40 }, { x: 44, y: 49, z: 40 }, "stone")).toBeGreaterThan(400); // radius 4, 10 high
+    expect(world.get({ x: 40, y: 49, z: 40 })).toBe("stone");
+    expect(world.shape("roof", { x: 0, y: 50, z: 20 }, { x: 8, y: 50, z: 30 }, "brick")).toBeGreaterThan(0);
+    expect(() => world.shape("star", a, b, "brick")).toThrow(/no shape "star"/);
+    expect(world.previewShape("cone", { x: 40, y: 40, z: 60 }, { x: 44, y: 46, z: 60 })).toBeGreaterThan(0);
+    expect(world.previewVisible).toBe(true);
+    world.hidePreview();
+    expect(world.previewVisible).toBe(false);
+  });
+
+  it("blueprints: save, place turned, list, export and import", async () => {
+    const { world } = await setup();
+    world.shape("box", { x: 20, y: 40, z: 20 }, { x: 23, y: 41, z: 21 }, "brick");
+    world.set({ x: 23, y: 42, z: 21 }, "glass");
+    const bp = world.saveBlueprint("Wall bit", { x: 20, y: 40, z: 20 }, { x: 23, y: 42, z: 21 });
+    expect(bp.size).toEqual([4, 3, 2]);
+    expect(world.blueprintNames()).toEqual(["Wall bit"]);
+    expect(world.placeBlueprint("Wall bit", { x: 40, y: 40, z: 40 }, 1)).toBe(17);
+    expect(world.get({ x: 40, y: 40, z: 40 })).toBe("brick");
+    expect(world.get({ x: 41, y: 40, z: 43 })).toBe("brick"); // turned: 2 wide, 4 deep
+    expect(world.get({ x: 43, y: 40, z: 40 })).toBe("");
+    expect(world.previewBlueprint("Wall bit", { x: 50, y: 40, z: 50 }, 2)).toBe(17);
+    const json = world.exportBlueprint("Wall bit");
+    world.importBlueprint({ ...JSON.parse(json), name: "Copy" });
+    expect(world.blueprintNames().sort()).toEqual(["Copy", "Wall bit"]);
+    expect(() => world.placeBlueprint("Nope", { x: 0, y: 40, z: 0 })).toThrow(/no blueprint "Nope"/);
+    expect(() => world.importBlueprint({ name: 1 })).toThrow(/isn't a blueprint/);
+  });
+
+  it("walking away drops far chunks; save/load keeps edits and blueprints", async () => {
+    const { world, player, run } = await setup();
+    world.set({ x: 4, y: 45, z: 4 }, "brick");
+    world.saveBlueprint("one", { x: 4, y: 45, z: 4 }, { x: 4, y: 45, z: 4 });
+    player.position.set((6 * CHUNK + 4) * VOXEL, 12, 2);
+    run(1.5);
+    expect(world.isShown("0,1,0")).toBe(false);
+    expect(world.isShown("6,1,0")).toBe(true);
+    const saved = JSON.parse(JSON.stringify(world.save()));
+    const { world: fresh } = await setup();
+    fresh.load(saved);
+    expect(fresh.get({ x: 4, y: 45, z: 4 })).toBe("brick");
+    expect(fresh.blueprintNames()).toEqual(["one"]);
+  });
+});
