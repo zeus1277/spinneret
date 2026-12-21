@@ -89,7 +89,8 @@
           "viewDistance": 4,
           "heightChunks": 5,
           "chunksPerFrame": 2,
-          "standardWorld": true
+          "standardWorld": true,
+          "inventory": "../Player/Inventory"
         }
       },
       {
@@ -165,8 +166,60 @@
               "fov": 75,
               "current": true
             }
+          },
+          {
+            "type": "Inventory",
+            "name": "Inventory",
+            "props": {
+              "size": 24,
+              "startWith": ""
+            }
           }
         ]
+      },
+      {
+        "type": "Workbench",
+        "name": "Workbench",
+        "props": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "station": "workbench",
+          "color": "#b88a55"
+        }
+      },
+      {
+        "type": "ItemDrops",
+        "name": "Drops",
+        "props": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
       },
       {
         "type": "Label",
@@ -220,9 +273,47 @@
             0
           ],
           "visible": true,
-          "text": "WASD walk \u00b7 Space jump \u00b7 1\u20130 - = tools \u00b7 Q/E material \u00b7 Left: dig/remove \u00b7 Right: build \u00b7 H hollow \u00b7 R turn \u00b7 T next blueprint \u00b7 X cancel",
+          "text": "WASD \u00b7 Space jump \u00b7 1\u20130 - = tools \u00b7 Q/E item \u00b7 Left dig \u00b7 Right build \u00b7 F/G table \u00b7 Z throw \u00b7 C creative",
           "fontSize": 13,
           "color": "#e8eef8"
+        }
+      },
+      {
+        "type": "Label",
+        "name": "Bag",
+        "props": {
+          "anchor": "top-left",
+          "offset": [
+            14,
+            12
+          ],
+          "size": [
+            0,
+            0
+          ],
+          "visible": true,
+          "text": "",
+          "fontSize": 15,
+          "color": "#ffffff"
+        }
+      },
+      {
+        "type": "Label",
+        "name": "TableHint",
+        "props": {
+          "anchor": "center",
+          "offset": [
+            0,
+            60
+          ],
+          "size": [
+            0,
+            0
+          ],
+          "visible": true,
+          "text": "",
+          "fontSize": 16,
+          "color": "#fff3c4"
         }
       }
     ]

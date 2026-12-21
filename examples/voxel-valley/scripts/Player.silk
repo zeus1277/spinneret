@@ -1,6 +1,8 @@
 # First-person builder for Voxel Valley (a Voxel World of tiny 0.25 m voxels).
 # WASD walk, Space jump, mouse to look. 1–0, - and = (or Tab) pick a tool, Q/E pick a material.
 # Left click uses the tool, right click is its other use. Shapes and blueprints take two right clicks.
+# Survival (C switches to creative): what you dig goes in your bag; at the Workbench F lays the selected item on
+# the table, G takes everything back, and left click crafts what it shows. Z throws the selected item.
 extends CharacterBody3D
 
 speed = 5.0
@@ -11,17 +13,19 @@ reach = 8.0
 tools = ["dig", "chisel", "block", "box", "wall", "cylinder", "cone", "roof", "copy", "paste", "bucket", "fire"]
 tool = 0
 building = ["planks", "brick", "stone", "cobble", "glass", "wood", "dirt", "sand", "gravel", "snow", "clay"]
-material = 0
+material = 0       # which of choices() is selected (Q/E)
 hollow = False
 turns = 0
 corner = None     # the first click of a shape or copy
 blueprint = 0     # which blueprint paste uses
 shown = ""        # what the preview shows now (so it's only rebuilt when something changes)
 bucket = 0        # voxels of water in the bucket (64 = 1 m³)
+pickup_wait = 0.0 # seconds before walking over drops picks them up again (so a throw doesn't come straight back)
 
 on start:
     Input.capture_mouse(True)  # after the first click the mouse turns the view; Escape gives it back
     position.y = $"../World".surface_height(position.x, position.z) + 1.2
+    place_workbench()
     show_hud()
 
 every frame:
@@ -29,6 +33,41 @@ every frame:
     rotation.y -= look.x * look_speed
     $Camera3D.rotation.x = Math.max(-1.5, Math.min(1.5, $Camera3D.rotation.x - look.y * look_speed))
     update_preview()
+    pickup_wait -= delta
+    if pickup_wait <= 0 and $"../Drops".pick_up_near(position, 1.4, $Inventory) > 0:
+        show_hud()
+    bench = $"../Workbench"
+    hint = ""
+    if bench.looked_at($Camera3D, 4, self):
+        if bench.preview:
+            hint = "Workbench makes: " + Items.get(first_output(bench.preview)).name + "  —  left click to craft  ·  G takes everything back"
+        elif len(bench.contents()) > 0:
+            hint = "Workbench: those make nothing yet  ·  F adds more  ·  G takes them back"
+        else:
+            hint = "Workbench: F lays the selected item on it"
+    $"../TableHint".text = hint
+
+# Put the workbench on dry, level ground a few steps away (beside you, or behind you if that's no good).
+def place_workbench():
+    world = $"../World"
+    ground = world.surface_height(position.x, position.z)
+    for turn in [1.5708, -1.5708, 3.1416, 0.7854, -0.7854, 2.356, -2.356, 0]:
+        a = rotation.y + turn
+        x = position.x - Math.sin(a) * 3
+        z = position.z - Math.cos(a) * 3
+        h = world.surface_height(x, z)
+        if h > 9.75 and Math.abs(h - ground) < 1:  # above the lakes (water is up to 9.5 m), about as high as here
+            bench = $"../Workbench"
+            bench.position.x = x
+            bench.position.y = h
+            bench.position.z = z
+            bench.rotation.y = a
+            return
+
+def first_output(recipe):
+    for item in recipe.outputs:
+        return item
+    return ""
 
 every physics frame:
     x = axis("move_left", "move_right")
@@ -77,11 +116,56 @@ on press tool_equal:
     pick_tool(11)
 
 on press next_material:
-    material = (material + 1) % len(building)
+    material += 1
     show_hud()
 on press prev_material:
-    material = (material + len(building) - 1) % len(building)
+    material -= 1
     show_hud()
+on press mode:  # survival ↔ creative
+    world = $"../World"
+    world.inventory = "" if world.survival else "../Player/Inventory"
+    material = 0
+    show_hud()
+
+# What Q/E choose from: everything in creative, what's in your bag in survival.
+def choices():
+    if not $"../World".survival:
+        return building
+    out = []
+    for s in $Inventory.slots:
+        if s and not (s.item in out):
+            out.push(s.item)
+    return out
+
+# The selected item or material ("" if there's nothing to choose).
+def held():
+    c = choices()
+    if len(c) == 0:
+        return ""
+    return c[((material % len(c)) + len(c)) % len(c)]
+
+# ---- the workbench and items ----
+
+on press put:
+    bench = $"../Workbench"
+    if held() != "" and bench.looked_at($Camera3D, 4, self):
+        bench.put($Inventory, held(), 8)
+        show_hud()
+
+on press take:
+    $"../Workbench".take_all($Inventory)
+    show_hud()
+
+on press throw:
+    what = held()
+    n = Math.min(8, $Inventory.count(what))
+    if n > 0:
+        $Inventory.remove(what, n)
+        fx = -Math.sin(rotation.y)
+        fz = -Math.cos(rotation.y)
+        $"../Drops".spawn(what, n, {x: position.x + fx * 0.6, y: position.y + 0.6, z: position.z + fz * 0.6}, {x: fx * 4, y: 2.5, z: fz * 4})
+        pickup_wait = 1.5
+        show_hud()
 on press hollow:
     hollow = not hollow
     show_hud()
@@ -105,6 +189,9 @@ def pick_tool(i):
 # ---- using ----
 
 on press use:
+    if $"../Workbench".looked_at($Camera3D, 4, self):
+        $"../Workbench".craft()
+        return
     world = $"../World"
     aim = world.aim($Camera3D, reach)
     kind = tools[tool]
@@ -122,7 +209,7 @@ on press use:
 
 # The bucket fills from water (which the normal aim looks through).
 on press use:
-    if tools[tool] == "bucket" and bucket == 0:
+    if tools[tool] == "bucket" and bucket == 0 and not $"../Workbench".looked_at($Camera3D, 4, self):
         wet = $"../World".aim($Camera3D, reach, True)
         if wet and wet.material == "water":
             bucket = $"../World".scoop(wet.cell, 64)
@@ -134,7 +221,11 @@ on press alt:
     kind = tools[tool]
     if not aim:
         return
-    what = building[material]
+    what = held()
+    needs_material = kind == "dig" or kind == "chisel" or kind == "block" or (corner != None and kind != "copy")
+    if needs_material and not (what in world.materials()):
+        $"../Hotbar".text = "Pick something to build with (Q/E)" + ("" if what == "" else ": " + Items.get(what).name + " isn't a building material")
+        return
     if kind == "dig":
         world.fill(aim.place, 2, what)
     elif kind == "chisel":
@@ -203,7 +294,7 @@ def show_hud():
     elif kind == "fire":
         text += "   ·   right click lights a fire (leaves, planks and wood burn)"
     else:
-        text += "   ·   Material: " + building[material]
+        text += "   ·   Material: " + (Items.get(held()).name if held() != "" else "nothing (dig something first)")
     if kind == "box" or kind == "cylinder":
         text += "   ·   hollow (H): " + ("on" if hollow else "off")
     if kind == "paste":
@@ -212,3 +303,14 @@ def show_hud():
     if corner != None:
         text += "   ·   right click the other corner (X cancels)"
     $"../Hotbar".text = text
+    world = $"../World"
+    if world.survival:
+        bag = "Survival (C: creative)   ·   Bag: "
+        parts = []
+        for s in $Inventory.slots:
+            if s:
+                parts.push(Items.get(s.item).name + (" " + str(s.count) if s.count > 1 else ""))
+        bag += parts.join(", ") if len(parts) > 0 else "empty — dig some dirt or chop a tree"
+        $"../Bag".text = bag
+    else:
+        $"../Bag".text = "Creative (C: survival)"

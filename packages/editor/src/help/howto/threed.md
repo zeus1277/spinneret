@@ -153,3 +153,27 @@ on press light:
 ```
 
 Water is never made or lost by flowing, so draining a pond into a pit really moves it. In **Voxel Valley**, `-` is the bucket and `=` lights fires.
+
+## How do I make crafting where you lay items on a table, plus tools that dig harder ground?
+<!-- keywords: crafting table, workbench, physical crafting, recipes, survival, tool tier, pickaxe, ore, inventory, item drops -->
+Turn on the **Workbench** plugin and add a **Workbench** and an **ItemDrops** to the scene. Give the player an **Inventory**. Define items and recipes in an autoload, using the table's station `"workbench"`:
+
+```silk
+extends Node
+
+on start:
+    Items.define({id: "stick", model: "stick", color: "#b88a55"})
+    Items.define({id: "wood_pick", name: "Wooden pick", max_stack: 1, model: "pick", color: "#b88a55", tool: "pick", tier: 1})
+    Recipes.add({id: "sticks", inputs: {planks: 8}, outputs: {stick: 4}, station: "workbench"})
+    Recipes.add({id: "wood_pick", inputs: {planks: 24, stick: 4}, outputs: {wood_pick: 1}, station: "workbench"})
+```
+
+From the player's script, `put($Inventory, item, count)` lays items on the table and `craft()` makes what it shows. The table picks the biggest recipe that fits what's on it, so different amounts of the same parts can make different things.
+
+With a **VoxelWorld**, set its **Inventory** to the player's for survival:
+
+- digging needs the right tool tier (stone needs a pick of tier 1);
+- what you dig goes in the bag;
+- building uses it up.
+
+**Voxel Valley** plays the whole loop: chop wood, make planks and sticks, a wooden pick, then stone and iron tools.

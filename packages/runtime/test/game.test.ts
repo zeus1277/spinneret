@@ -99,6 +99,8 @@ const SCRIPTS: Record<string, ScriptModule> = {
   "scripts/Bullet.ts": { default: Bullet },
   "scripts/Global.ts": { default: Global },
   "scripts/Broken.ts": { default: Broken },
+  "scripts/Settings.silk": { default: Global }, // a Silk script compiles to the same kind of module
+  "scripts/Tools.js": { default: Global },
 };
 
 async function runtime(main: string, autoload = [{ name: "Global", path: "scripts/Global.ts" }, { name: "Hud", path: "scenes/hud.scene.json" }]) {
@@ -123,6 +125,13 @@ describe("game runtime", () => {
     expect(Game.autoload<Global>("Global")).toBeInstanceOf(Global);
     expect(rt.currentScene!.getNode("/root/Global")).toBe(Game.autoload("Global"));
     expect(calls).toEqual(["ready Global", "ready A"]);
+  });
+
+  it("an autoload can be a Silk or JavaScript script, not only TypeScript", async () => {
+    const { rt } = await runtime("scenes/a.scene.json", [{ name: "Settings", path: "scripts/Settings.silk" }, { name: "Tools", path: "scripts/Tools.js" }]);
+    expect(rt.root.children.map((c) => c.name)).toEqual(["Settings", "Tools", "A"]);
+    expect(Game.autoload("Settings")).toBeInstanceOf(Global);
+    expect(Game.autoload("Settings")!.script).toBe("scripts/Settings.silk");
   });
 
   it("changeScene from a running script swaps after the frame and keeps autoloads", async () => {

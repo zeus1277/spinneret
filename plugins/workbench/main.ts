@@ -72,10 +72,18 @@ export class Workbench extends Node3D {
   override _engineStart(): void {
     (this.object3d.children[0] as THREE.Mesh).material = new THREE.MeshStandardMaterial({ color: this.color, roughness: 0.85 });
     for (const c of this.object3d.children.slice(1, 5)) (c as THREE.Mesh).material = (this.object3d.children[0] as THREE.Mesh).material;
-    // One solid box for the whole table, so you can bump into it and aim at it.
+    this.makeCollider();
+    this.refresh();
+  }
+
+  private placedAt = new THREE.Matrix4();
+  /** One solid box for the whole table, so you can bump into it and aim at it. Rebuilt when the table moves. */
+  private makeCollider() {
+    this.collider?.remove();
+    this.object3d.updateWorldMatrix(true, false);
+    this.placedAt.copy(this.object3d.matrixWorld);
     const box = new THREE.BoxGeometry(1.2, TOP, 0.8).translate(0, TOP / 2, 0);
     this.collider = PhysicsWorld.current?.addMeshCollider(this, new Float32Array(box.attributes.position.array), new Uint32Array(box.index!.array)) ?? null;
-    this.refresh();
   }
 
   /** What's on the table: { item: count }. */
@@ -162,6 +170,8 @@ export class Workbench extends Node3D {
   }
 
   override _engineProcess(delta: number): void {
+    this.object3d.updateWorldMatrix(true, false);
+    if (!this.object3d.matrixWorld.equals(this.placedAt)) this.makeCollider();
     const t0 = performance.now() / 1000;
     for (const g of this.ghost.children) g.rotation.y = t0 * 1.5;
     this.ghost.position.y = TOP + 0.45 + Math.sin(t0 * 2) * 0.03;

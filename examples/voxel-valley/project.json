@@ -3,7 +3,8 @@
   "type": "3d",
   "mainScene": "scenes/main.scene.json",
   "plugins": [
-    "voxel-world"
+    "voxel-world",
+    "workbench"
   ],
   "input": {
     "move_left": [
@@ -105,6 +106,25 @@
     ],
     "tool_equal": [
       "Equal"
+    ],
+    "put": [
+      "KeyF",
+      "Gamepad:X"
+    ],
+    "take": [
+      "KeyG"
+    ],
+    "throw": [
+      "KeyZ"
+    ],
+    "mode": [
+      "KeyC"
     ]
-  }
+  },
+  "autoload": [
+    {
+      "name": "Crafting",
+      "path": "scripts/Crafting.silk"
+    }
+  ]
 }

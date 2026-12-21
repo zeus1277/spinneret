@@ -131,6 +131,14 @@ describe("Workbench", () => {
     cam.rotation.x = 0.6;
     run(1 / 60);
     expect(bench.lookedAt(cam, 4, player)).toBe(false);
+    // move the table: its solid box goes with it
+    cam.rotation.x = -0.45;
+    bench.position.x = 3;
+    run(1 / 60);
+    expect(bench.lookedAt(cam, 4, player)).toBe(false);
+    player.position.x = 3;
+    run(1 / 60);
+    expect(bench.lookedAt(cam, 4, player)).toBe(true);
   });
 
   it("saves and loads what's on it", async () => {

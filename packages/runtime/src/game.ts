@@ -49,7 +49,7 @@ export async function createGameRuntime(opts: GameRuntimeOptions): Promise<GameR
   for (const a of opts.autoload ?? []) {
     let node: Node;
     try {
-      if (a.path.endsWith(".ts")) {
+      if (/\.(ts|js|silk)$/.test(a.path)) { // a script (Silk, TypeScript or JavaScript); anything else is a scene
         const mod = await opts.loadScript(a.path);
         node = new mod.default();
         node.script = a.path;

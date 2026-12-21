@@ -6,7 +6,7 @@
 import { describe, it, expect, afterAll } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { createGameRuntime, Input, PhysicsWorld, sceneHasPhysics, setJSONLoader, loadPlugins, CharacterBody3D, Camera3D, Label, type Node, type ScriptModule } from "@engine/runtime";
+import { createGameRuntime, Input, Inventory, Items, PhysicsWorld, Recipes, sceneHasPhysics, setJSONLoader, loadPlugins, CharacterBody3D, Camera3D, Label, type Node, type ScriptModule } from "@engine/runtime";
 
 const PROJECT = path.resolve(__dirname, "../examples/voxel-valley");
 const read = (p: string) => JSON.parse(fs.readFileSync(path.join(PROJECT, p), "utf8"));
@@ -43,36 +43,44 @@ async function tap(rt: { tree: { tick(d: number): void } }, action: string) {
   await tick(rt, 1 / 30);
 }
 
+async function boot() {
+  setJSONLoader(async (p) => read(p));
+  const project = read("project.json");
+  Input.reset();
+  Input.setActions(project.input);
+  Recipes.clear();
+  const load = async (p: string) => (await import(path.join(PROJECT, p))) as ScriptModule;
+  const manifests = project.plugins.map((id: string) => ({ ...read(`plugins/${id}/plugin.json`), id }));
+  expect((await loadPlugins(manifests, load)).loaded).toEqual(["voxel-world", "workbench"]);
+  let physics: PhysicsWorld | undefined;
+  const rt = await createGameRuntime({
+    fetchJSON: async (p) => (fs.existsSync(path.join(PROJECT, p)) ? read(p) : null),
+    loadScript: load,
+    autoload: project.autoload,
+    ensurePhysics: async (nodes: Node) => {
+      if (!physics && sceneHasPhysics(nodes)) physics = await PhysicsWorld.create();
+      if (physics && rt && !rt.tree.physics) (rt.tree.physics = physics).addTree(rt.root);
+    },
+  });
+  await rt.changeScene(project.mainScene);
+  rt.tree.start();
+  await tick(rt, 1.5);
+  expect(rt.tree.errors ?? []).toEqual([]);
+  return rt;
+}
+
 describe("Voxel Valley", () => {
   it("walk, then dig, chisel, place a block, build a box, copy and paste it", async () => {
-    setJSONLoader(async (p) => read(p));
-    const project = read("project.json");
-    Input.reset();
-    Input.setActions(project.input);
-    const load = async (p: string) => (await import(path.join(PROJECT, p))) as ScriptModule;
-    const manifests = project.plugins.map((id: string) => ({ ...read(`plugins/${id}/plugin.json`), id }));
-    expect((await loadPlugins(manifests, load)).loaded).toEqual(["voxel-world"]);
-
-    let physics: PhysicsWorld | undefined;
-    const rt = await createGameRuntime({
-      fetchJSON: async (p) => (fs.existsSync(path.join(PROJECT, p)) ? read(p) : null),
-      loadScript: load,
-      ensurePhysics: async (nodes: Node) => {
-        if (!physics && sceneHasPhysics(nodes)) physics = await PhysicsWorld.create();
-        if (physics && rt && !rt.tree.physics) (rt.tree.physics = physics).addTree(rt.root);
-      },
-    });
-    await rt.changeScene(project.mainScene);
-    rt.tree.start();
-    await tick(rt, 1.5);
-    expect(rt.tree.errors ?? []).toEqual([]);
+    const rt = await boot();
     const scene = rt.currentScene!;
     const world = scene.getNode<World>("World")!;
     const player = scene.getNode<Player>("Player")!;
     const cam = player.getNode<Camera3D>("Camera3D")!;
     const hud = scene.getNode<Label>("Hotbar")!;
     expect(player.isOnFloor()).toBe(true);
-    expect(hud.text).toMatch(/Tool 1: dig .*Material: planks/);
+    await tap(rt, "mode"); // creative: building is free
+    expect(scene.getNode<Label>("Bag")!.text).toMatch(/Creative/);
+    expect(hud.text).toMatch(/Tool 1: dig .*Material: Planks/);
 
     // Walk forward and jump.
     const x0 = player.position.x, z0 = player.position.z;
@@ -113,7 +121,7 @@ describe("Voxel Valley", () => {
     expect(world.get(near.place)).toBe("");
     // 3 Block: E → brick, a 1 m block.
     await tap(rt, "next_material");
-    expect(hud.text).toMatch(/brick/);
+    expect(hud.text).toMatch(/Brick/);
     await tap(rt, "tool_3");
     expect(world.previewVisible).toBe(true); // shows where the block goes
     const spot = aim().place;
@@ -197,10 +205,106 @@ describe("Voxel Valley", () => {
   }, 120000);
 });
 
+describe("Voxel Valley survival", () => {
+  it("dig by hand, chop wood, craft planks and a pick at the workbench, throw and pick up", async () => {
+    const rt = await boot();
+    const scene = rt.currentScene!;
+    const world = scene.getNode<World & { survival: boolean; canDig(c: Cell): boolean }>("World")!;
+    const player = scene.getNode<Player & { material: number }>("Player")!;
+    const cam = player.getNode<Camera3D>("Camera3D")!;
+    const bag = player.getNode<Inventory>("Inventory")!;
+    const bench = scene.getNode<Node & { position: { x: number; z: number }; contents(): Record<string, number>; preview: { id: string } | null; crafting: boolean }>("Workbench")!;
+    const bagText = scene.getNode<Label>("Bag")!;
+    const hint = scene.getNode<Label>("TableHint")!;
+    expect(world.survival).toBe(true);
+    expect(bagText.text).toMatch(/Survival .*empty/);
+    expect(Items.get("wood_pick").name).toBe("Wooden pick"); // the Crafting autoload ran
+
+    // Look down at the ground beside you and dig by hand: dirt goes in the bag.
+    player.rotation.y += Math.PI / 2; // away from the table and the lake
+    cam.rotation.x = -1.2;
+    await tick(rt, 1 / 30);
+    await tap(rt, "use");
+    expect(bag.count("dirt")).toBeGreaterThan(0);
+
+    // Stone can't be dug by hand.
+    const deep = { x: Math.floor(player.position.x / 0.25), y: 8, z: Math.floor(player.position.z / 0.25) };
+    expect(world.get(deep)).not.toBe("");
+    expect(world.canDig(deep)).toBe(world.get(deep) !== "stone" && world.get(deep) !== "cobble" && world.get(deep) !== "bedrock" && !world.get(deep).endsWith("ore"));
+
+    // Wood (given here, as if chopped from a tree) → planks → sticks → a wooden pick, all on the table.
+    bag.add("wood", 24);
+    // face the table (it stands on dry ground beside where you started)
+    player.rotation.y = Math.atan2(-(bench.position.x - player.position.x), -(bench.position.z - player.position.z));
+    cam.rotation.x = -0.25;
+    await tick(rt, 1 / 30);
+    expect(hint.text).toMatch(/F lays/);
+    const pick = (item: string) => {
+      const names: string[] = [];
+      for (const s of bag.slots) if (s && !names.includes(s.item)) names.push(s.item);
+      player.material = names.indexOf(item);
+    };
+    pick("wood");
+    await tap(rt, "put");
+    expect(bench.contents()).toEqual({ wood: 8 });
+    expect(bench.preview?.id).toBe("planks");
+    expect(hint.text).toMatch(/makes: Planks/);
+    await tap(rt, "use"); // craft
+    expect(bench.crafting).toBe(true);
+    await tick(rt, 1.5);
+    expect(bench.contents()).toEqual({ planks: 16 });
+    await tap(rt, "take");
+    expect(bag.count("planks")).toBe(16);
+    // two more batches of planks
+    for (let i = 0; i < 2; i++) {
+      pick("wood");
+      await tap(rt, "put");
+      await tap(rt, "use");
+      await tick(rt, 1.5);
+      await tap(rt, "take");
+    }
+    expect(bag.count("planks")).toBe(48);
+    pick("planks");
+    await tap(rt, "put");
+    expect(bench.preview?.id).toBe("sticks");
+    await tap(rt, "use");
+    await tick(rt, 1.5);
+    await tap(rt, "take");
+    expect(bag.count("stick")).toBe(4);
+    for (const item of ["planks", "planks", "planks", "stick"]) {
+      pick(item);
+      await tap(rt, "put");
+    }
+    expect(bench.contents()).toEqual({ planks: 24, stick: 4 });
+    expect(bench.preview?.id).toBe("wood_pick");
+    await tap(rt, "use");
+    await tick(rt, 1.5);
+    await tap(rt, "take");
+    expect(bag.count("wood_pick")).toBe(1);
+    expect(world.canDig(deep) || world.get(deep) !== "stone").toBe(true); // stone is diggable now
+
+    // Throw some planks and walk over them to get them back.
+    pick("planks");
+    const before = bag.count("planks");
+    await tap(rt, "throw");
+    expect(bag.count("planks")).toBe(before - 8);
+    await tick(rt, 2);
+    const drops = scene.getNode<Node & { list(): { position: { x: number; z: number } }[] }>("Drops")!;
+    const d = drops.list()[0];
+    player.position.x = d.position.x;
+    player.position.z = d.position.z;
+    await tick(rt, 1);
+    expect(bag.count("planks")).toBe(before);
+    expect(rt.tree.errors ?? []).toEqual([]);
+  }, 120000);
+});
+
 describe("Voxel Valley's copy of Voxel World", () => {
   it("matches the official plugin (copy it again with Add after changing plugins/voxel-world)", () => {
     const official = path.resolve(__dirname, "../plugins/voxel-world");
     for (const f of ["plugin.json", "main.ts", "grid.ts", "mesher.ts", "shapes.ts", "blueprint.ts", "sim.ts", "help/voxel-world.md"])
       expect(fs.readFileSync(path.join(PROJECT, "plugins/voxel-world", f)).equals(fs.readFileSync(path.join(official, f))), f).toBe(true);
+    for (const f of ["plugin.json", "main.ts", "models.ts", "help/workbench.md"])
+      expect(fs.readFileSync(path.join(PROJECT, "plugins/workbench", f)).equals(fs.readFileSync(path.resolve(__dirname, "../plugins/workbench", f))), f).toBe(true);
   });
 });
