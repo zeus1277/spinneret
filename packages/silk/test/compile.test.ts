@@ -531,3 +531,110 @@ on start:
     expect([s.check(5), s.check(1)]).toEqual(["big", "small"]);
   });
 });
+
+describe("Python-style list, string and dict methods work", () => {
+  it("lists: append, extend, insert, remove, index, count, pop, sort, copy, clear", () => {
+    const S = load(`
+extends Node
+
+def go():
+    l = [3, 1]
+    l.append(2)
+    l.extend([10, 4])
+    l.insert(0, 7)
+    l.remove(10)
+    i = l.index(2)
+    n = l.count(1)
+    last = l.pop()
+    first = l.pop(0)
+    l.sort()
+    c = l.copy()
+    c.clear()
+    return [l, i, n, last, first, len(c)]
+`);
+    expect(new S().go()).toEqual([[1, 2, 3], 3, 1, 4, 7, 0]);
+  });
+
+  it("strings: join, lower, upper, strip, startswith, endswith, replace (all), find, split, count", () => {
+    const S = load(`
+extends Node
+
+def go():
+    parts = ["a", "b", "c"]
+    return [", ".join(parts), "Hi".lower(), "hi".upper(), "  x ".strip(), "spool".startswith("sp"), "spool".endswith("ol"), "a-b-c".replace("-", "+"), "silk".find("l"), "a  b c".split(), "a,b".split(","), "banana".count("a")]
+`);
+    expect(new S().go()).toEqual(["a, b, c", "hi", "HI", "x", true, true, "a+b+c", 2, ["a", "b", "c"], ["a", "b"], 3]);
+  });
+
+  it("dicts: keys, values, items, get with a default, update, pop", () => {
+    const S = load(`
+extends Node
+
+def go():
+    d = {wood: 8, stick: 4}
+    d.update({coal: 1})
+    gone = d.pop("stick")
+    return [d.keys(), d.values(), d.items(), d.get("wood"), d.get("iron", 0), gone]
+`);
+    expect(new S().go()).toEqual([["wood", "coal"], [8, 1], [["wood", 8], ["coal", 1]], 8, 0, 4]);
+  });
+
+  it("an object's own methods with those names still win (an Inventory's remove, the engine's get)", () => {
+    const S = load(`
+extends Node
+
+def go(bag):
+    bag.remove("wood", 2)
+    return bag.get("wood")
+`);
+    const bag = { n: 5, remove(_i: string, k: number) { this.n -= k; }, get() { return this.n; } };
+    expect(new S().go(bag)).toBe(3);
+  });
+
+  it("a method that doesn't exist says so clearly", () => {
+    const S = load(`
+extends Node
+
+def go():
+    return [1].find_me()
+`);
+    expect(() => new S().go()).toThrow();
+    const T = load(`
+extends Node
+
+def go():
+    return [1, 2].remove(5)
+`);
+    expect(() => new T().go()).toThrow(/isn't in the list/);
+  });
+});
+
+describe("a variable named like one of the node's own properties", () => {
+  it("is an error for name (it would rename the node), with the fix in the message", () => {
+    const e = errorsOf(`
+extends Node
+
+every frame:
+    name = "dig"
+`);
+    expect(e[0].message).toMatch(/"name" is this node's name/);
+    expect(e[0].message).toMatch(/self\.name/);
+    expect(e[0].line).toBe(5);
+  });
+
+  it("is fine when you mean it (self.name = …), as a declared local (var name = …), or as a parameter", () => {
+    expect(errorsOf(`
+extends Node
+
+every frame:
+    self.name = "Hero"
+
+def show(name):
+    var label = name
+
+def other():
+    var name = "x"
+    name = "y"
+`)).toEqual([]);
+  });
+});

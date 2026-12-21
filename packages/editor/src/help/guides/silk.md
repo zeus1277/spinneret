@@ -59,6 +59,8 @@ A value at the top can't reuse one of the node's own names (like `name` or `posi
 
 Inside a function or hook, `x = 1` makes a value just for that block. If `x` is already one of the script's values or one of the node's properties (like `position`), it sets that instead. Write `var x = 1` when you want a new value with the same name as one of the node's.
 
+A few of the node's names change something you'd rarely mean to change by accident: `name`, `script`, `owner`, `parent` and `children`. For those, `name = "dig"` is an error, because it would rename the node. Use another word for your own value (`kind = "dig"`), or `var name = "dig"` the first time. When you really mean it, write `self.name = "Hero"`.
+
 ## Hooks
 
 ```silk
@@ -123,7 +125,7 @@ extends Node
 coins = []
 
 def add_coin(value = 1):
-    coins.push(value)
+    coins.append(value)
     return len(coins)
 
 def total():
@@ -140,6 +142,12 @@ def label():
 - `and`, `or`, `not`. Use `==` to compare.
 - `fn(x): x * 2` is a small function you can pass around.
 - `await wait(2)` waits 2 seconds, and `await` works inside any function.
+- Lists, text and dictionaries have Python's methods:
+  - lists: `append`, `extend`, `insert`, `remove`, `index`, `count`, `pop`, `sort`, `copy`, `clear`;
+  - text: `", ".join(names)`, `lower`, `upper`, `strip`, `startswith`, `endswith`, `replace`, `find`, `split`, `count`;
+  - dictionaries: `keys`, `values`, `items`, `get(key, default)`, `update`, `pop`.
+
+  JavaScript's (`push`, `includes`, `toUpperCase` …) work too.
 - Engine names keep their capital letters (`Game`, `Input`, `Vec2`). The node's own properties and functions use snake_case: `move_and_slide`, `global_position`.
 
 ## Handy built-ins

@@ -58,7 +58,62 @@ export const BUILTINS: Record<string, { js: string; h?: string }> = {
 const JS_GLOBALS = new Set(["Math", "JSON", "console", "Date", "Promise", "Object", "Array", "Number", "String", "Boolean", "Map", "Set", "setTimeout", "clearTimeout", "performance", "Infinity", "NaN", "undefined"]);
 const JS_CLASSES = new Set(["Map", "Set", "Date", "Promise"]);
 const CONSTANTS: Record<string, string> = { PI: "Math.PI", INF: "Infinity", TAU: "(Math.PI * 2)" };
+/** Python's list, string and dict methods, so Python habits work (an object's own method of the same name wins). */
+const PY_METHODS = new Set(["append", "extend", "insert", "remove", "index", "count", "pop", "clear", "copy", "sort", "join", "lower", "upper", "strip", "lstrip", "rstrip", "startswith", "endswith", "replace", "find", "split", "capitalize", "title", "isdigit", "keys", "values", "items", "get", "update"]);
+/** Node properties that a bare `x = …` would change by surprise (name renames the node). Use self.x to mean it. */
+const RISKY_MEMBERS: Record<string, string> = {
+  name: "this node's name",
+  script: "this node's script",
+  owner: "the scene this node belongs to",
+  parent: "this node's parent",
+  children: "this node's list of children",
+};
+
 const HELPERS: Record<string, string> = {
+  py: `py(o, n, a) {
+    if (Array.isArray(o)) switch (n) {
+      case "append": o.push(a[0]); return null;
+      case "extend": o.push(...a[0]); return null;
+      case "insert": o.splice(a[0], 0, a[1]); return null;
+      case "remove": { const i = o.indexOf(a[0]); if (i < 0) throw new Error(JSON.stringify(a[0]) + " isn't in the list"); o.splice(i, 1); return null; }
+      case "index": { const i = o.indexOf(a[0]); if (i < 0) throw new Error(JSON.stringify(a[0]) + " isn't in the list"); return i; }
+      case "count": return o.filter((x) => x === a[0]).length;
+      case "pop": if (!o.length) throw new Error("pop from an empty list"); return a.length ? o.splice(a[0] < 0 ? o.length + a[0] : a[0], 1)[0] : o.pop();
+      case "clear": o.length = 0; return null;
+      case "copy": return o.slice();
+      case "sort": o.sort((x, y) => (x < y ? -1 : x > y ? 1 : 0)); return null;
+    }
+    if (typeof o === "string") switch (n) {
+      case "join": return Array.from(a[0], String).join(o);
+      case "lower": return o.toLowerCase();
+      case "upper": return o.toUpperCase();
+      case "strip": return o.trim();
+      case "lstrip": return o.trimStart();
+      case "rstrip": return o.trimEnd();
+      case "startswith": return o.startsWith(a[0]);
+      case "endswith": return o.endsWith(a[0]);
+      case "replace": return o.split(a[0]).join(a[1]);
+      case "find": return o.indexOf(a[0]);
+      case "count": return a[0] === "" ? o.length + 1 : o.split(a[0]).length - 1;
+      case "split": return a.length && a[0] != null ? o.split(a[0]) : o.trim().split(/\\s+/).filter(Boolean);
+      case "capitalize": return o.charAt(0).toUpperCase() + o.slice(1).toLowerCase();
+      case "title": return o.replace(/\\b\\w/g, (c) => c.toUpperCase());
+      case "isdigit": return /^\\d+$/.test(o);
+    }
+    const f = o == null ? undefined : o[n];
+    if (typeof f === "function") return f.apply(o, a);
+    if (o && typeof o === "object") switch (n) {
+      case "keys": return Object.keys(o);
+      case "values": return Object.values(o);
+      case "items": return Object.entries(o);
+      case "get": return a[0] in o ? o[a[0]] : a.length > 1 ? a[1] : null;
+      case "update": Object.assign(o, a[0]); return null;
+      case "pop": { if (!(a[0] in o)) { if (a.length > 1) return a[1]; throw new Error(JSON.stringify(a[0]) + " isn't in the dict"); } const v = o[a[0]]; delete o[a[0]]; return v; }
+      case "clear": for (const k of Object.keys(o)) delete o[k]; return null;
+      case "copy": return { ...o };
+    }
+    throw new Error((o === null || o === undefined ? "None" : typeof o === "object" ? "That" : JSON.stringify(o)) + ' has no "' + n + '"');
+  }`,
   range: "range(a, b, s = 1) { if (b === undefined) { b = a; a = 0; } const o = []; if (s > 0) for (let i = a; i < b; i += s) o.push(i); else for (let i = a; i > b; i += s) o.push(i); return o; }",
   len: 'len(x) { return x == null ? 0 : typeof x.length === "number" ? x.length : typeof x.size === "number" ? x.size : Object.keys(x).length; }',
   randint: "randint(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }",
@@ -333,6 +388,8 @@ export class CodeGen {
     if (e.k === "name") {
       if (scope.locals.has(e.name)) return safe(e.name);
       const c = toCamel(e.name);
+      if (this.members.has(c) && !this.fields.has(c) && RISKY_MEMBERS[c])
+        throw new SilkError(`"${e.name}" is ${RISKY_MEMBERS[c]}, so "${e.name} = …" would change it. For your own variable use another word (like kind or label), or write var ${e.name} = … the first time; to really change it, write self.${e.name} = ….`, e.line, e.col);
       if (this.fields.has(c) || this.members.has(c)) return `this.${c}`;
       if (this.engine.globals[e.name]) throw new SilkError(`"${e.name}" belongs to the engine and can't be changed.`, e.line, e.col);
       return safe(e.name);
@@ -427,6 +484,10 @@ export class CodeGen {
       if (this.engine.globals[c.name] === "class") return `new __e.${c.name}(${args})`;
       if (JS_CLASSES.has(c.name)) return `new ${c.name}(${args})`;
       return `${this.name(c, scope, true)}(${args})`;
+    }
+    if (c.k === "member" && !c.optional && !e.optional && PY_METHODS.has(c.name)) {
+      this.helpers.add("py");
+      return `__k.py(${this.expr(c.obj, scope)}, ${JSON.stringify(c.name)}, [${args}])`;
     }
     return `${this.expr(c, scope)}${e.optional ? "?." : ""}(${args})`;
   }
