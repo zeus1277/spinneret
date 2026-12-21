@@ -101,6 +101,19 @@ describe("survival", () => {
     expect(bag.count("brick")).toBe(0);
   });
 
+  it("extract: a machine takes one voxel and gets what it drops, with its own tier, never touching the bag", async () => {
+    const { world, bag } = await setup();
+    expect(world.extract({ x: 4, y: 39, z: 9 })).toBe("dirt"); // grass gives dirt
+    expect(world.get({ x: 4, y: 39, z: 9 })).toBe("");
+    expect(world.extract({ x: 4, y: 20, z: 9 })).toBe("cobble"); // a drill's default tier digs stone
+    world.grid.set(4, 20, 10, MATERIALS.iron_ore);
+    expect(world.extract({ x: 4, y: 20, z: 10 }, 1)).toBe(""); // too hard for tier 1
+    expect(world.get({ x: 4, y: 20, z: 10 })).toBe("iron_ore");
+    expect(world.extract({ x: 4, y: 0, z: 9 })).toBe(""); // bedrock
+    expect(world.extract({ x: 4, y: 60, z: 9 })).toBe(""); // air
+    expect(bag.count("dirt")).toBe(0);
+  });
+
   it("a full inventory: digging refuses what wouldn't fit", async () => {
     const { world, bag } = await setup(1);
     bag.add("planks", 1); // the only slot holds planks

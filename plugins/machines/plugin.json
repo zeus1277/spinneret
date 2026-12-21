@@ -1,0 +1,10 @@
+{
+  "id": "machines",
+  "name": "Machines",
+  "version": "0.1.0",
+  "author": "Spinneret",
+  "description": "Create-style machines for a Voxel World: hand cranks, water wheels and coal engines turn shafts and cogs that run drills, mills, presses and belts into chests, with a stress budget per network.",
+  "main": "main.ts",
+  "help": ["help/machines.md"],
+  "icons": { "Machines": "⚙" }
+}

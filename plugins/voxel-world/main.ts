@@ -482,6 +482,22 @@ export class VoxelWorld extends Node3D {
     const v = { x: Math.floor(cell.x), y: Math.floor(cell.y), z: Math.floor(cell.z) };
     return this.grid.canChange(v.x, v.y, v.z) && this.diggable(this.grid.get(v.x, v.y, v.z), this.survival ? this.tiers() : null);
   }
+  /**
+   * For machines (a drill): take one voxel out of the world and say what it drops ("" if there's nothing there or
+   * it's too hard for `tier`). It needs no tool and never touches the player's inventory.
+   */
+  extract(cell: V3, tier = 2): string {
+    const v = { x: Math.floor(cell.x), y: Math.floor(cell.y), z: Math.floor(cell.z) };
+    const m = this.grid.get(v.x, v.y, v.z);
+    if (!m || this.palette.kind[m] === KIND.liquid || !this.grid.canChange(v.x, v.y, v.z)) return "";
+    const info = DIG[materialName(m)];
+    if (!info || info.tier > tier) return "";
+    this.redraw(this.grid.set(v.x, v.y, v.z, 0));
+    this.sim.wake(v.x, v.y, v.z);
+    this.changed.emit(v, "dig");
+    return info.drop ?? materialName(m);
+  }
+
   /** Every material a blueprint is made of: { brick: 30, glass: 4 }. */
   blueprintCost(name: string): Record<string, number> {
     const out: Record<string, number> = {};

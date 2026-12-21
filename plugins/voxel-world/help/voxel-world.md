@@ -153,6 +153,7 @@ Leave **Inventory** empty for **creative**: build anything for free, and dig any
   The player digs with the best tool they carry, so there's nothing to switch. A tool is any item with `tool` and `tier`: `Items.define({id: "stone_pick", tool: "pick", tier: 2, model: "pick", color: "#8a8c90"})`. `can_dig(cell)` says whether they can dig a cell right now.
 - **What you dig goes into the inventory.** Stone gives cobble, grass gives dirt, coal ore gives coal, and glass breaks. Nothing is dug that wouldn't fit.
 - **Building uses voxels from the inventory.** Shapes place as many as you have, while a 1 m block needs all 64. A blueprint needs every part: `blueprint_cost(name)` lists them and `blueprint_missing(name, cell, turns)` says what's still missing.
+- For machines, `extract(cell, tier)` takes one voxel and returns what it drops, without a tool or the bag (the **Machines** plugin's drill uses it).
 - Every material is also an item (a little block in its colour, stacks of 9,999), so it shows on a Workbench and in ItemDrops.
 - The world has **coal ore** and **iron ore** in its stone (iron only deeper down).
 
