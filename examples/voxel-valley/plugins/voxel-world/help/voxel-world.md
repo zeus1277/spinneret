@@ -1,10 +1,11 @@
 # Voxel World
 
-<!-- keywords: voxel world, tiny voxels, micro voxels, lay of the land, minecraft, dig, build, blueprint, prefab, chisel, shape tools, cylinder, cone, roof, wall, blocks, biomes -->
+<!-- keywords: voxel world, tiny voxels, water, lakes, bucket, fire, sand, gravel, falling sand, living world, flowing water, micro voxels, lay of the land, minecraft, dig, build, blueprint, prefab, chisel, shape tools, cylinder, cone, roof, wall, blocks, biomes -->
 
 A world made of tiny voxels, 0.25 m cubes, so a 1 m block is 4 × 4 × 4. The ground and everything you build are made of the same voxels, like *Lay of the Land*. The world comes from a seed and has:
 
 - rolling hills, forests with trees, deserts and snowy mountains;
+- lakes with sand beaches;
 - layers of dirt and stone, with caves underneath;
 - bedrock at the bottom that can't be broken.
 
@@ -99,6 +100,42 @@ on press build:
 
 Air in a blueprint doesn't carve away what's already there.
 
+## The living world
+
+With **Living World** on (it is by default), the world moves by itself, **Ticks Per Second** times a second (10):
+
+- **Sand** falls, sinks through water, and slides into 45° piles. **Gravel** falls straight down.
+- **Water** falls and flows toward drops nearby. When there's water on top of it, it spreads, so pools level out and go still. Water is never made or lost by flowing, so a lake you drain stays drained. Lakes stay still until something disturbs them, such as digging next to one.
+- **Fire** spreads to leaves (fast), planks and wood (slower) and burns them away. It dies out after a while and goes out in water. Stone, sand, glass and grass don't burn.
+
+Water and fire aren't solid: you can walk into them, and you can build in them. `aim` looks through them, unless you pass `True` third, as in `aim($Camera3D, 6, True)`, which hits water. That's how a bucket works:
+
+```silk
+extends CharacterBody3D
+
+bucket = 0  # voxels of water in the bucket (64 = 1 m³)
+
+on press scoop:
+    aim = $"../World".aim($Camera3D, 6, True)
+    if aim and aim.material == "water" and bucket == 0:
+        bucket = $"../World".scoop(aim.cell, 64)
+
+on press pour:
+    aim = $"../World".aim($Camera3D, 6)
+    if aim and bucket > 0:
+        bucket -= $"../World".pour(aim.place, bucket)
+
+on press light:
+    aim = $"../World".aim($Camera3D, 6)
+    if aim:
+        $"../World".ignite(aim.place)
+```
+
+Set the materials directly too: `set(cell, "water")`, `set(cell, "sand")`. The simulation is in `sim.ts`:
+
+- `sim.flammable` says how easily each material burns;
+- `sim.flow_reach` is how far water looks for a drop.
+
 ## Saving
 
 ```silk
@@ -108,16 +145,17 @@ on start:
     $"../World".load(SaveData.get("world"))
 
 def save_game():
-    SaveData.set("world", $"../World".save())  # your changes and your blueprints
+    SaveData.set("world", $"../World".save())  # your changes, your blueprints, and what's still moving
 ```
 
 ## Make it yours
 
-- **Materials:** grass, dirt, stone, sand, sandstone, snow, wood, leaves, planks, brick, glass (see-through), cobble, gravel, clay and bedrock. `materials()` lists them.
+- **Materials:** grass, dirt, stone, sand, sandstone, snow, wood, leaves, planks, brick, glass (see-through), cobble, gravel, clay, water, fire and bedrock. `materials()` lists them.
 - **Colours and new materials:** `set_color("stone", "#7a7f8f")` changes a colour and `add_material("marble", "#eeeeea")` adds a material.
 - **Your own world:** `set_generator(fn)` fills each chunk your own way.
 - **The code:** all of it is in your project:
   - `grid.ts` is the world and its biomes;
   - `mesher.ts` is how it's drawn;
   - `shapes.ts` and `blueprint.ts` are the tools;
+  - `sim.ts` is the living world;
   - `main.ts` is the node.

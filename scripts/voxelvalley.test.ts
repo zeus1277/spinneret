@@ -165,7 +165,7 @@ describe("Voxel Valley", () => {
 describe("Voxel Valley's copy of Voxel World", () => {
   it("matches the official plugin (copy it again with Add after changing plugins/voxel-world)", () => {
     const official = path.resolve(__dirname, "../plugins/voxel-world");
-    for (const f of ["plugin.json", "main.ts", "grid.ts", "mesher.ts", "shapes.ts", "blueprint.ts", "help/voxel-world.md"])
+    for (const f of ["plugin.json", "main.ts", "grid.ts", "mesher.ts", "shapes.ts", "blueprint.ts", "sim.ts", "help/voxel-world.md"])
       expect(fs.readFileSync(path.join(PROJECT, "plugins/voxel-world", f)).equals(fs.readFileSync(path.join(official, f))), f).toBe(true);
   });
 });
