@@ -1,5 +1,5 @@
 import { levelTemplate } from "./scripting/silk";
-import { loadEditorPlugins } from "./plugins/editorApi";
+import { editorFor, loadEditorPlugins } from "./plugins/editorApi";
 import { addPlugin, loadEnabledPlugins, pluginIdFor, pluginTemplate, withPluginEnabled, type PluginList } from "./plugins/plugins";
 import {
   deserializeScene,
@@ -394,7 +394,7 @@ export async function openProject(
       tabs.open(path);
     },
     async openFile(path: string) {
-      if (isScriptFile(path) || path.endsWith(".shader") || path.endsWith(".pixel") || path.endsWith(".tileset.json")) {
+      if (isScriptFile(path) || path.endsWith(".shader") || path.endsWith(".pixel") || path.endsWith(".tileset.json") || editorFor(path)) {
         tabs.open(path);
         return;
       }
