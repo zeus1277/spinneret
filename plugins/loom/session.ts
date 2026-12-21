@@ -5,17 +5,30 @@
  */
 import * as M from "./mesh";
 import type { Mesh, Vec } from "./mesh";
+import * as V from "./voxels";
+import type { Cell, VoxelData } from "./voxels";
 
 export type Material = { name: string; color: string; roughness: number; metalness: number };
-export type LoomObject = { name: string; position: Vec; rotation: Vec; scale: Vec; mesh: Mesh; mirror: boolean; smooth: boolean };
+export type LoomObject = {
+  name: string;
+  position: Vec;
+  rotation: Vec;
+  scale: Vec;
+  mesh: Mesh;
+  mirror: boolean;
+  smooth: boolean;
+  /** A voxel object keeps its cubes here (its mesh stays empty; it's made from these when drawn). */
+  voxels?: VoxelData;
+};
+export type VoxelTool = "add" | "erase" | "paint" | "box" | "fill";
 export type LoomDoc = { version: 1; materials: Material[]; objects: LoomObject[] };
 export type Mode = "object" | "edit";
 export type SelectMode = "vert" | "edge" | "face";
 export type ModalKind = "grab" | "rotate" | "scale" | "extrude" | "inset" | "bevel";
 export type Axis = "x" | "y" | "z" | null;
-export type Shape = "cube" | "plane" | "cylinder" | "sphere" | "torus";
+export type Shape = "cube" | "plane" | "cylinder" | "sphere" | "torus" | "voxels";
 
-const SHAPES: Record<Shape, () => Mesh> = { cube: () => M.cube(), plane: () => M.plane(), cylinder: () => M.cylinder(), sphere: () => M.uvSphere(), torus: () => M.torus() };
+const SHAPES: Record<Exclude<Shape, "voxels">, () => Mesh> = { cube: () => M.cube(), plane: () => M.plane(), cylinder: () => M.cylinder(), sphere: () => M.uvSphere(), torus: () => M.torus() };
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 export function newDoc(): LoomDoc {
@@ -44,11 +57,21 @@ export function parseDoc(text: string): LoomDoc {
     if (typeof o?.name !== "string" || !isVec(o.position) || !isVec(o.rotation) || !isVec(o.scale)) throw bad("an object is missing its name or transform");
     if (!Array.isArray(o.mesh?.verts) || !Array.isArray(o.mesh?.faces) || !o.mesh.verts.every(isVec)) throw bad(`"${o.name}" has no proper mesh`);
     for (const f of o.mesh.faces) if (!Array.isArray(f?.v) || !f.v.every((x) => Number.isInteger(x) && x >= 0 && x < o.mesh.verts.length)) throw bad(`"${o.name}" has a face that points nowhere`);
+    if (o.voxels !== undefined && (typeof o.voxels?.size !== "number" || !Array.isArray(o.voxels.palette) || typeof o.voxels.cells !== "object")) throw bad(`"${o.name}" has broken voxels`);
   }
   return {
     version: 1,
     materials: d.materials.map((m) => ({ name: String(m.name ?? "Material"), color: String(m.color ?? "#c8c8c8"), roughness: Number(m.roughness ?? 0.6), metalness: Number(m.metalness ?? 0) })),
-    objects: d.objects.map((o) => ({ name: o.name, position: [...o.position] as Vec, rotation: [...o.rotation] as Vec, scale: [...o.scale] as Vec, mesh: M.clone(o.mesh), mirror: !!o.mirror, smooth: !!o.smooth })),
+    objects: d.objects.map((o) => ({
+      name: o.name,
+      position: [...o.position] as Vec,
+      rotation: [...o.rotation] as Vec,
+      scale: [...o.scale] as Vec,
+      mesh: M.clone(o.mesh),
+      mirror: !!o.mirror,
+      smooth: !!o.smooth,
+      ...(o.voxels ? { voxels: { size: o.voxels.size, palette: [...o.voxels.palette], cells: { ...o.voxels.cells } } } : {}),
+    })),
   };
 }
 export const docToText = (d: LoomDoc) => JSON.stringify(d);
@@ -62,6 +85,11 @@ export class LoomSession {
   selectMode: SelectMode = "vert";
   sel = { verts: new Set<number>(), edges: new Set<string>(), faces: new Set<number>() };
   modal: Modal | null = null;
+  /** Voxel objects in edit mode: what a click does, and the palette colour it uses. */
+  voxelTool: VoxelTool = "add";
+  voxelColor = 1;
+  /** The box tool's first corner (until the second click). */
+  boxStart: Cell | null = null;
   private past: string[] = [];
   private future: string[] = [];
   private listeners = new Set<() => void>();
@@ -381,6 +409,14 @@ export class LoomSession {
   }
   /** Shift+A: a new object in object mode, or a new part of the mesh in edit mode. */
   add(shape: Shape) {
+    if (shape === "voxels") {
+      if (this.mode === "edit") this.setMode("object");
+      this.change(() => {
+        this.doc.objects.push({ name: this.uniqueName("Voxels"), position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1], mesh: { verts: [], faces: [] }, mirror: false, smooth: false, voxels: V.setCells(V.newVoxels(), [[0, 0, 0]], 1) });
+        this.active = this.doc.objects.length - 1;
+      });
+      return;
+    }
     const make = SHAPES[shape];
     if (!make) return;
     this.change(() => {
@@ -420,6 +456,80 @@ export class LoomSession {
     this.change(() => {
       this.doc.objects.splice(this.active, 1);
       this.active = Math.min(this.active, this.doc.objects.length - 1);
+    });
+  }
+
+  // ---- voxel objects ----
+
+  /** A click on a voxel object in edit mode: `cell` is the voxel clicked (none on the ground), `place` the empty cell in front of the face clicked. */
+  voxelClick(hit: { cell: Cell | null; place: Cell }) {
+    const o = this.obj();
+    if (!o?.voxels || this.mode !== "edit") return;
+    const v = o.voxels, mirror = o.mirror, color = this.voxelColor;
+    const set = (next: VoxelData) => this.change(() => (o.voxels = next));
+    switch (this.voxelTool) {
+      case "add":
+        return set(V.setCells(v, [hit.place], color, mirror));
+      case "erase":
+        if (hit.cell) set(V.setCells(v, [hit.cell], null, mirror));
+        return;
+      case "paint":
+        if (hit.cell) set(V.paintCells(v, [hit.cell], color, mirror));
+        return;
+      case "fill":
+        if (hit.cell) set(V.fill(v, hit.cell, color, mirror));
+        return;
+      case "box":
+        if (!this.boxStart) {
+          this.boxStart = [...hit.place] as Cell;
+          this.emit();
+          return;
+        }
+        {
+          const a = this.boxStart;
+          this.boxStart = null;
+          set(V.setCells(v, V.boxCells(a, hit.place), color, mirror));
+        }
+        return;
+    }
+  }
+  setVoxelTool(t: VoxelTool) {
+    this.voxelTool = t;
+    this.boxStart = null;
+    this.emit();
+  }
+  setVoxelColor(i: number) {
+    this.voxelColor = i;
+    this.emit();
+  }
+  setPaletteColor(i: number, color: string) {
+    const o = this.obj();
+    if (!o?.voxels || i < 0 || i >= o.voxels.palette.length) return;
+    this.change(() => {
+      const palette = [...o.voxels!.palette];
+      palette[i] = color;
+      o.voxels = { ...o.voxels!, palette };
+    });
+  }
+  /** A new palette colour (up to 255). Returns its index. */
+  addPaletteColor(color: string): number {
+    const o = this.obj();
+    if (!o?.voxels || o.voxels.palette.length >= 255) return -1;
+    this.change(() => (o.voxels = { ...o.voxels!, palette: [...o.voxels!.palette, color] }));
+    return o.voxels.palette.length - 1;
+  }
+  setVoxelSize(size: number) {
+    const o = this.obj();
+    if (!o?.voxels || !(size > 0)) return;
+    this.change(() => (o.voxels = { ...o.voxels!, size }));
+  }
+  /** Put a .vox model in as a new voxel object. */
+  importVox(bytes: Uint8Array, name = "Imported") {
+    const voxels = V.importVox(bytes);
+    if (this.mode === "edit") this.setMode("object");
+    this.change(() => {
+      this.doc.objects.push({ name: this.uniqueName(name), position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1], mesh: { verts: [], faces: [] }, mirror: false, smooth: false, voxels });
+      this.active = this.doc.objects.length - 1;
     });
   }
 
