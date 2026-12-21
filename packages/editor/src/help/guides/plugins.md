@@ -32,13 +32,15 @@ plugins/weather/
   "description": "Rain and snow.",
   "main": "main.ts",
   "nodes": { "Puddle": { "file": "puddle.silk" } },
-  "help": ["help/weather.md"]
+  "help": ["help/weather.md"],
+  "icons": { "Rain": "🌧" }
 }
 ```
 
 - **main**: a TypeScript module that lists node types with `definePlugin`. This suits node types that need Inspector properties of their own.
 - **nodes**: node types written as scripts. `"Puddle": { "file": "puddle.silk" }` turns the Silk script `puddle.silk` (`extends Area2D`, say) into a node type called **Puddle**.
 - **help**: Markdown pages that show in Help under **Plugins**.
+- **icons**: an emoji for each node type in the Scene tree.
 
 ```ts
 // plugins/weather/main.ts

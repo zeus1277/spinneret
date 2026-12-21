@@ -134,3 +134,30 @@ describe("projects routes", () => {
     expect(projects).toEqual([{ name: "Old Game", path: path.join(dir, "Old Game").split(path.sep).join("/"), type: "2d" }]);
   });
 });
+
+describe("examples on the project screen", () => {
+  it("lists the engine's examples and copies one into your projects to open", async () => {
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), "repo-"));
+    const ex = path.join(repo, "examples", "wild-isle");
+    fs.mkdirSync(path.join(ex, "scenes"), { recursive: true });
+    fs.writeFileSync(path.join(ex, "project.json"), JSON.stringify({ name: "Wild Isle", type: "2d", mainScene: "scenes/main.scene.json" }));
+    fs.writeFileSync(path.join(ex, "scenes", "main.scene.json"), "{}");
+    fs.writeFileSync(path.join(ex, ".DS_Store"), "x");
+    const handle = createProjectsHandler({ projectsDir: dir, repoRoot: repo });
+    server = http.createServer((req, res) => handle(req, res, () => res.writeHead(404).end()));
+    await new Promise<void>((r) => server.listen(0, r));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const list = await (await fetch(base + "/__projects")).json();
+    expect(list.examples).toEqual([{ id: "wild-isle", name: "Wild Isle", type: "2d" }]);
+    const r = await post("/__projects/copy-example", { id: "wild-isle" });
+    expect(r.status).toBe(200);
+    const copy = (await r.json()).path as string;
+    expect(path.basename(copy)).toBe("Wild Isle");
+    expect(fs.existsSync(path.join(copy, "scenes", "main.scene.json"))).toBe(true);
+    expect(fs.existsSync(path.join(copy, ".DS_Store"))).toBe(false);
+    // a second copy gets its own folder; a bad name is refused
+    expect(path.basename((await (await post("/__projects/copy-example", { id: "wild-isle" })).json()).path)).not.toBe("Wild Isle");
+    expect((await post("/__projects/copy-example", { id: "../x" })).status).toBe(404);
+    fs.rmSync(repo, { recursive: true, force: true });
+  });
+});

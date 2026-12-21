@@ -1,3 +1,4 @@
+import { pluginIcon } from "../plugins/plugins";
 import { useEffect, useState } from "react";
 import { listNodeTypes, type Node } from "@engine/runtime";
 import type { EditorStore } from "../state/editorStore";
@@ -85,7 +86,7 @@ function Row({ node, depth, store, project }: RowProps) {
           project?.dropFile(path, node);
         }}
       >
-        <span className="icon">{ICONS[node.typeName] ?? "○"}</span>
+        <span className="icon">{ICONS[node.typeName] ?? pluginIcon(node.typeName) ?? "○"}</span>
         {node.name}
         {node.instance && (
           <span
@@ -192,7 +193,7 @@ export function SceneTreePanel({ store, project }: { store: EditorStore; project
                 setTypeFilter("");
               }}
             >
-              <span className="icon">{ICONS[t] ?? "○"}</span>
+              <span className="icon">{ICONS[t] ?? pluginIcon(t) ?? "○"}</span>
               {t}
             </div>
           ))}

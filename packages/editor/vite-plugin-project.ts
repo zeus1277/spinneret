@@ -304,7 +304,19 @@ export function createProjectsHandler(opts: { projectsDir: string; initialProjec
               const pj = readProjectJson(p)!;
               return { name: pj.name ?? path.basename(p), path: toPosix(p), type: pj.type ?? "3d" };
             });
-          return send(200, { dir: toPosix(dir), current: current && toPosix(current), recent: alive, projects });
+          // The engine's examples, to copy and open (the originals stay as they are).
+          const exDir = path.join(opts.repoRoot ?? REPO_ROOT, "examples");
+          const examples = fs.existsSync(exDir)
+            ? fs
+                .readdirSync(exDir, { withFileTypes: true })
+                .filter((e) => e.isDirectory() && readProjectJson(path.join(exDir, e.name)))
+                .sort((a, b) => a.name.localeCompare(b.name))
+                .map((e) => {
+                  const pj = readProjectJson(path.join(exDir, e.name))!;
+                  return { id: e.name, name: pj.name ?? e.name, type: pj.type ?? "3d" };
+                })
+            : [];
+          return send(200, { dir: toPosix(dir), current: current && toPosix(current), recent: alive, projects, examples });
         }
         const body = req.method === "POST" ? JSON.parse((await readBody(req)).toString("utf8") || "{}") : {};
         if (url.pathname === "/__projects/create") {
@@ -315,6 +327,16 @@ export function createProjectsHandler(opts: { projectsDir: string; initialProjec
             fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
             fs.writeFileSync(path.join(root, rel), content);
           }
+          open(root);
+          return send(200, { path: toPosix(root) });
+        }
+        if (url.pathname === "/__projects/copy-example") {
+          const id = String(body.id ?? "");
+          const from = /^[a-z0-9][a-z0-9_-]*$/i.test(id) ? path.join(opts.repoRoot ?? REPO_ROOT, "examples", id) : "";
+          const pj = from && readProjectJson(from);
+          if (!pj) return send(404, { error: "There's no example with that name." });
+          const root = freeFolder(pj.name ?? id);
+          fs.cpSync(from, root, { recursive: true, filter: (f) => !/(^|[\\/])(\.DS_Store|node_modules)$/.test(f) });
           open(root);
           return send(200, { path: toPosix(root) });
         }

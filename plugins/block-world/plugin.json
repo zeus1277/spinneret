@@ -5,5 +5,10 @@
   "author": "Spinneret",
   "description": "An endless isometric world of blocks: dig, build, and go down into dark caves with torches. Made from a seed.",
   "main": "main.ts",
-  "help": ["help/block-world.md"]
+  "help": [
+    "help/block-world.md"
+  ],
+  "icons": {
+    "BlockWorld": "\ud83e\uddf1"
+  }
 }

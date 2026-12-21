@@ -74,11 +74,18 @@ export async function addPlugin(id: string): Promise<void> {
   if (!r.ok) throw new Error(await r.text());
 }
 
+/** Scene-tree icons that the loaded plugins give their node types. */
+const icons = new Map<string, string>();
+export const pluginIcon = (typeName: string): string | undefined => icons.get(typeName);
+
 /** Load the project's plugins that are on, through the dev server (so Silk and TypeScript both work). */
 export async function loadEnabledPlugins(load: (path: string) => Promise<unknown>) {
   const list = await fetchPlugins().catch(() => null);
   if (!list) return { loaded: [], failed: [], list: null };
   for (const p of list.problems) console.error(p);
-  const r = await loadPlugins(list.installed.filter((p) => p.enabled), load);
+  const on = list.installed.filter((p) => p.enabled);
+  icons.clear();
+  for (const p of on) for (const [type, icon] of Object.entries(p.icons ?? {})) icons.set(type, icon);
+  const r = await loadPlugins(on, load);
   return { ...r, list };
 }

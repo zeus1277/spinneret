@@ -20,6 +20,8 @@ export type PluginManifest = {
   nodes?: Record<string, { file: string; extends?: string }>;
   /** Markdown files shown in Help under Plugins. */
   help?: string[];
+  /** Icons for its node types in the Scene tree: { "BlockWorld": "🧱" }. */
+  icons?: Record<string, string>;
 };
 
 /** What a plugin's main module exports. */

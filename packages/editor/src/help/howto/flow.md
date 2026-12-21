@@ -177,3 +177,11 @@ Put it in `_ready()` of the main scene's root script. For anything that should h
 ## How do I see collision shapes and FPS while testing?
 <!-- keywords: debug, fps, frame rate, hitbox view, show collisions, performance, node count, f3 -->
 While playing from the editor, press **F3**. You get the frames per second, how many nodes are running, the current scene, and every collision shape outlined (green; one-way platforms blue). Press F3 again to hide it. Exported games don't have it.
+
+## How do I make a script for the whole level?
+<!-- keywords: level script, level blueprint, scene script, root script, whole level, level rules -->
+Press **📜** at the top of the Scene panel (or **Scene → Level script**). It makes a Silk script on the scene's top node and opens it. That's the level script, the place for things about the whole level: starting its music, spawning enemies, its rules, winning and losing. If the level already has one, 📜 opens it.
+
+## How do I try the example games?
+<!-- keywords: examples, example games, sample projects, demo, learn from examples, wild isle, deep dig, iso camp -->
+Go back to your projects (⌂, or **File → Back to projects**). Under **Examples**, click one. You get your own copy in your projects folder, so play it, read its scripts and change anything; the original stays as it was.
