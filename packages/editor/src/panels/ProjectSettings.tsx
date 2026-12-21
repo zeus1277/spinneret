@@ -57,6 +57,7 @@ type Props = {
   mainScene: string;
   onMainScene(path: string): void;
   files: string[];
+  initialTab?: "input" | "autoload" | "general";
   /** For "what uses this action" and adding handlers to scripts. */
   readText?(path: string): Promise<string>;
   writeText?(path: string, text: string): Promise<void>;
@@ -159,8 +160,8 @@ function ActionUses(props: {
 }
 
 /** Project Settings → Input Map: name your actions and choose which keys/buttons trigger them. */
-export function ProjectSettings({ input, onChange, onClose, autoload, onAutoload, mainScene, onMainScene, files, readText, writeText, openAt }: Props) {
-  const [tab, setTab] = useState<"input" | "autoload" | "general">("input");
+export function ProjectSettings({ input, onChange, onClose, autoload, onAutoload, mainScene, onMainScene, files, initialTab, readText, writeText, openAt }: Props) {
+  const [tab, setTab] = useState<"input" | "autoload" | "general">(initialTab ?? "input");
   const [listening, setListening] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
   const [shared, setShared] = useState<string | null>(null);

@@ -31,3 +31,11 @@ describe("Silk in the editor", () => {
     expect(isScriptFile("scripts/a.shader")).toBe(false);
   });
 });
+
+import { levelTemplate } from "../src/scripting/silk";
+describe("level script template", () => {
+  it("compiles for 2D and 3D scenes", async () => {
+    const { compile } = await import("@engine/silk");
+    for (const t of ["Node2D", "Node3D", "Node"]) expect(compile(levelTemplate(t), { file: "level.silk" }).errors).toEqual([]);
+  });
+});

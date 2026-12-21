@@ -5,6 +5,17 @@ import type * as Monaco from "monaco-editor";
 export const isScriptFile = (p: string) => /\.(silk|ts|js)$/.test(p);
 
 /** Starter code for a new Silk script on a node of `type`. */
+/** The level script: on the scene's root node, for things about the whole level. */
+export function levelTemplate(type: string): string {
+  return `# The level script: it runs for this whole level (it's on the scene's top node).
+# Good for: starting music, spawning enemies, the level's rules, winning and losing.
+extends ${type}
+
+on start:
+    print("Level started")
+`;
+}
+
 export function silkTemplate(type: string): string {
   if (type === "CharacterBody2D")
     return `extends CharacterBody2D

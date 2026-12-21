@@ -1,3 +1,4 @@
+import { levelTemplate } from "./scripting/silk";
 import { addPlugin, loadEnabledPlugins, pluginIdFor, pluginTemplate, withPluginEnabled, type PluginList } from "./plugins/plugins";
 import {
   deserializeScene,
@@ -380,10 +381,11 @@ export async function openProject(
       tabs.open(path);
       return path;
     },
-    async createScriptFor(node: Node, language: "silk" | "ts" = "silk") {
+    async createScriptFor(node: Node, language: "silk" | "ts" = "silk", kind?: "level") {
       const silk = language === "silk";
-      const path = uniquePath("scripts", toClassName(node.name), silk ? ".silk" : ".ts", files);
-      await writeText(path, silk ? silkTemplate(node.typeName) : scriptTemplate(toClassName(node.name), node.typeName));
+      const base = kind === "level" ? `${toClassName(node.name)}Level` : toClassName(node.name);
+      const path = uniquePath("scripts", base, silk ? ".silk" : ".ts", files);
+      await writeText(path, silk ? (kind === "level" ? levelTemplate(node.typeName) : silkTemplate(node.typeName)) : scriptTemplate(base, node.typeName));
       store.setScript(node, path);
       tabs.open(path);
     },

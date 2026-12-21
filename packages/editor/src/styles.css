@@ -372,3 +372,17 @@ button.brand { background: none; border: 0; padding: 0 4px; font-size: 16px; }
 .use-link { color: #7aa2ff; cursor: pointer; font-size: 12px; }
 .do-something { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; }
 .do-something input { width: 110px; }
+
+/* Menu bar */
+.menubar { display: flex; gap: 0; margin-left: 6px; }
+.menu { position: relative; }
+.menu-title { background: none; border: none; padding: 4px 9px; color: var(--text, #e6e9ef); }
+.menu-title:hover, .menu-title.open { background: #24304a; }
+.menu-list { position: absolute; top: 100%; left: 0; z-index: 50; min-width: 220px; background: #1a1f2b; border: 1px solid var(--line); border-radius: 6px; padding: 4px 0; box-shadow: 0 8px 24px #0008; }
+.menu-item { display: flex; width: 100%; align-items: center; gap: 6px; background: none; border: none; border-radius: 0; padding: 5px 12px 5px 6px; text-align: left; }
+.menu-item:hover:not(:disabled) { background: #24304a; }
+.menu-item:disabled { opacity: 0.4; }
+.menu-check { width: 14px; text-align: center; }
+.menu-label { flex: 1; }
+.menu-key { color: var(--muted, #8a93a6); font-size: 11px; }
+.menu-sep { height: 1px; background: var(--line); margin: 4px 0; }

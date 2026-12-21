@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { listNodeTypes, type Node } from "@engine/runtime";
 import type { EditorStore } from "../state/editorStore";
 import type { ProjectActions } from "../App";
@@ -122,6 +122,12 @@ function Row({ node, depth, store, project }: RowProps) {
 export function SceneTreePanel({ store, project }: { store: EditorStore; project?: ProjectActions }) {
   const { root, selected } = useEditorState(store);
   const [adding, setAdding] = useState(false);
+  // Scene → Add node… in the menu bar
+  useEffect(() => {
+    const open = () => setAdding(true);
+    window.addEventListener("spinneret:add-node", open);
+    return () => window.removeEventListener("spinneret:add-node", open);
+  }, []);
   const [typeFilter, setTypeFilter] = useState("");
   const canEditSelected = !!selected && selected !== root && !selected.owner;
 
@@ -130,6 +136,14 @@ export function SceneTreePanel({ store, project }: { store: EditorStore; project
       <div className="panel-title">
         Scene
         <div className="spacer" />
+        <button
+          className={root.script ? "level-script has" : "level-script"}
+          title={root.script ? `Level script: ${root.script}` : "Level script: make a script for this whole level (on the top node)"}
+          disabled={!project}
+          onClick={() => (root.script ? project?.openScript(root.script) : void project?.createScriptFor(root, "silk", "level"))}
+        >
+          📜
+        </button>
         <button title="Add child node" onClick={() => setAdding((a) => !a)} disabled={!!selected?.owner}>
           ＋
         </button>

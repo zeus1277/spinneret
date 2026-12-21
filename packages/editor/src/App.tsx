@@ -1,5 +1,6 @@
-import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Autoload, DisplaySettings, InputMap, Node } from "@engine/runtime";
+import { deserializeScene, serializeScene } from "@engine/runtime";
 import { View2DPanel } from "./view2d/View2DPanel";
 import { ProjectSettings } from "./panels/ProjectSettings";
 import { closeProject } from "./projects/ProjectManager";
@@ -17,6 +18,8 @@ import { BottomPanel, type BottomTab } from "./bottom/BottomPanel";
 import { OutputPanel } from "./bottom/OutputPanel";
 import { AssetsPanel } from "./bottom/AssetsPanel";
 import { DebuggerPanel } from "./debug/DebuggerPanel";
+import { MenuBar } from "./MenuBar";
+import { buildMenus } from "./menus";
 import { debugStore } from "./debug/debugStore";
 import type { PluginList } from "./plugins/plugins";
 import { PluginsWindow } from "./plugins/PluginsWindow";
@@ -62,7 +65,7 @@ export type ProjectActions = {
   readText(path: string): Promise<string>;
   writeText(path: string, text: string): Promise<void>;
   /** Make scripts/<Name>.ts from a template, attach it to the node and open it. */
-  createScriptFor(node: Node, language?: "silk" | "ts"): Promise<void>;
+  createScriptFor(node: Node, language?: "silk" | "ts", kind?: "level"): Promise<void>;
   openScript(path: string): void;
   /** The project's input actions (project.json). */
   input: InputMap;
@@ -140,6 +143,8 @@ export function App({ store, tabs, project, anim, log }: AppProps) {
   const sceneActive = active === "3d" || active === "2d";
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [pluginsOpen, setPluginsOpen] = useState(false);
+  const duplicateRef = useRef<() => void>(() => {});
+  const [settingsTab, setSettingsTab] = useState<"input" | "autoload" | "general">("input");
   /** Open Help (optionally at a page, e.g. "ref-Sprite2D"); null = closed. */
   const [help, setHelp] = useState<{ page?: string } | null>(null);
 
@@ -179,6 +184,10 @@ export function App({ store, tabs, project, anim, log }: AppProps) {
         e.preventDefault();
         setHelp({});
       }
+      if (mod && !typing && isSceneTab(tabs.getState().active) && e.key.toLowerCase() === "d") {
+        e.preventDefault();
+        duplicateRef.current();
+      }
       if (e.key === "F6") {
         e.preventDefault();
         project?.playScene();
@@ -187,6 +196,59 @@ export function App({ store, tabs, project, anim, log }: AppProps) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [project, store, tabs]);
+
+  const levelScript = () => {
+    const root = store.getState().root;
+    if (!project || !root) return;
+    if (root.script) project.openScript(root.script);
+    else void project.createScriptFor(root, "silk", "level");
+  };
+  const duplicate = () => {
+    const node = store.getState().selected;
+    if (!node?.parent) return;
+    const copy = deserializeScene(serializeScene(node));
+    store.insertNode(copy, node.parent);
+    store.select(copy);
+  };
+  duplicateRef.current = duplicate;
+  const menus = buildMenus({
+    hasProject: !!project,
+    canUndo,
+    canRedo,
+    hasSelection: !!selected && !!selected.parent,
+    plugins: (project?.plugins?.installed ?? []).map((p) => ({ id: p.id, name: p.name, enabled: p.enabled })),
+    save: () => project?.save(),
+    newScene: () => {
+      const name = prompt("Name of the new scene (e.g. level2):", "")?.trim();
+      if (!name || !project) return;
+      const file = `scenes/${name.replace(/[^\w-]+/g, "_")}.scene.json`;
+      const root = { type: project.type === "3d" ? "Node3D" : "Node2D", name, props: {}, children: [] };
+      void project.writeText(file, JSON.stringify({ version: 1, root }, null, 2) + "\n").then(() => project.openFile(file));
+    },
+    backToProjects: () => {
+      if (dirty && !confirm("Leave without saving this scene?")) return;
+      closeProject();
+    },
+    exportGame: () => setHelp({ page: "guide-export" }),
+    undo: () => store.undo(),
+    redo: () => store.redo(),
+    duplicate,
+    deleteNode: () => selected?.parent && store.deleteNode(selected),
+    addNode: () => window.dispatchEvent(new Event("spinneret:add-node")),
+    levelScript,
+    playScene: () => project?.playScene(),
+    play: () => project?.play(),
+    setMainScene: () => project && void project.setMainScene(project.scenePath ?? ""),
+    openSettings: (tab) => {
+      setSettingsTab(tab);
+      setSettingsOpen(true);
+    },
+    openPlugins: () => setPluginsOpen(true),
+    togglePlugin: (id, on) => void project?.setPluginEnabled(id, on),
+    showBottom: (tab) => setBottomTab(tab),
+    showView: (view) => tabs.activate(view),
+    openHelp: (page) => setHelp(page ? { page } : {}),
+  });
 
   return (
     <div className="editor">
@@ -202,6 +264,7 @@ export function App({ store, tabs, project, anim, log }: AppProps) {
           ⌂
         </button>
         <span className="brand">{project?.name ?? "Untitled project"}</span>
+        <MenuBar menus={menus} />
         <span className="scene-name">
           {project?.scenePath ?? "unsaved scene"}
           {dirty ? " •" : ""}
@@ -340,6 +403,7 @@ export function App({ store, tabs, project, anim, log }: AppProps) {
           mainScene={project.mainScene}
           onMainScene={(p) => project.setMainScene(p).catch((e) => alert(String(e)))}
           files={project.files}
+          initialTab={settingsTab}
           readText={project.readText}
           writeText={project.writeText}
           openAt={(path, line) => {
