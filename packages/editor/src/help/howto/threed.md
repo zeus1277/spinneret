@@ -125,7 +125,7 @@ on press copy:
     $"../World".save_blueprint("Tower", {x: 0, y: 40, z: 0}, {x: 12, y: 70, z: 12})
 ```
 
-Shapes are `box`, `wall`, `cylinder`, `cone`, `roof`, `sphere` and `cube`. `preview_shape` shows one before it's built. `place_blueprint(name, cell, turns)` puts a blueprint back, turned. The **Voxel Valley** example on the project screen is a whole builder made this way, with a tool bar for all of it.
+Shapes are `box`, `wall`, `cylinder`, `cone`, `roof`, `sphere` and `cube`. `preview_shape` shows one before it's built. `place_blueprint(name, cell, turns)` puts a blueprint back, turned.
 
 ## How do I make water flow, sand fall and fire spread?
 <!-- keywords: water, flowing water, bucket, lake, river, fire, burn, sand, gravel, falling sand, physics voxels, living world -->
@@ -152,7 +152,7 @@ on press light:
         $"../World".ignite(aim.place)
 ```
 
-Water is never made or lost by flowing, so draining a pond into a pit really moves it. In **Voxel Valley**, `-` is the bucket and `=` lights fires.
+Water is never made or lost by flowing, so draining a pond into a pit really moves it.
 
 ## How do I make crafting where you lay items on a table, plus tools that dig harder ground?
 <!-- keywords: crafting table, workbench, physical crafting, recipes, survival, tool tier, pickaxe, ore, inventory, item drops -->
@@ -176,4 +176,4 @@ With a **VoxelWorld**, set its **Inventory** to the player's for survival:
 - what you dig goes in the bag;
 - building uses it up.
 
-**Voxel Valley** plays the whole loop: chop wood, make planks and sticks, a wooden pick, then stone and iron tools.
+A survival loop then follows naturally: chop wood, make planks and sticks, a wooden pick, then stone and iron tools.
