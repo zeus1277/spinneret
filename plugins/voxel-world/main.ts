@@ -8,8 +8,8 @@
  * This file is yours once the plugin is in your project: change it however you like.
  */
 import * as THREE from "three";
-import { Node3D, PhysicsWorld, Signal, definePlugin, type PropDef } from "@engine/runtime";
-import { CHUNK, COLORS, MATERIALS, VOXEL, VoxelGrid, flatGenerator, materialId, materialName, standardGenerator, type ChunkGenerator, type Voxel } from "./grid";
+import { Inventory, Items, Node3D, PhysicsWorld, Signal, definePlugin, type PropDef } from "@engine/runtime";
+import { CHUNK, COLORS, DIG, MATERIALS, VOXEL, VoxelGrid, flatGenerator, materialId, materialName, standardGenerator, type ChunkGenerator, type Voxel } from "./grid";
 import { KIND, makePalette, meshChunk, meshVoxels, type Palette } from "./mesher";
 import { box, cone, cube, cylinder, roof, sphere, wall } from "./shapes";
 import { blueprintFromJSON, capture, voxelsOf, type Blueprint } from "./blueprint";
@@ -51,6 +51,7 @@ export class VoxelWorld extends Node3D {
     { name: "standardWorld", kind: "boolean" },
     { name: "livingWorld", kind: "boolean" },
     { name: "ticksPerSecond", kind: "number" },
+    { name: "inventory", kind: "string" },
   ];
 
   /** The same seed always makes the same world. */
@@ -69,6 +70,11 @@ export class VoxelWorld extends Node3D {
   livingWorld = true;
   /** How many times a second the living world moves. */
   ticksPerSecond = 10;
+  /**
+   * Survival: a path to the player's Inventory node ("../Player/Inventory"). Digging needs the right tools and
+   * puts what you dig in it; building uses it up. Empty: creative (everything is free).
+   */
+  inventory = "";
   /** The most chunks redrawn each frame because of the living world (the rest wait a frame). */
   redrawsPerFrame = 6;
 
@@ -102,6 +108,7 @@ export class VoxelWorld extends Node3D {
       generator: this.standardWorld ? standardGenerator(this.seed, this.heightChunks * CHUNK) : flatGenerator(40),
       height: this.heightChunks * CHUNK,
     });
+    this.defineItems();
     this.sim = new Simulation(this.grid, { canUse: (x, y, z) => this.shown.has(`${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)},${Math.floor(z / CHUNK)}`) });
     this.started = true;
     this.update(1);
@@ -319,7 +326,13 @@ export class VoxelWorld extends Node3D {
   /** Fill only the empty cells of a list (never inside the player). Returns how many were placed. */
   private buildList(list: Voxel[], material: number, what: string, at: V3): number {
     const inside = this.insideBody();
-    const todo = list.filter((v) => this.isEmpty(this.grid.get(v.x, v.y, v.z)) && this.grid.canChange(v.x, v.y, v.z) && !inside(v));
+    let todo = list.filter((v) => this.isEmpty(this.grid.get(v.x, v.y, v.z)) && this.grid.canChange(v.x, v.y, v.z) && !inside(v));
+    const bag = this.bag();
+    if (bag) {
+      // Survival: only as many as you have.
+      todo = todo.slice(0, bag.count(materialName(material)));
+      if (todo.length) bag.remove(materialName(material), todo.length);
+    }
     this.redraw(this.grid.apply(todo, material));
     this.sim.wakeList(todo);
     if (todo.length) this.changed.emit(at, what);
@@ -327,7 +340,27 @@ export class VoxelWorld extends Node3D {
   }
   private removeList(list: Voxel[], what: string, at: V3): number {
     // Digging and removing take ground and builds, not water (it flows into the hole instead).
-    const todo = list.filter((v) => { const m = this.grid.get(v.x, v.y, v.z); return m !== 0 && this.palette.kind[m] !== KIND.liquid && this.grid.canChange(v.x, v.y, v.z); });
+    let todo = list.filter((v) => { const m = this.grid.get(v.x, v.y, v.z); return m !== 0 && this.palette.kind[m] !== KIND.liquid && this.grid.canChange(v.x, v.y, v.z); });
+    const bag = this.bag();
+    if (bag) {
+      // Survival: only what your tools can dig, and only what fits in the inventory.
+      const tiers = this.tiers();
+      const room = new Inventory();
+      room.load(bag.toJSON());
+      const gains: Record<string, number> = {};
+      todo = todo.filter((v) => {
+        const m = this.grid.get(v.x, v.y, v.z);
+        if (!this.diggable(m, tiers)) return false;
+        const info = DIG[materialName(m)];
+        const drop = info.drop ?? materialName(m);
+        if (drop) {
+          if (room.add(drop, 1) > 0) return false;
+          gains[drop] = (gains[drop] ?? 0) + 1;
+        }
+        return true;
+      });
+      for (const [k, n] of Object.entries(gains)) bag.add(k, n);
+    }
     this.redraw(this.grid.apply(todo, 0));
     this.sim.wakeList(todo);
     if (todo.length) this.changed.emit(at, what);
@@ -338,6 +371,7 @@ export class VoxelWorld extends Node3D {
   set(cell: V3, material: string | number): boolean {
     const id = material === "" ? 0 : materialId(material);
     const v = { x: Math.floor(cell.x), y: Math.floor(cell.y), z: Math.floor(cell.z) };
+    if (this.survival) return id ? this.buildList([v], id, "build", v) === 1 : this.removeList([v], "remove", v) === 1;
     if (id && this.insideBody()(v)) return false;
     const keys = this.grid.set(v.x, v.y, v.z, id);
     this.redraw(keys);
@@ -357,6 +391,7 @@ export class VoxelWorld extends Node3D {
   /** Change the material of solid voxels around a cell, keeping the shape. */
   paint(cell: V3, radius: number, material: string | number): number {
     const id = materialId(material);
+    if (this.survival) return 0; // in survival, dig and build instead
     const list = sphere(cell, radius).filter((v) => { const m = this.grid.get(v.x, v.y, v.z); return m && m !== id && this.grid.canChange(v.x, v.y, v.z); });
     this.redraw(this.grid.apply(list, id));
     this.sim.wakeList(list);
@@ -376,6 +411,8 @@ export class VoxelWorld extends Node3D {
     const list = this.blockCells(cell);
     const inside = this.insideBody();
     if (list.some((v) => inside(v))) return 0;
+    const bag = this.bag();
+    if (bag && bag.count(materialName(materialId(material))) < list.filter((v) => this.isEmpty(this.grid.get(v.x, v.y, v.z))).length) return 0; // survival: the whole block or nothing
     return this.buildList(list, materialId(material), "block", cell);
   }
   /** Remove the whole 1 m block around a cell. */
@@ -410,6 +447,71 @@ export class VoxelWorld extends Node3D {
   /** Remove the voxels of a shape (not bedrock). Returns how many were removed. */
   removeShape(kind: string, a: V3, b: V3, hollow = false): number {
     return this.removeList(this.shapeCells(kind, a, b, hollow), "remove", a);
+  }
+
+  // ---- survival ----
+
+  /** True when there's an inventory to dig into and build from (see `inventory`). */
+  get survival(): boolean {
+    return this.bag() !== null;
+  }
+  private bag(): Inventory | null {
+    const n = this.inventory ? this.getNode(this.inventory) : null;
+    return n instanceof Inventory ? n : null;
+  }
+  /** The best tier of each tool kind the player carries (hand = 0). */
+  private tiers(): Record<string, number> {
+    const t: Record<string, number> = { any: 0 };
+    for (const s of this.bag()?.slots ?? []) {
+      if (!s) continue;
+      const d = Items.get(s.item);
+      if (typeof d.tool !== "string" || typeof d.tier !== "number") continue;
+      t[d.tool] = Math.max(t[d.tool] ?? 0, d.tier);
+      t.any = Math.max(t.any, d.tier);
+    }
+    return t;
+  }
+  private diggable(m: number, tiers: Record<string, number> | null): boolean {
+    if (!m || this.palette.kind[m] === KIND.liquid) return false;
+    if (!tiers) return m !== MATERIALS.bedrock;
+    const info = DIG[materialName(m)];
+    return !!info && (tiers[info.tool] ?? 0) >= info.tier;
+  }
+  /** Can the player dig this cell now? In survival that depends on their best tools (see DIG in grid.ts). */
+  canDig(cell: V3): boolean {
+    const v = { x: Math.floor(cell.x), y: Math.floor(cell.y), z: Math.floor(cell.z) };
+    return this.grid.canChange(v.x, v.y, v.z) && this.diggable(this.grid.get(v.x, v.y, v.z), this.survival ? this.tiers() : null);
+  }
+  /** Every material a blueprint is made of: { brick: 30, glass: 4 }. */
+  blueprintCost(name: string): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (const v of voxelsOf(this.blueprint(name), { x: 0, y: 0, z: 0 })) out[materialName(v.m)] = (out[materialName(v.m)] ?? 0) + 1;
+    return out;
+  }
+  /** What's missing from the inventory to place a blueprint there ({} when you have it all, or in creative). */
+  blueprintMissing(name: string, at: V3, turns = 0): Record<string, number> {
+    const bag = this.bag();
+    if (!bag) return {};
+    const need = this.tally(this.blueprintTodo(name, at, turns).map((v) => v.m));
+    const out: Record<string, number> = {};
+    for (const [k, n] of Object.entries(need)) if (bag.count(k) < n) out[k] = n - bag.count(k);
+    return out;
+  }
+  private tally(ids: number[]): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (const m of ids) out[materialName(m)] = (out[materialName(m)] ?? 0) + 1;
+    return out;
+  }
+  /** Give every material an item (a block of its colour) unless the game defined it already. */
+  private defineItems() {
+    const known = new Set(Items.all().map((d) => d.id));
+    const define = (id: string, color: string) => {
+      if (known.has(id)) return;
+      Items.define({ id, name: id.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()), maxStack: 9999, model: "block", color });
+      known.add(id);
+    };
+    for (const [name, id] of Object.entries(MATERIALS)) if (id && id !== MATERIALS.water && id !== MATERIALS.fire && id !== MATERIALS.bedrock) define(name, this.colors[id]);
+    for (const info of Object.values(DIG)) if (info.drop) define(info.drop, info.drop === "coal" ? "#2b2b2f" : "#999999");
   }
 
   // ---- the living world ----
@@ -492,15 +594,23 @@ export class VoxelWorld extends Node3D {
   }
   /** Place a blueprint with its lowest corner at a cell, turned by quarter turns. Returns how many voxels were placed. */
   placeBlueprint(name: string, at: V3, turns = 0): number {
-    const vs = voxelsOf(this.blueprint(name), at, turns);
-    const inside = this.insideBody();
-    const todo = vs.filter((v) => this.grid.get(v.x, v.y, v.z) !== v.m && this.grid.canChange(v.x, v.y, v.z) && !inside(v));
+    const todo = this.blueprintTodo(name, at, turns);
+    const bag = this.bag();
+    if (bag) {
+      // Survival: every part, or nothing.
+      if (Object.keys(this.blueprintMissing(name, at, turns)).length) return 0;
+      for (const [k, n] of Object.entries(this.tally(todo.map((v) => v.m)))) bag.remove(k, n);
+    }
     const keys = new Set<string>();
     for (const v of todo) for (const k of this.grid.set(v.x, v.y, v.z, v.m)) keys.add(k);
     this.redraw([...keys]);
     this.sim.wakeList(todo);
     if (todo.length) this.changed.emit(at, "blueprint");
     return todo.length;
+  }
+  private blueprintTodo(name: string, at: V3, turns: number) {
+    const inside = this.insideBody();
+    return voxelsOf(this.blueprint(name), at, turns).filter((v) => this.grid.get(v.x, v.y, v.z) !== v.m && this.isEmpty(this.grid.get(v.x, v.y, v.z)) && this.grid.canChange(v.x, v.y, v.z) && !inside(v));
   }
   blueprintNames(): string[] {
     return [...this.blueprints.keys()];

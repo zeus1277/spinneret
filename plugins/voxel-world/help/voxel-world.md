@@ -1,6 +1,6 @@
 # Voxel World
 
-<!-- keywords: voxel world, tiny voxels, water, lakes, bucket, fire, sand, gravel, falling sand, living world, flowing water, micro voxels, lay of the land, minecraft, dig, build, blueprint, prefab, chisel, shape tools, cylinder, cone, roof, wall, blocks, biomes -->
+<!-- keywords: survival, creative, tool tier, pickaxe, shovel, ore, iron, coal, inventory, voxel world, tiny voxels, water, lakes, bucket, fire, sand, gravel, falling sand, living world, flowing water, micro voxels, lay of the land, minecraft, dig, build, blueprint, prefab, chisel, shape tools, cylinder, cone, roof, wall, blocks, biomes -->
 
 A world made of tiny voxels, 0.25 m cubes, so a 1 m block is 4 × 4 × 4. The ground and everything you build are made of the same voxels, like *Lay of the Land*. The world comes from a seed and has:
 
@@ -136,6 +136,26 @@ Set the materials directly too: `set(cell, "water")`, `set(cell, "sand")`. The s
 - `sim.flammable` says how easily each material burns;
 - `sim.flow_reach` is how far water looks for a drop.
 
+## Survival and creative
+
+Leave **Inventory** empty for **creative**: build anything for free, and dig anything but bedrock. Set it to the player's Inventory node (`../Player/Inventory`) for **survival**:
+
+- **Digging needs the right tool.** Each material needs a tool kind and a tier (`DIG` in `grid.ts`):
+
+  | Material | Needs |
+  |---|---|
+  | dirt, grass, sand, gravel, snow, clay | a shovel, or just your hands (tier 0) |
+  | wood, planks | an axe, or hands |
+  | stone, cobble, sandstone, brick, coal ore | a pick of tier 1 (wooden) |
+  | iron ore | a pick of tier 2 (stone) |
+  | bedrock | never |
+
+  The player digs with the best tool they carry, so there's nothing to switch. A tool is any item with `tool` and `tier`: `Items.define({id: "stone_pick", tool: "pick", tier: 2, model: "pick", color: "#8a8c90"})`. `can_dig(cell)` says whether they can dig a cell right now.
+- **What you dig goes into the inventory.** Stone gives cobble, grass gives dirt, coal ore gives coal, and glass breaks. Nothing is dug that wouldn't fit.
+- **Building uses voxels from the inventory.** Shapes place as many as you have, while a 1 m block needs all 64. A blueprint needs every part: `blueprint_cost(name)` lists them and `blueprint_missing(name, cell, turns)` says what's still missing.
+- Every material is also an item (a little block in its colour, stacks of 9,999), so it shows on a Workbench and in ItemDrops.
+- The world has **coal ore** and **iron ore** in its stone (iron only deeper down).
+
 ## Saving
 
 ```silk
@@ -150,7 +170,7 @@ def save_game():
 
 ## Make it yours
 
-- **Materials:** grass, dirt, stone, sand, sandstone, snow, wood, leaves, planks, brick, glass (see-through), cobble, gravel, clay, water, fire and bedrock. `materials()` lists them.
+- **Materials:** grass, dirt, stone, sand, sandstone, snow, wood, leaves, planks, brick, glass (see-through), cobble, gravel, clay, water, fire, coal ore, iron ore and bedrock. `materials()` lists them.
 - **Colours and new materials:** `set_color("stone", "#7a7f8f")` changes a colour and `add_material("marble", "#eeeeea")` adds a material.
 - **Your own world:** `set_generator(fn)` fills each chunk your own way.
 - **The code:** all of it is in your project:

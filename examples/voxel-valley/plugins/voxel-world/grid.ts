@@ -16,13 +16,37 @@ const VOLUME = AREA * CHUNK;
 /** Material ids. 0 is air. Add your own with `addMaterial` on the world. */
 export const MATERIALS: Record<string, number> = {
   air: 0, bedrock: 1, stone: 2, dirt: 3, grass: 4, sand: 5, sandstone: 6, snow: 7, wood: 8, leaves: 9,
-  planks: 10, brick: 11, glass: 12, cobble: 13, gravel: 14, clay: 15, water: 16, fire: 17,
+  planks: 10, brick: 11, glass: 12, cobble: 13, gravel: 14, clay: 15, water: 16, fire: 17, coal_ore: 18, iron_ore: 19,
 };
 /** Colours of the materials (index = id). */
 export const COLORS: string[] = [
   "#000000", "#2b2b30", "#7d7f86", "#7a5534", "#5f9e3c", "#dccb8e", "#c9a96b", "#f2f6fa", "#6b4a2b", "#3f7d31",
-  "#b88a55", "#a8503d", "#bfe3f0", "#8a8c90", "#8f8a84", "#b3735a", "#2f6fc4", "#ff9a3c",
+  "#b88a55", "#a8503d", "#bfe3f0", "#8a8c90", "#8f8a84", "#b3735a", "#2f6fc4", "#ff9a3c", "#5b5c63", "#a8836a",
 ];
+
+/**
+ * What it takes to dig each material in survival: the tool kind ("shovel", "pick", "axe" or "any") and the
+ * tier (0 = by hand), and what it gives you (`drop`; "" gives nothing, missing gives the material itself).
+ * Materials not listed (bedrock, water, fire) can't be dug. Change these to make your own progression.
+ */
+export const DIG: Record<string, { tool: string; tier: number; drop?: string }> = {
+  grass: { tool: "shovel", tier: 0, drop: "dirt" },
+  dirt: { tool: "shovel", tier: 0 },
+  sand: { tool: "shovel", tier: 0 },
+  gravel: { tool: "shovel", tier: 0 },
+  snow: { tool: "shovel", tier: 0 },
+  clay: { tool: "shovel", tier: 0 },
+  leaves: { tool: "any", tier: 0 },
+  wood: { tool: "axe", tier: 0 },
+  planks: { tool: "axe", tier: 0 },
+  glass: { tool: "pick", tier: 0, drop: "" },
+  stone: { tool: "pick", tier: 1, drop: "cobble" },
+  cobble: { tool: "pick", tier: 1 },
+  sandstone: { tool: "pick", tier: 1 },
+  brick: { tool: "pick", tier: 1 },
+  coal_ore: { tool: "pick", tier: 1, drop: "coal" },
+  iron_ore: { tool: "pick", tier: 2 },
+};
 /** Lakes fill low ground with water up to this height (voxels; 9.5 m). */
 export const WATER_LEVEL = 38;
 
@@ -279,6 +303,12 @@ export function standardGenerator(seed: string, worldHeight = 160): ChunkGenerat
         else if (biome === BIOMES.desert) m = depth < 8 ? MATERIALS.sand : depth < 20 ? MATERIALS.sandstone : MATERIALS.stone;
         else if (biome === BIOMES.mountains) m = top * VOXEL > 26 && depth < 2 ? MATERIALS.snow : depth < 3 && top * VOXEL <= 26 ? MATERIALS.grass : MATERIALS.stone;
         else m = depth === 0 ? MATERIALS.grass : depth < 12 ? MATERIALS.dirt : depth < 14 && hash(x, z, y) < 0.3 ? MATERIALS.gravel : MATERIALS.stone;
+        if (m === MATERIALS.stone) {
+          // Ore in pockets of about 1 m: coal anywhere in the stone, iron deeper down.
+          const pocket = hash((x >> 2) * 31 + (y >> 2), (z >> 2) * 17 - (y >> 2), 11);
+          if (pocket < 0.012 && hash(x * 3 + y, z * 5 - y, 12) > 0.35) m = MATERIALS.coal_ore;
+          else if (pocket > 0.993 && y < 30 && hash(x * 7 - y, z * 3 + y, 13) > 0.4) m = MATERIALS.iron_ore;
+        }
         out[idx(lx, ly, lz)] = m;
       }
     }
