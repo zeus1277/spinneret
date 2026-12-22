@@ -66,6 +66,12 @@ describe("ribbons", () => {
     const b = ribbonCells(new VoxelPath({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 12 }, { x: -4, y: 0, z: 6 }), 1, 1);
     expect(set(b)).toEqual(set(a.map((c) => ({ x: -c.x, y: c.y, z: c.z }))));
   });
+  it("a tight hairpin bend has no gaps", () => {
+    for (const bend of [{ x: 5, y: 0, z: 20 }, { x: 2, y: 0, z: -15 }, { x: 30, y: 0, z: 3 }]) {
+      const cells = ribbonCells(new VoxelPath({ x: 0, y: 0, z: 0 }, { x: 10, y: 0, z: 0 }, bend), 1, 3);
+      expect(connected(cells)).toBe(true);
+    }
+  });
   it("going downhill stays connected", () => {
     const cells = ribbonCells(new VoxelPath({ x: 0, y: 10, z: 0 }, { x: 8, y: 0, z: 0 }), 1, 1);
     expect(connected(cells)).toBe(true);

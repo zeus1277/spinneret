@@ -56,7 +56,7 @@ export class Hotbar extends Control {
   constructor() {
     super();
     this.anchor = "bottom";
-    this.offset = [0, -14];
+    this.offset = [0, 14];
   }
 
   get slots(): number {

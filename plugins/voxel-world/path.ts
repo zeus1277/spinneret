@@ -156,7 +156,8 @@ function band(path: VoxelPath, width: number, height: number): Hit[] {
   const W = Math.max(1, Math.floor(width)), H = Math.max(1, Math.floor(height));
   const left = Math.floor((W - 1) / 2), right = W - 1 - left;
   const pts = path.samples();
-  const cand = new Map<string, { cell: V3; i: number }>();
+  // each nearby cell, with the curve point closest to it (where to look for its nearest piece of curve)
+  const cand = new Map<string, { cell: V3; i: number; d: number }>();
   const R = W / 2 + 1.5;
   for (let i = 0; i < pts.length; i++) {
     const p = pts[i];
@@ -164,7 +165,9 @@ function band(path: VoxelPath, width: number, height: number): Hit[] {
       for (let z = Math.floor(p.z - R); z <= Math.floor(p.z + R); z++)
         for (let y = Math.floor(p.y) - 3; y <= Math.floor(p.y) + H; y++) {
           const k = `${x},${y},${z}`;
-          if (!cand.has(k)) cand.set(k, { cell: { x, y, z }, i });
+          const d = Math.hypot(x + 0.5 - p.x, z + 0.5 - p.z), c = cand.get(k);
+          if (!c) cand.set(k, { cell: { x, y, z }, i, d });
+          else if (d < c.d) (c.i = i), (c.d = d);
         }
   }
   const out: Hit[] = [];
