@@ -117,6 +117,14 @@ export class Inventory extends Node {
     this.changed.emit();
   }
 
+  /** Put a stack (or null for empty) straight into one slot, replacing what was there. Kept to the item's stack limit. */
+  setSlot(index: number, slot: Slot): void {
+    if (!Number.isInteger(index) || index < 0 || index >= this._slots.length) return;
+    const n = slot ? Math.min(Math.floor(slot.count), Items.get(slot.item).maxStack) : 0;
+    this._slots[index] = slot && n > 0 ? { item: slot.item, count: n } : null;
+    this.changed.emit();
+  }
+
   clear(): void {
     this._slots = this._slots.map(() => null);
     this.changed.emit();

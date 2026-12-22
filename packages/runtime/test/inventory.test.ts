@@ -80,3 +80,23 @@ describe("Inventory", () => {
     expect([inv.count("wood"), inv.count("stone")]).toEqual([5, 2]);
   });
 });
+
+describe("Inventory.setSlot", () => {
+  it("sets a slot, keeps to the stack limit, empties with null or 0, ignores slots that don't exist", () => {
+    const bag = new Inventory();
+    bag.size = 3;
+    let fired = 0;
+    bag.changed.connect(() => fired++);
+    bag.setSlot(1, { item: "wood", count: 4 });
+    expect(bag.slots[1]).toEqual({ item: "wood", count: 4 });
+    bag.setSlot(0, { item: "wood", count: 50 });
+    expect(bag.slots[0]).toEqual({ item: "wood", count: 10 });
+    bag.setSlot(1, null);
+    bag.setSlot(0, { item: "wood", count: 0 });
+    expect(bag.slots).toEqual([null, null, null]);
+    bag.setSlot(9, { item: "wood", count: 1 });
+    bag.setSlot(-1, { item: "wood", count: 1 });
+    expect(bag.slots).toEqual([null, null, null]);
+    expect(fired).toBe(4);
+  });
+});

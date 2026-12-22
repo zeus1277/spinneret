@@ -695,6 +695,7 @@ _ready() {
       { name: "isFull", signature: "isFull(): boolean", doc: "No empty slot left." },
       { name: "slots", doc: "The slots in order, each `{ item, count }` or null. Read it to draw an inventory screen." },
       { name: "moveSlot", signature: "moveSlot(from: number, to: number): void", doc: "Move a stack to another slot: joins the same item, or swaps." },
+      { name: "setSlot", signature: "setSlot(index: number, slot: { item, count } | null): void", doc: "Put a stack straight into one slot (or null to empty it), replacing what was there. Kept to the item's stack limit. Inventory screens use it." },
       { name: "clear", signature: "clear(): void", doc: "Empty every slot." },
       { name: "toJSON / load", signature: "toJSON() / load(data)", doc: "The contents as plain data and back, for SaveData." },
     ],
