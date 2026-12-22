@@ -1,6 +1,6 @@
 # Voxel World
 
-<!-- keywords: path, paths, curve, curved wall, row, lay in a row, bend, track, rails, road, fence, sweep, survival, creative, tool tier, pickaxe, shovel, ore, iron, coal, inventory, voxel world, tiny voxels, water, lakes, bucket, fire, sand, gravel, falling sand, living world, flowing water, micro voxels, lay of the land, minecraft, dig, build, blueprint, prefab, chisel, shape tools, cylinder, cone, roof, wall, blocks, biomes -->
+<!-- keywords: own blocks, custom blocks, blocks.json, define block, loom blocks, send to game, path, paths, curve, curved wall, row, lay in a row, bend, track, rails, road, fence, sweep, survival, creative, tool tier, pickaxe, shovel, ore, iron, coal, inventory, voxel world, tiny voxels, water, lakes, bucket, fire, sand, gravel, falling sand, living world, flowing water, micro voxels, lay of the land, minecraft, dig, build, blueprint, prefab, chisel, shape tools, cylinder, cone, roof, wall, blocks, biomes -->
 
 A world made of tiny voxels, 0.25 m cubes, so a 1 m block is 4 × 4 × 4. The ground and everything you build are made of the same voxels, like *Lay of the Land*. The world comes from a seed and has:
 
@@ -167,6 +167,16 @@ on press cancel:       # right click
 ```
 
 Add `row` (R), `curve` (C), `build` (left mouse) and `cancel` (right mouse) to the Input Map.
+
+## Your own blocks
+
+Make blocks and blueprints of your own in **Loom** (a voxel model, then **Send to game**). They're written into the game's `blocks.json`, and the world loads that file when it starts. Set the world's **Blocks** property to use another file, or leave it empty for none.
+
+- A **block** is a 1 m block (4 × 4 × 4 voxels) with an item of its own. It shows up in the creative bag, `place_block(cell, "lantern")` puts a whole one down (snapped to the 1 m grid), and in survival placing it takes one from the inventory. Mining all of its voxels (with the tool it needs) gives the block back.
+- A **blueprint** is any size: place it like any other blueprint (`place_blueprint("Arch", cell)`) or lay it along a path.
+- Each colour becomes a material of its own (`lantern_1`, `lantern_2`…).
+- `is_block("lantern")` says whether something is one of your blocks, and `block_names()` lists them.
+- From a script, `define_block({id, name, kind, size, cells, palette, tool, tier})` adds one without Loom. `cells` lists every voxel, x fastest, then z, then y: 0 is air, 1 is the first colour in `palette`, and so on.
 
 ## The living world
 

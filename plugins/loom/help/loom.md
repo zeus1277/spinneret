@@ -1,6 +1,6 @@
 # Loom
 
-<!-- keywords: loom, model, modelling, modeling, 3d model, blender, mesh, extrude, inset, bevel, loop cut, vertex, edge, face, glb, prop, low poly, voxel, voxels, magicavoxel, vox, goxel, palette, paint, texture, uv, unwrap, brush -->
+<!-- keywords: loom, model, modelling, modeling, 3d model, blender, mesh, extrude, inset, bevel, loop cut, vertex, edge, face, glb, prop, low poly, send to game, export to game, game block, blocks.json, voxel, voxels, magicavoxel, vox, goxel, palette, paint, texture, uv, unwrap, brush -->
 
 A Blender-style 3D modeller inside Spinneret. Make props, items, machine parts and buildings without leaving the editor. Turn Loom on in 🧩 **Plugins**, then use **Plugins → Loom → New model…** (or open any `.loom` file).
 
@@ -60,6 +60,18 @@ A voxel model is built from small cubes, like MagicaVoxel. Add one with **Shift+
 - **Import .vox…** (in the **Add** menu) opens a file from MagicaVoxel or Goxel as a new voxel model.
 
 When you save, touching cubes of the same colour are joined into big faces, so the `.glb` stays small. The colours are stored on the vertices.
+
+## Send to game
+
+Turn a voxel model straight into part of your game (the game must use the **Voxel World** plugin):
+
+1. Select the voxel model. Under **Send to game** in the side panel, give it a **Name**.
+2. Choose what it becomes:
+   - **A block (1 m)**: one block with an item of its own, like a lantern, a carved brick or an ore. Choose what mines it and the tool tier it needs.
+   - **A blueprint**: a build of any size, like a dungeon room, an arch or a train front.
+3. Press **🎮 Send to game**. It's written into the game's `blocks.json`, and it's there the next time you press **Play**: blocks in the creative bag, blueprints in the paste tool. Sending one with the same name again updates it.
+
+The world's voxels are 0.25 m. Set **Cube size** to 0.25 to make blocks voxel for voxel. With smaller cubes, each world voxel takes the colour most of it has, so fine details get simpler. A block is 1 m, so make it 4 cubes wide at 0.25 m (or 16 at 1/16 m).
 
 ## Painting textures
 

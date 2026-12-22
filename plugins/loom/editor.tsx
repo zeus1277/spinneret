@@ -17,6 +17,7 @@ import * as M from "./mesh";
 import { LoomSession, docToText, newDoc, parseDoc, type ModalKind, type Shape, type VoxelTool } from "./session";
 import { applyTransform, exportGLB, geometryOf, materialsFor, materialsOf } from "./export";
 import type { Cell } from "./voxels";
+import { addToBlocksFile, toGameBlock } from "./game";
 
 const ORANGE = new THREE.Color("#ffa133");
 const shapes: Shape[] = ["cube", "plane", "cylinder", "sphere", "torus", "voxels"];
@@ -94,6 +95,7 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
   const paintToolRef = useRef<"brush" | "fill">("brush");
   paintToolRef.current = paintTool;
   const voxFile = useRef<HTMLInputElement>(null);
+  const [send, setSend] = useState({ name: "", kind: "block" as "block" | "blueprint", tool: "pick", tier: 0 });
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<{ draw(): void; pickAt(x: number, y: number, add: boolean): void; edgeAt(x: number, y: number): [number, number] | null; viewDir(): M.Vec; frame(): void } | null>(null);
   const loopRef = useRef(false);
@@ -820,6 +822,50 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
                   <span>Cube size</span>
                   <input type="number" step={0.01} min={0.001} value={num(o.voxels.size)} onChange={(e) => Number(e.target.value) > 0 && s.setVoxelSize(Number(e.target.value))} />
                 </div>
+                <h4>Send to game</h4>
+                <div className="loom-row">
+                  <span>Name</span>
+                  <input value={send.name || o.name} onChange={(e) => setSend({ ...send, name: e.target.value })} />
+                </div>
+                <div className="loom-row">
+                  <span>As</span>
+                  <select value={send.kind} onChange={(e) => setSend({ ...send, kind: e.target.value as "block" | "blueprint" })}>
+                    <option value="block">A block (1 m)</option>
+                    <option value="blueprint">A blueprint</option>
+                  </select>
+                </div>
+                {send.kind === "block" && (
+                  <div className="loom-row">
+                    <span>Mined with</span>
+                    <select value={send.tool} onChange={(e) => setSend({ ...send, tool: e.target.value })}>
+                      <option value="any">anything</option>
+                      <option value="pick">a pick</option>
+                      <option value="axe">an axe</option>
+                      <option value="shovel">a shovel</option>
+                    </select>
+                    <select value={send.tier} title="The tool tier it needs (0 = by hand)" onChange={(e) => setSend({ ...send, tier: Number(e.target.value) })}>
+                      {[0, 1, 2, 3].map((t) => (
+                        <option key={t} value={t}>{["hand", "wood", "stone", "iron"][t]}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                <button
+                  className="loom-send"
+                  title="Put this model into the game: a block shows up in the creative bag, a blueprint in the paste tool"
+                  onClick={async () => {
+                    try {
+                      const def = toGameBlock(o.voxels!, { name: send.name || o.name, kind: send.kind, ...(send.kind === "block" ? { tool: send.tool, tier: send.tier } : {}) });
+                      const old = await readText("blocks.json").catch(() => null);
+                      await writeText("blocks.json", addToBlocksFile(old, def));
+                      setStatus(`Sent "${def.name}" to the game as a ${def.kind}: it's there the next time you press Play.` + (def.warning ? " " + def.warning : ""));
+                    } catch (e) {
+                      setStatus((e as Error).message);
+                    }
+                  }}
+                >
+                  🎮 Send to game
+                </button>
               </>
             )}
             <h4>Materials</h4>
@@ -873,6 +919,9 @@ const CSS = `
 .loom-swatch { width: 20px; height: 20px; border-radius: 3px; border: 1px solid #111; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 .loom-swatch.on { outline: 2px solid #ff8c1a; }
 .loom-plus { background: #3a3c42; color: #ddd; }
+.loom-send { margin-top: 6px; width: 100%; padding: 7px; border-radius: 6px; border: 1px solid #5a8f3a; background: #2c6b3a; color: #fff; cursor: pointer; font-weight: 600; }
+.loom-send:hover { background: #378a49; }
+.loom-row select { background: #1d1f24; color: #ddd; border: 1px solid #333; border-radius: 4px; padding: 2px; }
 .loom-error { padding: 8px; background: #5a1f1f; }
 `;
 

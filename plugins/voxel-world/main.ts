@@ -8,7 +8,7 @@
  * This file is yours once the plugin is in your project: change it however you like.
  */
 import * as THREE from "three";
-import { Inventory, Items, Node3D, PhysicsWorld, Signal, definePlugin, type PropDef } from "@engine/runtime";
+import { Inventory, Items, Node3D, PhysicsWorld, Signal, definePlugin, loadJSON, type PropDef } from "@engine/runtime";
 import { CHUNK, COLORS, DIG, MATERIALS, VOXEL, VoxelGrid, flatGenerator, materialId, materialName, standardGenerator, type ChunkGenerator, type Voxel } from "./grid";
 import { KIND, makePalette, meshChunk, meshVoxels, type Palette } from "./mesher";
 import { box, cone, cube, cylinder, roof, sphere, wall } from "./shapes";
@@ -16,6 +16,12 @@ import { blueprintFromJSON, capture, sweepable, voxelsOf, type Blueprint } from 
 import { VoxelPath, ribbonCells, sweepCells } from "./path";
 
 export { VoxelPath } from "./path";
+/**
+ * A block or blueprint of your own (Loom's "Send to game" writes these into the game's blocks.json).
+ * `cells` lists every voxel, x fastest, then z, then y: 0 is air, 1 is the first colour in `palette`, and so on.
+ * A "block" is a 1 m block (4 × 4 × 4) with an item you place and mine whole; a "blueprint" is any size.
+ */
+export type BlockDef = { id: string; name: string; kind: "block" | "blueprint"; size: [number, number, number]; cells: number[]; palette: string[]; tool?: string; tier?: number };
 /** Options for paths: how wide and tall a ribbon of a material is (a blueprint brings its own size). */
 export type PathOptions = { width?: number; height?: number };
 import { Simulation } from "./sim";
@@ -57,6 +63,7 @@ export class VoxelWorld extends Node3D {
     { name: "livingWorld", kind: "boolean" },
     { name: "ticksPerSecond", kind: "number" },
     { name: "inventory", kind: "string" },
+    { name: "blocks", kind: "string" },
   ];
 
   /** The same seed always makes the same world. */
@@ -80,6 +87,12 @@ export class VoxelWorld extends Node3D {
    * puts what you dig in it; building uses it up. Empty: creative (everything is free).
    */
   inventory = "";
+  /** The game's own blocks and blueprints (from Loom's "Send to game"); loaded when the world starts. */
+  blocks = "blocks.json";
+  private customBlocks = new Map<string, { def: BlockDef; bp: Blueprint; count: number }>();
+  private blockOfMaterial = new Map<number, string>();
+  /** Voxels mined from each of your blocks so far (every whole block's worth gives the block back). */
+  private bits: Record<string, number> = {};
   /** The most chunks redrawn each frame because of the living world (the rest wait a frame). */
   redrawsPerFrame = 6;
 
@@ -114,6 +127,13 @@ export class VoxelWorld extends Node3D {
       height: this.heightChunks * CHUNK,
     });
     this.defineItems();
+    if (this.blocks)
+      loadJSON<{ blocks?: BlockDef[] }>(this.blocks).then(
+        (d) => {
+          for (const b of d?.blocks ?? []) this.defineBlock(b);
+        },
+        () => {}, // no blocks.json: nothing of your own yet
+      );
     this.sim = new Simulation(this.grid, { canUse: (x, y, z) => this.shown.has(`${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)},${Math.floor(z / CHUNK)}`) });
     this.started = true;
     this.update(1);
@@ -362,9 +382,17 @@ export class VoxelWorld extends Node3D {
           if (room.add(drop, 1) > 0) return false;
           gains[drop] = (gains[drop] ?? 0) + 1;
         }
+        const own = this.blockOfMaterial.get(m);
+        if (own) this.bits[own] = (this.bits[own] ?? 0) + 1;
         return true;
       });
       for (const [k, n] of Object.entries(gains)) bag.add(k, n);
+      // a whole block's worth of one of your blocks mined: the block comes back
+      for (const [id, b] of this.customBlocks)
+        while ((this.bits[id] ?? 0) >= b.count) {
+          bag.add(id, 1);
+          this.bits[id] -= b.count;
+        }
     }
     this.redraw(this.grid.apply(todo, 0));
     this.sim.wakeList(todo);
@@ -413,6 +441,7 @@ export class VoxelWorld extends Node3D {
    * snugly on bumpy ground). Nothing is placed if any of it would be inside the player. Returns voxels placed.
    */
   placeBlock(cell: V3, material: string | number): number {
+    if (typeof material === "string" && this.customBlocks.has(material)) return this.placeCustom(cell, material);
     const list = this.blockCells(cell);
     const inside = this.insideBody();
     if (list.some((v) => inside(v))) return 0;
@@ -420,6 +449,65 @@ export class VoxelWorld extends Node3D {
     if (bag && bag.count(materialName(materialId(material))) < list.filter((v) => this.isEmpty(this.grid.get(v.x, v.y, v.z))).length) return 0; // survival: the whole block or nothing
     return this.buildList(list, materialId(material), "block", cell);
   }
+  // ---- your own blocks ----
+
+  /** Add a block or blueprint of your own (see BlockDef). Defining one again updates it. */
+  defineBlock(def: BlockDef): void {
+    const [w, h, d] = def.size;
+    if (!def.id || !Array.isArray(def.cells) || def.cells.length !== w * h * d) throw new Error(`Block "${def.id}" has the wrong number of cells for its size.`);
+    // each colour is a material of its own: lantern_1, lantern_2…
+    const ids = def.palette.map((color, i) => {
+      const name = `${def.id}_${i + 1}`;
+      const id = this.addMaterial(name, color);
+      this.setColor(id, color);
+      DIG[name] = { tool: def.tool ?? "any", tier: def.tier ?? 0, ...(def.kind === "block" ? { drop: "" } : {}) };
+      if (def.kind === "block") this.blockOfMaterial.set(id, def.id);
+      else Items.define({ id: name, name: `${def.name} ${i + 1}`, maxStack: 9999, model: "block", color });
+      return id;
+    });
+    const values = def.cells.map((c) => (c > 0 ? ids[c - 1] ?? 0 : 0));
+    const data: number[] = [];
+    for (let i = 0; i < values.length; ) {
+      let n = 1;
+      while (i + n < values.length && values[i + n] === values[i]) n++;
+      data.push(values[i], n);
+      i += n;
+    }
+    const bp: Blueprint = { name: def.kind === "block" ? def.id : def.name, size: [w, h, d], data };
+    if (def.kind === "blueprint") {
+      this.blueprints.set(bp.name, bp);
+      return;
+    }
+    // the block's item looks like its most used colour
+    const uses = def.palette.map((_, i) => def.cells.filter((c) => c === i + 1).length);
+    const main = def.palette[uses.indexOf(Math.max(...uses))] ?? "#999999";
+    Items.define({ id: def.id, name: def.name, maxStack: 64, model: "block", color: main, block: true });
+    this.customBlocks.set(def.id, { def, bp, count: values.filter((v) => v).length });
+  }
+  /** Is this one of your own blocks (placed whole, with the block tool or `place_block`)? */
+  isBlock(name: string): boolean {
+    return this.customBlocks.has(name);
+  }
+  /** Names of your own blocks. */
+  blockNames(): string[] {
+    return [...this.customBlocks.keys()];
+  }
+  private placeCustom(cell: V3, id: string): number {
+    const b = this.customBlocks.get(id)!;
+    const list = voxelsOf(b.bp, { x: Math.floor(cell.x / 4) * 4, y: Math.floor(cell.y / 4) * 4, z: Math.floor(cell.z / 4) * 4 });
+    const inside = this.insideBody();
+    if (list.some((v) => inside(v))) return 0;
+    const bag = this.bag();
+    if (bag && !bag.remove(id, 1)) return 0; // survival: one block item
+    const todo = list.filter((v) => this.isEmpty(this.grid.get(v.x, v.y, v.z)) && this.grid.canChange(v.x, v.y, v.z));
+    const keys = new Set<string>();
+    for (const v of todo) for (const k of this.grid.set(v.x, v.y, v.z, v.m)) keys.add(k);
+    this.redraw([...keys]);
+    this.sim.wakeList(todo);
+    if (todo.length) this.changed.emit(cell, "block");
+    return todo.length;
+  }
+
   /** Remove the whole 1 m block around a cell. */
   removeBlock(cell: V3): number {
     return this.removeList(this.blockCells(cell), "remove", cell);

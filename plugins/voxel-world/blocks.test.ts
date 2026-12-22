@@ -1,0 +1,93 @@
+/** Your own blocks (made in Loom and sent to the game): defined, placed, mined, loaded from blocks.json. */
+import { describe, it, expect, beforeEach } from "vitest";
+import { Node3D, Camera3D, CharacterBody3D, CollisionShape3D, Inventory, Items, PhysicsWorld, SceneTree, setJSONLoader } from "@engine/runtime";
+import { VoxelWorld, type BlockDef } from "./main";
+
+beforeEach(() => Items.clear());
+
+async function setup(survival: boolean, files: Record<string, unknown> = {}) {
+  setJSONLoader(async (p) => {
+    if (p in files) return files[p];
+    throw new Error("missing " + p);
+  });
+  const root = new Node3D();
+  const world = new VoxelWorld();
+  world.name = "World";
+  world.viewDistance = 1;
+  world.heightChunks = 3;
+  world.standardWorld = false; // flat: grass at 39
+  if (survival) world.inventory = "../Player/Inventory";
+  root.addChild(world);
+  const player = new CharacterBody3D();
+  player.name = "Player";
+  const shape = new CollisionShape3D();
+  shape.shape = { kind: "capsule", size: [0.6, 1.8, 0.6] };
+  player.addChild(shape);
+  player.addChild(new Camera3D());
+  const bag = new Inventory();
+  bag.name = "Inventory";
+  bag.size = 10;
+  player.addChild(bag);
+  root.addChild(player);
+  player.position.set(-10, 12, -10);
+  const physics = await PhysicsWorld.create();
+  physics.addTree(root);
+  const tree = new SceneTree(root, { mode: "play", physics });
+  tree.start();
+  for (let t = 0; t < 0.3; t += 1 / 60) tree.tick(1 / 60);
+  return { world, bag };
+}
+
+// a 1 m lantern-ish block: a dark frame (colour 1) with a glowing middle (colour 2), 4×4×4 voxels
+const cells: number[] = [];
+for (let y = 0; y < 4; y++) for (let z = 0; z < 4; z++) for (let x = 0; x < 4; x++) cells.push(x === 0 || x === 3 || z === 0 || z === 3 ? 1 : 2);
+const lantern: BlockDef = { id: "lantern", name: "Lantern", kind: "block", size: [4, 4, 4], cells, palette: ["#2b2b30", "#ffcc55"], tool: "pick", tier: 0 };
+
+describe("your own blocks", () => {
+  it("a block gets an item and its own materials, and places as a whole 1 m block", async () => {
+    const { world } = await setup(false);
+    world.defineBlock(lantern);
+    expect(Items.get("lantern")).toMatchObject({ name: "Lantern", model: "block", block: true });
+    expect(world.isBlock("lantern")).toBe(true);
+    expect(world.isBlock("brick")).toBe(false);
+    expect(world.placeBlock({ x: 5, y: 41, z: 6 }, "lantern")).toBe(64);
+    expect(world.get({ x: 4, y: 40, z: 4 })).toBe("lantern_1"); // its corner, snapped to the 1 m grid
+    expect(world.get({ x: 5, y: 41, z: 5 })).toBe("lantern_2");
+    world.defineBlock(lantern); // defining it again is fine
+    expect(world.blueprintNames()).not.toContain("lantern"); // it's a block, not a blueprint
+  });
+
+  it("in survival, placing takes one block item, and mining all of it gives it back", async () => {
+    const { world, bag } = await setup(true);
+    world.defineBlock(lantern);
+    bag.add("lantern", 1);
+    expect(world.placeBlock({ x: 4, y: 40, z: 4 }, "lantern")).toBe(64);
+    expect(bag.count("lantern")).toBe(0);
+    expect(world.placeBlock({ x: 8, y: 40, z: 4 }, "lantern")).toBe(0); // none left
+    world.removeShape("box", { x: 4, y: 40, z: 4 }, { x: 7, y: 41, z: 7 }); // half of it
+    expect(bag.count("lantern")).toBe(0);
+    world.removeBlock({ x: 4, y: 40, z: 4 }); // the rest
+    expect(bag.count("lantern")).toBe(1);
+    expect(bag.count("lantern_1")).toBe(0); // its voxels don't drop on their own
+  });
+
+  it("a blueprint from Loom is just a blueprint", async () => {
+    const { world } = await setup(false);
+    world.defineBlock({ id: "arch", name: "Arch", kind: "blueprint", size: [3, 2, 1], cells: [1, 1, 1, 1, 0, 1], palette: ["#a8503d"] });
+    expect(world.blueprintNames()).toContain("Arch");
+    expect(world.placeBlueprint("Arch", { x: 0, y: 40, z: 0 })).toBe(5);
+    expect(world.get({ x: 1, y: 41, z: 0 })).toBe("");
+  });
+
+  it("loads the game's blocks.json when it starts", async () => {
+    const { world } = await setup(false, { "blocks.json": { version: 1, blocks: [lantern] } });
+    await new Promise((r) => setTimeout(r, 10));
+    expect(world.isBlock("lantern")).toBe(true);
+    expect(Items.get("lantern").name).toBe("Lantern");
+  });
+  it("a game without blocks.json starts fine", async () => {
+    const { world } = await setup(false);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(world.isBlock("lantern")).toBe(false);
+  });
+});

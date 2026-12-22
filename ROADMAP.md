@@ -9,9 +9,9 @@ first, then become engine plugins or standard features — the way Fortnite driv
    carriages, assemble / drive / brake / take apart, switches, stations that trains roll into, a station board listing
    every train (engine, carriages, where it is) with Recall, and saving the game (K, and every minute).
    Next for trains: walking around on a moving train.
-2. **Loom → Send to game** — a button in Loom that puts what you modelled straight into the open game: voxel models as
-   blocks (name, hardness, what it drops) that show up in the creative bag; props (lanterns, barrels, signs) as
-   placeable items; bigger builds (dungeon rooms, a train front) as blueprints.
+2. **Loom → Send to game** — done: a voxel model becomes one of the game's own blocks (1 m, with an item, mined whole
+   with the tool you choose) or a blueprint (any size), written into the game's blocks.json and loaded by Voxel World.
+   Still to do: props (lanterns, barrels, signs as full-detail models) placed as items.
 3. **UI styling** — a style on every UI node (colours, borders, rounded corners, fonts, shadows) set in the Inspector or
    from Silk; themes that style the whole game at once; for web developers, real `.css` files (each node gets a CSS
    class) and a raw HTML node.
