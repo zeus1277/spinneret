@@ -228,7 +228,21 @@ export const BIOMES = { plains: 0, forest: 1, desert: 2, mountains: 3 } as const
  * The standard world from a seed: rolling hills, forests with trees, deserts, snowy mountains, layers of
  * dirt and stone, caves, and bedrock at the bottom.
  */
-export function standardGenerator(seed: string, worldHeight = 160): ChunkGenerator & { columnAt(x: number, z: number): { top: number; biome: number } } {
+/**
+ * Extra things the standard world puts in, besides its own (read as chunks are made, so add them before the world
+ * starts, or call `regenerate()`):
+ * - ores: pockets of a material in the stone, between two heights (voxels), `rarity` 0–1 per 1 m pocket;
+ * - rocks: big patches of another stone (granite, marble…) in the stone, `size` in metres, `amount` 0–1;
+ * - trees: kinds of tree, each a wood and leaves, in some biomes; `weight` says how common it is.
+ */
+export type WorldExtras = {
+  ores: { material: number; rarity: number; minY: number; maxY: number }[];
+  rocks: { material: number; size: number; amount: number; minY: number; maxY: number }[];
+  trees: { wood: number; leaves: number; biomes: number[]; weight: number; height?: number }[];
+};
+export const emptyExtras = (): WorldExtras => ({ ores: [], rocks: [], trees: [] });
+
+export function standardGenerator(seed: string, worldHeight = 160, extras: WorldExtras = emptyExtras()): ChunkGenerator & { columnAt(x: number, z: number): { top: number; biome: number } } {
   const land = new Noise(seed + ":land");
   const hills = new Noise(seed + ":hills");
   const peaks = new Noise(seed + ":peaks");
@@ -308,6 +322,26 @@ export function standardGenerator(seed: string, worldHeight = 160): ChunkGenerat
           const pocket = hash((x >> 2) * 31 + (y >> 2), (z >> 2) * 17 - (y >> 2), 11);
           if (pocket < 0.012 && hash(x * 3 + y, z * 5 - y, 12) > 0.35) m = MATERIALS.coal_ore;
           else if (pocket > 0.993 && y < 30 && hash(x * 7 - y, z * 3 + y, 13) > 0.4) m = MATERIALS.iron_ore;
+          else {
+            // other kinds of stone in big patches, then the game's own ores
+            for (let r = 0; r < extras.rocks.length; r++) {
+              const k = extras.rocks[r], c = Math.max(1, Math.round(k.size / VOXEL));
+              if (y < k.minY || y > k.maxY) continue;
+              if (hash(Math.floor(x / c) * 13 + r, Math.floor(z / c) * 7 - Math.floor(y / c) * 3, 40 + r) < k.amount * 0.35) {
+                m = k.material;
+                break;
+              }
+            }
+            for (let o = 0; o < extras.ores.length; o++) {
+              const k = extras.ores[o];
+              if (y < k.minY || y > k.maxY) continue;
+              const p = hash((x >> 2) * 29 + (y >> 2) * 5 + o * 101, (z >> 2) * 23 - (y >> 2), 60 + o);
+              if (p < k.rarity * 0.05 && hash(x * 5 + y, z * 3 - y, 70 + o) > 0.35) {
+                m = k.material;
+                break;
+              }
+            }
+          }
         }
         out[idx(lx, ly, lz)] = m;
       }
@@ -322,7 +356,23 @@ export function standardGenerator(seed: string, worldHeight = 160): ChunkGenerat
         const col = column(bx, bz);
         const chance = col.top <= WATER_LEVEL + 2 ? 0 : col.biome === BIOMES.forest ? 0.75 : col.biome === BIOMES.plains ? 0.08 : 0;
         if (hash(tx, tz, 3) >= chance) continue;
-        const trunk = 14 + Math.floor(hash(tx, tz, 4) * 8);
+        // which kind of tree: the game's own kinds for this biome, or the standard one
+        const kinds = extras.trees.filter((k) => k.biomes.includes(col.biome));
+        let wood = MATERIALS.wood, leaves = MATERIALS.leaves, tall = 0;
+        if (kinds.length) {
+          const total = kinds.reduce((n, k) => n + k.weight, 0);
+          let pick = hash(tx, tz, 6) * total;
+          for (const k of kinds) {
+            pick -= k.weight;
+            if (pick <= 0) {
+              wood = k.wood;
+              leaves = k.leaves;
+              tall = k.height ?? 0;
+              break;
+            }
+          }
+        }
+        const trunk = (tall ? Math.round(tall / VOXEL) - 4 : 14) + Math.floor(hash(tx, tz, 4) * 8);
         const base = col.top + 1;
         const leafY = base + trunk;
         const r = 6 + Math.floor(hash(tx, tz, 5) * 4);
@@ -332,10 +382,10 @@ export function standardGenerator(seed: string, worldHeight = 160): ChunkGenerat
           for (let lz = 0; lz < CHUNK; lz++) for (let lx = 0; lx < CHUNK; lx++) {
             const x = x0 + lx, z = z0 + lz;
             const i = idx(lx, ly, lz);
-            if (y < leafY && x >= bx && x <= bx + 1 && z >= bz && z <= bz + 1) out[i] = MATERIALS.wood;
+            if (y < leafY && x >= bx && x <= bx + 1 && z >= bz && z <= bz + 1) out[i] = wood;
             else if (!out[i]) {
               const dx = x - bx - 0.5, dy = (y - leafY) * 1.2, dz = z - bz - 0.5;
-              if (dx * dx + dy * dy + dz * dz <= r * r && hash(x * 7 + y, z, 9) > 0.12) out[i] = MATERIALS.leaves;
+              if (dx * dx + dy * dy + dz * dz <= r * r && hash(x * 7 + y, z, 9) > 0.12) out[i] = leaves;
             }
           }
         }

@@ -13,6 +13,8 @@ export type ChunkMesh = {
   positions: number[];
   normals: number[];
   colors: number[];
+  /** Each corner's material (so the shader can draw the material's look). */
+  materials: number[];
   /** Triangles of solid voxels. */
   indices: number[];
   /** Triangles of see-through voxels (glass), drawn with a see-through material. */
@@ -67,7 +69,7 @@ export function meshChunk(g: VoxelGrid, cx: number, cy: number, cz: number, pale
     return m !== 0 && !clear[m];
   };
 
-  const out: ChunkMesh = { positions: [], normals: [], colors: [], indices: [], clearIndices: [], liquidIndices: [], glowIndices: [] };
+  const out: ChunkMesh = { positions: [], normals: [], colors: [], materials: [], indices: [], clearIndices: [], liquidIndices: [], glowIndices: [] };
   const mask = new Int32Array(CHUNK * CHUNK);
   const c = [0, 0, 0], q = [0, 0, 0];
 
@@ -139,6 +141,7 @@ function emit(out: ChunkMesh, d: number, u: number, v: number, s: number, i: num
     out.normals.push(nrm[0], nrm[1], nrm[2]);
     const f = AO[ao[k]];
     out.colors.push(rgb[m * 3] * f, rgb[m * 3 + 1] * f, rgb[m * 3 + 2] * f);
+    out.materials.push(m);
   }
   const A = order.map((k) => ao[k]);
   const k = kind[m];

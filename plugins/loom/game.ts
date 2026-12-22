@@ -77,7 +77,7 @@ export function toGameBlock(v: VoxelData, o: SendOptions): GameBlock {
 
 /** blocks.json with this block added (or replacing the one with the same id). `text` is the file now, or null. */
 export function addToBlocksFile(text: string | null, block: GameBlock): string {
-  let data: { version: number; blocks: GameBlock[] } = { version: 1, blocks: [] };
+  let data: { version: number; blocks: GameBlock[]; [other: string]: unknown } = { version: 1, blocks: [] };
   if (text && text.trim()) {
     try {
       data = JSON.parse(text);
@@ -91,6 +91,11 @@ export function addToBlocksFile(text: string | null, block: GameBlock): string {
   const i = data.blocks.findIndex((b) => b.id === block.id);
   if (i >= 0) data.blocks[i] = clean;
   else data.blocks.push(clean);
-  // one block per line, so the file stays readable and easy to compare
-  return `{"version": 1, "blocks": [\n${data.blocks.map((b) => "  " + JSON.stringify(b)).join(",\n")}\n]}\n`;
+  // one block per line, so the file stays readable and easy to compare; the file's other parts (materials, ores…)
+  // are kept as they are
+  const { version: _v, blocks: _b, ...rest } = data;
+  void _v;
+  void _b;
+  const others = Object.entries(rest).map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v, null, 1)}`);
+  return `{"version": 1, ${others.map((o) => o + ",\n").join("")}"blocks": [\n${data.blocks.map((b) => "  " + JSON.stringify(b)).join(",\n")}\n]}\n`;
 }

@@ -9,7 +9,7 @@
  */
 import * as THREE from "three";
 import { Inventory, Items, Node3D, PhysicsWorld, Signal, definePlugin, loadJSON, type PropDef } from "@engine/runtime";
-import { CHUNK, COLORS, DIG, MATERIALS, VOXEL, VoxelGrid, flatGenerator, materialId, materialName, standardGenerator, type ChunkGenerator, type Voxel } from "./grid";
+import { BIOMES, CHUNK, COLORS, DIG, MATERIALS, VOXEL, VoxelGrid, emptyExtras, flatGenerator, materialId, materialName, standardGenerator, type ChunkGenerator, type Voxel, type WorldExtras } from "./grid";
 import { KIND, makePalette, meshChunk, meshVoxels, type Palette } from "./mesher";
 import { box, cone, cube, cylinder, roof, sphere, wall } from "./shapes";
 import { blueprintFromJSON, capture, sweepable, voxelsOf, type Blueprint } from "./blueprint";
@@ -21,34 +21,29 @@ export { VoxelPath } from "./path";
  * `cells` lists every voxel, x fastest, then z, then y: 0 is air, 1 is the first colour in `palette`, and so on.
  * A "block" is a 1 m block (4 × 4 × 4) with an item you place and mine whole; a "blueprint" is any size.
  */
+/** A material of your own (see defineMaterial). */
+export type MaterialDef = { name: string; color: string; look?: Partial<Look>; tool?: string; tier?: number; drop?: string; item?: string; clear?: boolean };
+/** The game's content file (blocks.json): Loom's blocks, plus materials, ores, rocks and trees. */
+export type ContentFile = {
+  version?: number;
+  blocks?: BlockDef[];
+  materials?: MaterialDef[];
+  ores?: ({ material: string } & { rarity?: number; minY?: number; maxY?: number })[];
+  rocks?: ({ material: string } & { size?: number; amount?: number; minY?: number; maxY?: number })[];
+  trees?: { wood: string; leaves: string; biomes?: string[]; weight?: number; height?: number }[];
+};
 export type BlockDef = { id: string; name: string; kind: "block" | "blueprint"; size: [number, number, number]; cells: number[]; palette: string[]; tool?: string; tier?: number };
 /** Options for paths: how wide and tall a ribbon of a material is (a blueprint brings its own size). */
 export type PathOptions = { width?: number; height?: number };
 import { Simulation } from "./sim";
+import { DEFAULT_LOOKS, looksShader, normalizeLook, packLooks, type Look } from "./looks";
+export { PATTERNS, type Look } from "./looks";
 
 type V3 = { x: number; y: number; z: number };
 type Shown = { mesh: THREE.Mesh | null; collider: { remove(): void } | null };
 export type Aim = { cell: V3; place: V3; normal: V3; position: V3; material: string; distance: number };
 
 const SHAPES = ["box", "wall", "cylinder", "cone", "roof", "sphere", "cube"];
-
-/** Faint per-voxel light and dark, so big merged faces still look made of little cubes. */
-function voxelTint(m: THREE.Material) {
-  m.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vVoxPos;\nvarying vec3 vVoxN;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvVoxPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvVoxN = normal;");
-    s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vVoxPos;\nvarying vec3 vVoxN;")
-      .replace(
-        "#include <color_fragment>",
-        `#include <color_fragment>
-        vec3 voxCell = floor(vVoxPos * ${(1 / VOXEL).toFixed(1)} - vVoxN * 0.01);
-        float voxH = fract(sin(dot(voxCell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-        diffuseColor.rgb *= 0.9 + 0.17 * voxH;`,
-      );
-  };
-}
 
 export class VoxelWorld extends Node3D {
   static override readonly typeName: string = "VoxelWorld";
@@ -89,6 +84,8 @@ export class VoxelWorld extends Node3D {
   inventory = "";
   /** The game's own blocks and blueprints (from Loom's "Send to game"); loaded when the world starts. */
   blocks = "blocks.json";
+  /** The game's own ores, rocks and trees in the standard world. */
+  private extras: WorldExtras = emptyExtras();
   private customBlocks = new Map<string, { def: BlockDef; bp: Blueprint; count: number }>();
   private blockOfMaterial = new Map<number, string>();
   /** Voxels mined from each of your blocks so far (every whole block's worth gives the block back). */
@@ -105,6 +102,9 @@ export class VoxelWorld extends Node3D {
   private simTime = 0;
   private pendingRedraw = new Set<string>();
   private colors = [...COLORS];
+  /** Each material's look (see setLook). */
+  private looks: Record<number, Look> = Object.fromEntries(Object.entries(DEFAULT_LOOKS).filter(([n]) => MATERIALS[n] !== undefined).map(([n, l]) => [MATERIALS[n], normalizeLook(l)]));
+  private lookTable = new THREE.DataTexture(packLooks(this.looks), 256, 2, THREE.RGBAFormat);
   private palette: Palette = makePalette(this.colors);
   private shown = new Map<string, Shown>();
   private blueprints = new Map<string, Blueprint>();
@@ -118,20 +118,19 @@ export class VoxelWorld extends Node3D {
 
   constructor() {
     super();
-    voxelTint(this.solidMat);
+    looksShader(this.solidMat, this.lookTable);
   }
 
   override _engineStart(): void {
     this.grid = new VoxelGrid({
-      generator: this.standardWorld ? standardGenerator(this.seed, this.heightChunks * CHUNK) : flatGenerator(40),
+      generator: this.standardWorld ? standardGenerator(this.seed, this.heightChunks * CHUNK, this.extras) : flatGenerator(40),
       height: this.heightChunks * CHUNK,
     });
     this.defineItems();
+    this.lookTable.needsUpdate = true;
     if (this.blocks)
-      loadJSON<{ blocks?: BlockDef[] }>(this.blocks).then(
-        (d) => {
-          for (const b of d?.blocks ?? []) this.defineBlock(b);
-        },
+      loadJSON<ContentFile>(this.blocks).then(
+        (d) => this.addContent(d),
         () => {}, // no blocks.json: nothing of your own yet
       );
     this.sim = new Simulation(this.grid, { canUse: (x, y, z) => this.shown.has(`${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)},${Math.floor(z / CHUNK)}`) });
@@ -224,6 +223,7 @@ export class VoxelWorld extends Node3D {
     geo.setAttribute("position", new THREE.Float32BufferAttribute(m.positions, 3));
     geo.setAttribute("normal", new THREE.Float32BufferAttribute(m.normals, 3));
     geo.setAttribute("color", new THREE.Float32BufferAttribute(m.colors, 3));
+    geo.setAttribute("voxMat", new THREE.Float32BufferAttribute(m.materials, 1));
     // Solid, see-through, liquid and glowing faces, each with its own look.
     const parts = [m.indices, m.clearIndices, m.liquidIndices, m.glowIndices];
     geo.setIndex(parts.flat());
@@ -449,6 +449,64 @@ export class VoxelWorld extends Node3D {
     if (bag && bag.count(materialName(materialId(material))) < list.filter((v) => this.isEmpty(this.grid.get(v.x, v.y, v.z))).length) return 0; // survival: the whole block or nothing
     return this.buildList(list, materialId(material), "block", cell);
   }
+  // ---- your own materials and world ----
+
+  /**
+   * Add a material of your own (or change one): its colour, its look, what digs it and its item.
+   * { name, color, look?, tool?, tier?, drop?, item? (the item's name), clear? (see-through, like glass) }
+   */
+  defineMaterial(def: MaterialDef): number {
+    if (!def?.name || !/^[a-z0-9_]+$/.test(def.name)) throw new Error(`A material needs a name of small letters, numbers and _ (got "${def?.name}").`);
+    const id = this.addMaterial(def.name, def.color);
+    this.setColor(id, def.color);
+    if (def.look) this.setLook(id, def.look);
+    if (def.clear) {
+      this.palette.kind[id] = KIND.clear;
+      this.palette.clear[id] = 1;
+    }
+    DIG[def.name] = { tool: def.tool ?? "any", tier: def.tier ?? 0, ...(def.drop !== undefined ? { drop: def.drop } : {}) };
+    Items.define({ id: def.name, name: def.item ?? def.name.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()), maxStack: 9999, model: "block", color: def.color });
+    return id;
+  }
+  /** Put pockets of an ore in the stone, between two heights in metres. `rarity` 0–1. */
+  addOre(material: string | number, o: { rarity?: number; minY?: number; maxY?: number } = {}): void {
+    this.extras.ores.push({ material: materialId(material), rarity: o.rarity ?? 0.3, minY: Math.round((o.minY ?? 0) / VOXEL), maxY: Math.round((o.maxY ?? 1000) / VOXEL) });
+  }
+  /** Put big patches of another stone in the stone (granite, marble…): `size` in metres, `amount` 0–1. */
+  addRock(material: string | number, o: { size?: number; amount?: number; minY?: number; maxY?: number } = {}): void {
+    this.extras.rocks.push({ material: materialId(material), size: o.size ?? 4, amount: o.amount ?? 0.3, minY: Math.round((o.minY ?? 0) / VOXEL), maxY: Math.round((o.maxY ?? 1000) / VOXEL) });
+  }
+  /** A kind of tree: its wood and leaves, the biomes it grows in (plains, forest, desert, mountains), how common it is. */
+  addTree(wood: string | number, leaves: string | number, o: { biomes?: string[]; weight?: number; height?: number } = {}): void {
+    const biomes = (o.biomes ?? ["forest", "plains"]).map((b) => {
+      const n = (BIOMES as Record<string, number>)[b];
+      if (n === undefined) throw new Error(`There's no biome "${b}". Biomes: ${Object.keys(BIOMES).join(", ")}.`);
+      return n;
+    });
+    this.extras.trees.push({ wood: materialId(wood), leaves: materialId(leaves), biomes, weight: o.weight ?? 1, ...(o.height ? { height: o.height } : {}) });
+  }
+  /** The game's own ores, rocks and trees (heights in voxels, biomes as numbers). */
+  worldExtras(): WorldExtras {
+    return JSON.parse(JSON.stringify(this.extras));
+  }
+  /** Make the parts of the world nobody has changed again (after adding ores, rocks or trees). */
+  regenerate(): void {
+    if (!this.started) return;
+    for (const [k, sh] of [...this.shown]) this.drop(k, sh);
+    this.grid.unloadExcept(new Set());
+    this.update(1);
+  }
+  /** Everything in a content file (blocks.json): materials, blocks, ores, rocks and trees. */
+  addContent(d: ContentFile | null | undefined): void {
+    if (!d) return;
+    for (const m of d.materials ?? []) this.defineMaterial(m);
+    for (const b of d.blocks ?? []) this.defineBlock(b);
+    for (const o of d.ores ?? []) this.addOre(o.material, o);
+    for (const r of d.rocks ?? []) this.addRock(r.material, r);
+    for (const t of d.trees ?? []) this.addTree(t.wood, t.leaves, t);
+    if (d.ores?.length || d.rocks?.length || d.trees?.length) this.regenerate();
+  }
+
   // ---- your own blocks ----
 
   /** Add a block or blueprint of your own (see BlockDef). Defining one again updates it. */
@@ -816,8 +874,29 @@ export class VoxelWorld extends Node3D {
     this.palette = makePalette(this.colors);
     for (const k of [...this.shown.keys()]) this.build(k);
   }
-  /** Add a new material with a colour. Returns its id. */
-  addMaterial(name: string, color: string): number {
+  /**
+   * Give a material a look: { pattern, accent, variation, amount, scale } (see the Help). Patterns: plain, speckle,
+   * grain, cracks, blades, ripples, glints, bricks, tiles.
+   */
+  setLook(material: string | number, look: Partial<Look>): void {
+    this.looks[materialId(material)] = normalizeLook(look);
+    (this.lookTable.image.data as Uint8Array).set(packLooks(this.looks));
+    this.lookTable.needsUpdate = true;
+  }
+  /** A material's look. */
+  look(material: string | number): Look {
+    return { ...(this.looks[materialId(material)] ?? normalizeLook({})) };
+  }
+  /** Add a new material with a colour (and a look). Returns its id. */
+  addMaterial(name: string, color: string, look?: Partial<Look>): number {
+    if (look) {
+      const id = this.addMaterialOnly(name, color);
+      this.setLook(id, look);
+      return id;
+    }
+    return this.addMaterialOnly(name, color);
+  }
+  private addMaterialOnly(name: string, color: string): number {
     if (MATERIALS[name] !== undefined) return MATERIALS[name];
     const id = Math.max(...Object.values(MATERIALS)) + 1;
     if (id > 255) throw new Error("There can be at most 255 materials.");

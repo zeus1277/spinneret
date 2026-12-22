@@ -61,5 +61,8 @@ describe("blocks.json", () => {
     expect(data.blocks.map((x: { id: string }) => x.id)).toEqual(["a", "b"]);
     expect(data.blocks[0].palette).toEqual(["#111111", "#222222"]);
     expect(() => addToBlocksFile("not json", a)).toThrow(/blocks.json/);
+    // the file's other parts stay
+    const withMaterials = addToBlocksFile(JSON.stringify({ version: 1, materials: [{ name: "marble", color: "#eeeeee" }], blocks: [] }), a);
+    expect(JSON.parse(withMaterials).materials).toEqual([{ name: "marble", color: "#eeeeee" }]);
   });
 });

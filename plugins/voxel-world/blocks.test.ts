@@ -91,3 +91,59 @@ describe("your own blocks", () => {
     expect(world.isBlock("lantern")).toBe(false);
   });
 });
+
+import { standardGenerator, emptyExtras, MATERIALS, CHUNK } from "./grid";
+
+describe("your own materials and world", () => {
+  it("a material with a look, how it's dug and an item", async () => {
+    const { world } = await setup(false);
+    world.defineMaterial({ name: "granite", color: "#9a7b6f", look: { pattern: "speckle", accent: "#4a3a36", amount: 0.5 }, tool: "pick", tier: 1, item: "Granite" });
+    expect(world.materials()).toContain("granite");
+    expect(world.look("granite")).toMatchObject({ pattern: "speckle", accent: "#4a3a36", amount: 0.5 });
+    expect(Items.get("granite")).toMatchObject({ name: "Granite", model: "block", color: "#9a7b6f" });
+    world.shape("box", { x: 0, y: 40, z: 0 }, { x: 1, y: 40, z: 0 }, "granite");
+    expect(world.get({ x: 1, y: 40, z: 0 })).toBe("granite");
+    world.defineMaterial({ name: "granite", color: "#aa8877" }); // again: updates it
+    expect(world.materials().filter((m) => m === "granite").length).toBe(1);
+  });
+
+  it("the standard world puts in the game's rocks, ores and trees", () => {
+    const extras = emptyExtras();
+    const gen0 = standardGenerator("valley", 160);
+    const count = (gen: ReturnType<typeof standardGenerator>, m: number) => {
+      let n = 0;
+      const out = new Uint8Array(CHUNK ** 3);
+      for (let cx = 0; cx < 3; cx++) for (let cz = 0; cz < 3; cz++) for (let cy = 0; cy < 3; cy++) {
+        out.fill(0);
+        gen(cx, cy, cz, out);
+        for (const v of out) if (v === m) n++;
+      }
+      return n;
+    };
+    extras.rocks.push({ material: 200, size: 4, amount: 1, minY: 0, maxY: 200 });
+    extras.ores.push({ material: 201, rarity: 1, minY: 0, maxY: 200 });
+    const gen = standardGenerator("valley", 160, extras);
+    expect(count(gen0, 200)).toBe(0);
+    expect(count(gen, 200)).toBeGreaterThan(500);
+    expect(count(gen, 201)).toBeGreaterThan(5);
+    expect(count(gen, MATERIALS.stone)).toBeLessThan(count(gen0, MATERIALS.stone));
+  });
+
+  it("blocks.json can add materials, ores, rocks and trees", async () => {
+    const { world } = await setup(false, {
+      "blocks.json": {
+        version: 1,
+        blocks: [],
+        materials: [{ name: "marble", color: "#e8e4dc", look: { pattern: "cracks", accent: "#b8b4ac" }, tool: "pick", tier: 1 }, { name: "birch_log", color: "#e6e0cf" }, { name: "birch_leaves", color: "#9ccc65" }],
+        ores: [{ material: "marble", rarity: 0.5, minY: 0, maxY: 30 }],
+        rocks: [{ material: "marble", size: 6, amount: 0.3, minY: 0, maxY: 20 }],
+        trees: [{ wood: "birch_log", leaves: "birch_leaves", biomes: ["forest", "plains"], weight: 1, height: 6 }],
+      },
+    });
+    await new Promise((r) => setTimeout(r, 10));
+    expect(world.materials()).toEqual(expect.arrayContaining(["marble", "birch_log", "birch_leaves"]));
+    expect(world.worldExtras().ores.length).toBe(1);
+    expect(world.worldExtras().rocks.length).toBe(1);
+    expect(world.worldExtras().trees[0].biomes).toEqual([1, 0]);
+  });
+});

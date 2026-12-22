@@ -1,6 +1,6 @@
 # Voxel World
 
-<!-- keywords: own blocks, custom blocks, blocks.json, define block, loom blocks, send to game, path, paths, curve, curved wall, row, lay in a row, bend, track, rails, road, fence, sweep, survival, creative, tool tier, pickaxe, shovel, ore, iron, coal, inventory, voxel world, tiny voxels, water, lakes, bucket, fire, sand, gravel, falling sand, living world, flowing water, micro voxels, lay of the land, minecraft, dig, build, blueprint, prefab, chisel, shape tools, cylinder, cone, roof, wall, blocks, biomes -->
+<!-- keywords: look, looks, texture, pattern, speckle, grain, cracks, bricks, tiles, planks, ores, rocks, granite, marble, tree kinds, new materials, define material, own blocks, custom blocks, blocks.json, define block, loom blocks, send to game, path, paths, curve, curved wall, row, lay in a row, bend, track, rails, road, fence, sweep, survival, creative, tool tier, pickaxe, shovel, ore, iron, coal, inventory, voxel world, tiny voxels, water, lakes, bucket, fire, sand, gravel, falling sand, living world, flowing water, micro voxels, lay of the land, minecraft, dig, build, blueprint, prefab, chisel, shape tools, cylinder, cone, roof, wall, blocks, biomes -->
 
 A world made of tiny voxels, 0.25 m cubes, so a 1 m block is 4 × 4 × 4. The ground and everything you build are made of the same voxels, like *Lay of the Land*. The world comes from a seed and has:
 
@@ -167,6 +167,52 @@ on press cancel:       # right click
 ```
 
 Add `row` (R), `curve` (C), `build` (left mouse) and `cancel` (right mouse) to the Input Map.
+
+## How materials look
+
+Every voxel gets its own shade, and each material can have a **pattern** across its voxels, so the world doesn't look painted. The built-in materials already have one: grass has blades, stone cracks, wood grain up the log, planks boards, sand ripples, brick bricks and mortar, and ores glint.
+
+`set_look(material, look)` changes one. A look has:
+
+- `pattern`: `plain`, `speckle`, `grain` (lines up a log, rings on top), `cracks`, `blades`, `ripples`, `glints`, `bricks`, `tiles` or `planks`;
+- `accent`: the pattern's colour (the cracks, the mortar, the glints…), like `"#5c5e64"`;
+- `variation`: how much each voxel's shade differs, from 0 (flat) to 1;
+- `amount`: how much of the pattern there is, 0 to 1;
+- `scale`: the pattern's size in voxels (brick length, tile size, crack size…).
+
+```silk
+extends Node3D
+
+on start:
+    $"../World".set_look("stone", {pattern: "cracks", accent: "#55575d", variation: 0.25, amount: 0.7, scale: 8})
+```
+
+`look(material)` gives a material's look back.
+
+## Your own materials, ores, rocks and trees
+
+- `define_material({name, color, look, tool, tier, drop, item, clear})` adds a material (or changes one): its colour, its look, what digs it (`tool` and `tier`, like the built-in ones), what it drops (`drop`, or the material itself), its item's name, and `clear: True` for see-through ones like tinted glass. It gets an item, so it shows up in the creative bag.
+- `add_ore(material, {rarity, min_y, max_y})` puts pockets of it in the stone between two heights (metres). `rarity` is 0 to 1.
+- `add_rock(material, {size, amount, min_y, max_y})` puts big patches of another stone in the stone, like granite or marble. `size` is in metres.
+- `add_tree(wood, leaves, {biomes, weight, height})` adds a kind of tree to `plains`, `forest`, `desert` or `mountains`. `weight` says how common it is compared with the other kinds, and `height` is roughly how tall in metres.
+- After adding ores, rocks or trees once the world is running, `regenerate()` remakes the parts of the world nobody has changed.
+
+The easiest place for all of this is the game's `blocks.json` (the same file Loom's **Send to game** writes). The world reads it when it starts:
+
+```json
+{
+  "version": 1,
+  "materials": [
+    { "name": "marble", "color": "#e8e4dc", "look": { "pattern": "cracks", "accent": "#b8b4ac" }, "tool": "pick", "tier": 1 },
+    { "name": "birch_log", "color": "#e6e0cf", "look": { "pattern": "grain", "accent": "#3b3b3b" }, "tool": "axe" },
+    { "name": "birch_leaves", "color": "#9ccc65" }
+  ],
+  "rocks": [{ "material": "marble", "size": 6, "amount": 0.3, "maxY": 20 }],
+  "ores": [{ "material": "marble", "rarity": 0.2 }],
+  "trees": [{ "wood": "birch_log", "leaves": "birch_leaves", "biomes": ["forest"], "weight": 1 }],
+  "blocks": []
+}
+```
 
 ## Your own blocks
 
