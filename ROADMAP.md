@@ -5,9 +5,10 @@ first, then become engine plugins or standard features — the way Fortnite driv
 
 ## Up next
 
-1. **Trains** (Voxel Valley) — first version done: track (one 1 m section at a time, or rows and curves with R/C),
-   bogeys, train controls, assemble, drive, brake, take apart. Still to do: carriages, stations, switches, walking on a
-   moving train, saving trains with the world.
+1. **Trains** (Voxel Valley) — done: track (1 m sections, rows and curves), bogeys, an engine (with train controls) and
+   carriages, assemble / drive / brake / take apart, switches, stations that trains roll into, a station board listing
+   every train (engine, carriages, where it is) with Recall, and saving the game (K, and every minute).
+   Next for trains: walking around on a moving train.
 2. **Loom → Send to game** — a button in Loom that puts what you modelled straight into the open game: voxel models as
    blocks (name, hardness, what it drops) that show up in the creative bag; props (lanterns, barrels, signs) as
    placeable items; bigger builds (dungeon rooms, a train front) as blueprints.
@@ -21,6 +22,10 @@ first, then become engine plugins or standard features — the way Fortnite driv
 
 ## Later
 
+- Train schedules: trains that run by themselves between stations on a timetable.
+- Cargo carriages: carriage storage that loads and unloads at stations, hooked up to factories (a wood farm that keeps
+  chopping fills a train).
+- Townsfolk: AI townsfolk who live in towns, do jobs, and ride trains as passengers.
 - Dungeons: medieval and fantasy dungeons to explore, with mini bosses; rooms as blueprints stitched together so each
   dungeon is different.
 - Redstone-like in-world logic (not dust).
