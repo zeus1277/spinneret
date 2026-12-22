@@ -18,6 +18,7 @@ async function setup() {
   world.viewDistance = 1;
   world.heightChunks = 3;
   world.standardWorld = false; // flat: grass top at voxel 39 (ground surface at 10 m)
+  world.blocks = ""; // no blocks.json: build at once
   root.addChild(world);
   const player = new Walker();
   player.name = "Player";

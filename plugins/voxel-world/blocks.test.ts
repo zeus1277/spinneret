@@ -5,7 +5,7 @@ import { VoxelWorld, type BlockDef } from "./main";
 
 beforeEach(() => Items.clear());
 
-async function setup(survival: boolean, files: Record<string, unknown> = {}) {
+async function setup(survival: boolean, files: Record<string, unknown> = {}, onBuild?: () => void) {
   setJSONLoader(async (p) => {
     if (p in files) return files[p];
     throw new Error("missing " + p);
@@ -17,6 +17,11 @@ async function setup(survival: boolean, files: Record<string, unknown> = {}) {
   world.heightChunks = 3;
   world.standardWorld = false; // flat: grass at 39
   if (survival) world.inventory = "../Player/Inventory";
+  if (onBuild) {
+    const w = world as unknown as { build(k: string): void };
+    const build = w.build.bind(world);
+    w.build = (k: string) => (onBuild(), build(k));
+  }
   root.addChild(world);
   const player = new CharacterBody3D();
   player.name = "Player";
@@ -84,6 +89,16 @@ describe("your own blocks", () => {
     await new Promise((r) => setTimeout(r, 10));
     expect(world.isBlock("lantern")).toBe(true);
     expect(Items.get("lantern").name).toBe("Lantern");
+  });
+  it("with ores, rocks or trees in blocks.json, the world waits for them and builds once", async () => {
+    let calls = 0;
+    const { world } = await setup(false, { "blocks.json": { version: 1, ores: [{ material: "iron_ore", rarity: 0.5 }] } }, () => calls++);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(world.worldExtras().ores.length).toBe(1);
+    const first = calls;
+    expect(first).toBeGreaterThan(0);
+    world.regenerate();
+    expect(calls).toBe(first * 2); // regenerate builds it all again, so the start built it only once
   });
   it("a game without blocks.json starts fine", async () => {
     const { world } = await setup(false);

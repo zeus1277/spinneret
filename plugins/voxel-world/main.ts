@@ -128,14 +128,21 @@ export class VoxelWorld extends Node3D {
     });
     this.defineItems();
     this.lookTable.needsUpdate = true;
-    if (this.blocks)
-      loadJSON<ContentFile>(this.blocks).then(
-        (d) => this.addContent(d),
-        () => {}, // no blocks.json: nothing of your own yet
-      );
     this.sim = new Simulation(this.grid, { canUse: (x, y, z) => this.shown.has(`${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)},${Math.floor(z / CHUNK)}`) });
     this.started = true;
-    this.update(1);
+    if (this.blocks) {
+      // The game's blocks.json can add ores, rocks and trees, so the world waits for it before building
+      // (instead of building everything twice).
+      this.waitingForContent = true;
+      const go = () => {
+        this.waitingForContent = false;
+        this.update(1);
+      };
+      loadJSON<ContentFile>(this.blocks).then(
+        (d) => (this.addContent(d), go()),
+        go, // no blocks.json: nothing of your own yet
+      );
+    } else this.update(1);
   }
 
   override _engineProcess(delta: number): void {
@@ -167,7 +174,9 @@ export class VoxelWorld extends Node3D {
    * Build the nearest missing chunks (a few per frame; on start, everything within `startRadius` chunks so the
    * player has ground at once), and drop chunks well outside the view.
    */
+  private waitingForContent = false;
   private update(startRadius: number) {
+    if (this.waitingForContent) return;
     const f = this.followed();
     const at = f ? this.object3d.worldToLocal(f.object3d.getWorldPosition(new THREE.Vector3())) : new THREE.Vector3();
     const size = CHUNK * VOXEL;
@@ -504,7 +513,7 @@ export class VoxelWorld extends Node3D {
     for (const o of d.ores ?? []) this.addOre(o.material, o);
     for (const r of d.rocks ?? []) this.addRock(r.material, r);
     for (const t of d.trees ?? []) this.addTree(t.wood, t.leaves, t);
-    if (d.ores?.length || d.rocks?.length || d.trees?.length) this.regenerate();
+    if ((d.ores?.length || d.rocks?.length || d.trees?.length) && this.shown.size) this.regenerate();
   }
 
   // ---- your own blocks ----
