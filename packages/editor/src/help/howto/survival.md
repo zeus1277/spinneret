@@ -26,8 +26,10 @@ export default class Pickup extends Area2D {
 `add` returns how many didn't fit, so a full backpack never eats items.
 
 ## How do I show what's in the inventory?
-<!-- keywords: inventory ui, hud, item count, show items, inventory screen -->
-Listen for `changed` and redraw. Here a Label lists everything:
+<!-- keywords: inventory ui, hud, item count, show items, inventory screen, hotbar -->
+For a ready-made hotbar and Minecraft-style inventory screen (E to open, drag stacks, a creative item list), turn on the **Inventory UI** plugin in the Plugins menu and add its **Hotbar** and **InventoryScreen** nodes.
+
+To draw your own, listen for `changed` and redraw. Here a Label lists everything:
 
 ```ts
 import { Label, Inventory, Items } from "@engine/runtime";

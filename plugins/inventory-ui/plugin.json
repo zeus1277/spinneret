@@ -1,0 +1,10 @@
+{
+  "id": "inventory-ui",
+  "name": "Inventory UI",
+  "version": "0.1.0",
+  "author": "Spinneret",
+  "description": "A ready-made hotbar and inventory screen for any game: pick what's in your hand with 1–9 or the mouse wheel, press E to open the bag, move stacks like Minecraft, and grab anything from a creative item list.",
+  "main": "main.ts",
+  "help": ["help/inventory-ui.md"],
+  "icons": { "Hotbar": "🎒", "InventoryScreen": "🗃️" }
+}
