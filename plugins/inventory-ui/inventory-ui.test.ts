@@ -112,3 +112,21 @@ describe("InventoryScreen", () => {
     expect(screen.held).toBe(null);
   });
 });
+
+describe("the toggle key", () => {
+  it("opens and closes with its action, even with no page to draw on", () => {
+    const { screen } = setup();
+    Input.setActions({ inventory: ["KeyE"] });
+    Input.pressAction("inventory");
+    screen._engineProcess();
+    expect(screen.isOpen).toBe(true);
+    screen._engineProcess(); // still held: no change
+    expect(screen.isOpen).toBe(true);
+    Input.releaseAction("inventory");
+    screen._engineProcess();
+    Input.pressAction("inventory");
+    screen._engineProcess();
+    expect(screen.isOpen).toBe(false);
+    Input.releaseAction("inventory");
+  });
+});

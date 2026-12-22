@@ -334,7 +334,9 @@ export class InventoryScreen extends Control {
     // the toggle key: the action if the game defined it, otherwise E
     const known = this.toggleAction && this.toggleAction in Input.getActions();
     const down = known ? Input.isActionPressed(this.toggleAction) : Input.isKeyPressed("KeyE");
-    if (down && !this.wasDown && !(this.element?.querySelector(".search") === document.activeElement && this._open)) this.toggle();
+    // (typing E in the creative search box doesn't close it)
+    const typing = this._open && typeof document !== "undefined" && !!this.element && this.element.querySelector(".search") === document.activeElement;
+    if (down && !this.wasDown && !typing) this.toggle();
     this.wasDown = down;
   }
   override detachTree(): void {
