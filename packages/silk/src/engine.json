@@ -1348,6 +1348,7 @@
     "removeChild",
     "removeFromGroup",
     "script",
+    "setSlot",
     "size",
     "slots",
     "startWith",
