@@ -4,6 +4,9 @@
  * Moving something out of here means documenting it.
  */
 export const INTERNAL: Record<string, string> = {
+  ControlStyle: "UI nodes: the object a node's style is (use node.style)",
+  styleToCSS: "UI nodes: style names → CSS",
+  STYLE_KEYS: "UI nodes: the list of style names (Inspector, checks)",
   registerSilkLines: "script loader: a compiled Silk script's line map",
   silkLocation: "error messages: which Silk line an error came from",
   attachDebugger: "the Play tab connects to the editor's Debugger panel (see How do I… → Debugging)",

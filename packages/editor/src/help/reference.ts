@@ -860,7 +860,26 @@ tree.set("moving", Math.abs(this.velocity.x) > 1);`,
       offset: "Distance from that anchor, in pixels.",
       size: "Width and height (0 = fit the content).",
       visible: "Show or hide it.",
+      style: "How it looks: background, textColor, borderColor, borderWidth, radius, padding, fontSize, font, bold, shadow and opacity. Set only what you want to change; the rest stays the node's own look (or the theme's). In code: `$PlayButton.style.background = \"gold\"`.",
+      classes: "CSS classes, space-separated (`danger big`). The theme's `.danger` style applies to it, and so does your own CSS. Every UI node also has the class `sp-` and its type, like `sp-Button`.",
     },
+    methods: [
+      { name: "style", signature: "style.background = \"gold\"", doc: "Change one part of how it looks while the game runs (any of the style names). Set it to None/undefined to go back to the node's own look." },
+      { name: "computedStyle", signature: "computedStyle(): StyleValues", doc: "The style it ends up with: the theme for its type, then for its classes, then its own style." },
+      { name: "refreshStyle", signature: "refreshStyle(): void", doc: "Put the style on screen again (it happens by itself when the style, classes or theme change)." },
+    ],
+    example: `const play = this.getNode<Button>("PlayButton")!;
+play.style.background = "gold";
+play.style.radius = 12;
+this.getNode<Label>("Warning")!.classes = "danger";`,
+  },
+  {
+    name: "HtmlBox",
+    extends: "Control",
+    kind: "node",
+    summary: "Your own HTML, for when the other UI nodes aren't enough: a table, a card, a credits page. Style it with its style, the theme, or your own CSS.",
+    props: { html: "The HTML inside it.", clickable: "Let the mouse click things inside it (links, buttons). Off: clicks go through to the game." },
+    example: `this.getNode<HtmlBox>("Credits")!.html = "<h2>Made by Zeus</h2><p>Thanks for playing!</p>";`,
   },
   { name: "Label", extends: "Control", kind: "node", summary: "Text on screen.", props: { text: "What it says.", fontSize: "Text size.", color: "Text colour." }, example: `this.getNode<Label>("Score")!.text = \`Coins: \${coins}\`;` },
   {
@@ -996,6 +1015,23 @@ const path = grid.findPath(this.globalPosition, player.globalPosition);`,
     summary: "Load any text file from the project, e.g. a level written as text or a list of names.",
     methods: [{ name: "loadText", signature: "loadText(path: string): Promise<string>", doc: "The file's text. Fails if the file doesn't exist." }],
     example: `const rows = (await loadText("levels/level1.txt")).split("\\n");`,
+  },
+  {
+    name: "Theme",
+    kind: "api",
+    summary: "The game's theme: one style for every UI node of a type (\"Button\", \"Label\", \"Control\" for all of them) or with a class (\".danger\"). A node's classes win over its type, and its own style wins over both. Pick a theme file in Project Settings → General → Look, and it's used before the first scene.",
+    methods: [
+      { name: "set", signature: "Theme.set(theme: Record<string, StyleValues>): void", doc: "Use this theme now (every UI node restyles itself)." },
+      { name: "load", signature: "Theme.load(path: string): Promise<void>", doc: "Load a theme file (JSON) and use it." },
+      { name: "get", signature: "Theme.get(): Record<string, StyleValues>", doc: "The theme in use." },
+      { name: "clear", signature: "Theme.clear(): void", doc: "No theme: every node goes back to its own look." },
+      { name: "styleFor", signature: "Theme.styleFor(types: string[], classes: string[]): StyleValues", doc: "The theme's style for a node of these types with these classes." },
+      { name: "changed", signature: "Theme.changed: Signal", doc: "Fires when the theme changes." },
+    ],
+    example: `import { Theme } from "@engine/runtime";
+
+// a dark mode button in a settings menu
+Theme.set({ Button: { background: "#222", textColor: "#eee" }, Label: { textColor: "#eee" } });`,
   },
   {
     name: "SaveData",

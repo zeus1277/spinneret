@@ -94,6 +94,76 @@ function ShaderParamsEditor({ node, value, onChange }: { node: Node; value: Reco
 
 type EditorProps = { def: PropDef; value: unknown; onChange(v: unknown): void; files: string[] };
 
+/** A UI node's style: each look on its own row; empty rows keep the node's own look (or the theme's). */
+function StyleEditor({ value, onChange }: { value: unknown; onChange(v: unknown): void }) {
+  const v = JSON.parse(JSON.stringify(value ?? {})) as Record<string, unknown>;
+  const set = (k: string, x: unknown) => {
+    const next = { ...v };
+    if (x === undefined || x === "" || x === null) delete next[k];
+    else next[k] = x;
+    onChange(next);
+  };
+  const colorRow = (k: string, label: string) => (
+    <div className="style-row" key={k}>
+      <span>{label}</span>
+      {v[k] !== undefined ? (
+        <>
+          <input type="color" value={toHex(v[k])} onChange={(e) => set(k, e.target.value)} />
+          <span className="x" title="Clear" onClick={() => set(k, undefined)}>×</span>
+        </>
+      ) : (
+        <button className="small" onClick={() => set(k, k === "textColor" ? "#ffffff" : "#334466")}>set</button>
+      )}
+    </div>
+  );
+  const numRow = (k: string, label: string, start: number) => (
+    <div className="style-row" key={k}>
+      <span>{label}</span>
+      {v[k] !== undefined ? (
+        <>
+          <NumberInput value={v[k] as number} onChange={(n) => set(k, n)} />
+          <span className="x" title="Clear" onClick={() => set(k, undefined)}>×</span>
+        </>
+      ) : (
+        <button className="small" onClick={() => set(k, start)}>set</button>
+      )}
+    </div>
+  );
+  return (
+    <div className="style-editor">
+      {colorRow("background", "Background")}
+      {colorRow("textColor", "Text")}
+      {colorRow("borderColor", "Border")}
+      {numRow("borderWidth", "Border width", 1)}
+      {numRow("radius", "Rounded", 8)}
+      {numRow("padding", "Padding", 8)}
+      {numRow("fontSize", "Text size", 18)}
+      <div className="style-row">
+        <span>Font</span>
+        <input value={(v.font as string) ?? ""} placeholder="(normal)" onChange={(e) => set("font", e.target.value)} />
+      </div>
+      <div className="style-row">
+        <span>Bold</span>
+        <select value={v.bold === undefined ? "" : v.bold ? "yes" : "no"} onChange={(e) => set("bold", e.target.value === "" ? undefined : e.target.value === "yes")}>
+          <option value="">(normal)</option>
+          <option value="yes">yes</option>
+          <option value="no">no</option>
+        </select>
+      </div>
+      <div className="style-row">
+        <span>Shadow</span>
+        <select value={(v.shadow as string) ?? ""} onChange={(e) => set("shadow", e.target.value || undefined)}>
+          <option value="">(normal)</option>
+          <option value="none">none</option>
+          <option value="soft">soft</option>
+          <option value="strong">strong</option>
+        </select>
+      </div>
+      {numRow("opacity", "Opacity", 1)}
+    </div>
+  );
+}
+
 export function PropEditor({ def, value, onChange, files, node }: EditorProps & { node: Node }) {
   switch (def.kind) {
     case "layers": {
@@ -149,6 +219,8 @@ export function PropEditor({ def, value, onChange, files, node }: EditorProps & 
         </select>
       );
     }
+    case "style":
+      return <StyleEditor value={value} onChange={onChange} />;
     case "vector3": {
       const v = value as number[];
       return (

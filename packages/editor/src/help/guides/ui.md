@@ -23,6 +23,14 @@ export default class Hud extends Panel {
 }
 ```
 
+## How UI looks
+
+Every UI node has a **Style** in the Inspector: background, text colour, border, rounded corners, padding, text size, font, bold, shadow and opacity. Set only what you want to change.
+
+To give the whole game one look, use a **theme** (Project Settings ▸ General ▸ Look): one style for all Buttons, all Labels, or every node with a class like `danger`. A node's classes win over its type, and its own Style wins over both.
+
+UI is real HTML underneath. If you know CSS, add your own `.css` files in the same place and style the `sp-Button`, `sp-Label`… classes or your own. For anything the nodes can't do, an **HtmlBox** shows your own HTML.
+
 ## Pause menus
 
 Set the menu's **Process Mode** to `whenPaused` and hide it. Then:

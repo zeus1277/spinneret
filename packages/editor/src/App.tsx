@@ -78,6 +78,10 @@ export type ProjectActions = {
   setAutoload(list: Autoload[]): Promise<void>;
   mainScene: string;
   setMainScene(path: string): Promise<void>;
+  /** The project's theme file and its own CSS files (Project Settings → Look). */
+  theme: string;
+  styles: string[];
+  setLook(theme: string, styles: string[]): Promise<void>;
   /** The project's plugins and the official library (see the Plugins window). */
   plugins: PluginList | null;
   setPluginEnabled(id: string, on: boolean): Promise<void>;
@@ -449,6 +453,9 @@ export function App({ store, tabs, project, anim, log }: AppProps) {
           onAutoload={(next) => project.setAutoload(next).catch((e) => alert(String(e)))}
           mainScene={project.mainScene}
           onMainScene={(p) => project.setMainScene(p).catch((e) => alert(String(e)))}
+          theme={project.theme}
+          styles={project.styles}
+          onLook={(t, st) => project.setLook(t, st).catch((e) => alert(String(e)))}
           files={project.files}
           initialTab={settingsTab}
           readText={project.readText}

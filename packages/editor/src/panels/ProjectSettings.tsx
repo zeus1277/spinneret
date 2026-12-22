@@ -56,6 +56,10 @@ type Props = {
   onAutoload(next: Autoload[]): void;
   mainScene: string;
   onMainScene(path: string): void;
+  /** The game's look: a theme file (.json) and its own CSS files. */
+  theme?: string;
+  styles?: string[];
+  onLook?(theme: string, styles: string[]): void;
   files: string[];
   initialTab?: "input" | "autoload" | "general";
   /** For "what uses this action" and adding handlers to scripts. */
@@ -63,6 +67,16 @@ type Props = {
   writeText?(path: string, text: string): Promise<void>;
   /** Open a script at a line. */
   openAt?(path: string, line: number): void;
+};
+
+/** A theme to start from: every UI node in one look. */
+const STARTER_THEME = {
+  Control: { font: "system-ui" },
+  Button: { background: "#2a3a5a", textColor: "#ffffff", radius: 8, padding: 10, borderColor: "#ffffff40", shadow: "soft" },
+  Label: { textColor: "#ffffff" },
+  Panel: { radius: 10 },
+  ".title": { fontSize: 32, bold: true },
+  ".danger": { background: "#a83232" },
 };
 
 const SILK_CONTROLS = `# Controls in code (advanced). This runs for the whole game (it's an autoload).
@@ -160,7 +174,7 @@ function ActionUses(props: {
 }
 
 /** Project Settings → Input Map: name your actions and choose which keys/buttons trigger them. */
-export function ProjectSettings({ input, onChange, onClose, autoload, onAutoload, mainScene, onMainScene, files, initialTab, readText, writeText, openAt }: Props) {
+export function ProjectSettings({ input, onChange, onClose, autoload, onAutoload, mainScene, onMainScene, theme = "", styles = [], onLook, files, initialTab, readText, writeText, openAt }: Props) {
   const [tab, setTab] = useState<"input" | "autoload" | "general">(initialTab ?? "input");
   const [listening, setListening] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
@@ -236,6 +250,43 @@ export function ProjectSettings({ input, onChange, onClose, autoload, onAutoload
               </select>
             </div>
             <p className="hint">▶ Play (F5) and exported games start here. “Play scene” (F6) runs the scene you're editing.</p>
+            <h4>Look</h4>
+            <div className="prop">
+              <span>Theme</span>
+              <select value={theme} onChange={(e) => onLook?.(e.target.value, styles)}>
+                <option value="">none</option>
+                {files
+                  .filter((f) => f.endsWith(".json") && !f.endsWith(".scene.json") && f !== "project.json")
+                  .map((f) => (
+                    <option key={f}>{f}</option>
+                  ))}
+              </select>
+              <button
+                className="small"
+                disabled={!writeText || files.includes("theme.json")}
+                title="Make a theme.json to start from"
+                onClick={async () => {
+                  await writeText?.("theme.json", JSON.stringify(STARTER_THEME, null, 2) + "\n");
+                  onLook?.("theme.json", styles);
+                }}
+              >
+                ＋ New theme
+              </button>
+            </div>
+            <p className="hint">A theme styles every button, label and panel in the game at once. See Help → “How do I make a theme for my whole game?”</p>
+            <div className="prop">
+              <span>Your own CSS</span>
+              <div>
+                {files
+                  .filter((f) => f.endsWith(".css"))
+                  .map((f) => (
+                    <label key={f} className="check">
+                      <input type="checkbox" checked={styles.includes(f)} onChange={(e) => onLook?.(theme, e.target.checked ? [...styles, f] : styles.filter((x) => x !== f))} /> {f}
+                    </label>
+                  ))}
+                {!files.some((f) => f.endsWith(".css")) && <span className="hint small">No .css files in the project yet.</span>}
+              </div>
+            </div>
           </div>
         )}
         {tab === "input" && (

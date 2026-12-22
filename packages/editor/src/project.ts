@@ -330,6 +330,8 @@ export async function openProject(
     input: projectJson.input!,
     autoload: projectJson.autoload ?? [],
     mainScene: projectJson.mainScene,
+    theme: typeof projectJson.theme === "string" ? projectJson.theme : "",
+    styles: Array.isArray(projectJson.styles) ? (projectJson.styles as string[]) : [],
     type: projectJson.type === "2d" ? "2d" : "3d",
     display: projectJson.display as ProjectActions["display"],
     async setInput(input: InputMap) {
@@ -367,6 +369,12 @@ export async function openProject(
       tabs.open(`plugins/${id}/node.silk`);
       refresh();
       return id;
+    },
+    /** The project's look: its theme file and its own CSS files (both used when the game plays). */
+    async setLook(theme: string, styles: string[]) {
+      projectJson = { ...projectJson, theme: theme || undefined, styles: styles.length ? styles : undefined };
+      await writeText("project.json", JSON.stringify(projectJson, null, 2) + "\n");
+      refresh();
     },
     async setMainScene(mainScene: string) {
       projectJson = { ...projectJson, mainScene };

@@ -12,9 +12,8 @@ first, then become engine plugins or standard features — the way Fortnite driv
 2. **Loom → Send to game** — done: a voxel model becomes one of the game's own blocks (1 m, with an item, mined whole
    with the tool you choose) or a blueprint (any size), written into the game's blocks.json and loaded by Voxel World.
    Still to do: props (lanterns, barrels, signs as full-detail models) placed as items.
-3. **UI styling** — a style on every UI node (colours, borders, rounded corners, fonts, shadows) set in the Inspector or
-   from Silk; themes that style the whole game at once; for web developers, real `.css` files (each node gets a CSS
-   class) and a raw HTML node.
+3. **UI styling** — done: a Style on every UI node (Inspector and Silk), themes for the whole game (Project Settings ▸
+   Look, `Theme.set`), classes, your own .css files, and the HtmlBox node.
 4. **The block library** (Voxel Valley) — textured ground (grass blades, stone speckles and cracks, wood grain, colour
    changes from voxel to voxel) and lots of mineable, craftable and decorative blocks, mostly made in Loom.
 5. **Particle editor** — design effects (smoke, fire, footprints, sparks, dust) and see them live, saved as reusable

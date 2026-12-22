@@ -1,5 +1,16 @@
 import { Node, type PropDef } from "../Node";
 import { Signal } from "../Signal";
+import { ControlStyle, Theme, styleToCSS, type StyleValues } from "./style";
+
+/** Every UI node alive, so a theme change can restyle them all. */
+const live = new Set<WeakRef<Control>>();
+Theme.changed.connect(() => {
+  for (const r of [...live]) {
+    const c = r.deref();
+    if (c) c.refreshStyle();
+    else live.delete(r);
+  }
+});
 
 export type Anchor =
   | "top-left" | "top" | "top-right"
@@ -24,9 +35,15 @@ export class Control extends Node {
     { name: "offset", kind: "vector2" },
     { name: "size", kind: "vector2" },
     { name: "visible", kind: "boolean" },
+    { name: "style", kind: "style" },
+    { name: "classes", kind: "string" },
   ];
 
   readonly element: HTMLElement | null;
+  private _style = new ControlStyle(() => this.refreshStyle());
+  private _classes: string[] = [];
+  /** What the element looked like before a style changed it (so clearing the style brings it back). */
+  private original: Record<string, string> = {};
   private _anchor: Anchor = "top-left";
   private _offset: [number, number] = [0, 0];
   private _size: [number, number] = [0, 0];
@@ -41,6 +58,64 @@ export class Control extends Node {
       (this.element as HTMLElement & { __node?: Node }).__node = this;
     }
     this.layout();
+    if (typeof WeakRef !== "undefined") live.add(new WeakRef(this));
+    this.applyClasses();
+  }
+
+  /**
+   * How it looks: background, textColor, borderColor, borderWidth, radius, padding, fontSize, font, bold, shadow,
+   * opacity. Set keys one by one (`style.background = "gold"`) or give a whole style. It wins over the theme.
+   */
+  get style(): ControlStyle {
+    return this._style;
+  }
+  set style(s: StyleValues | ControlStyle | null) {
+    this._style.assign(s instanceof ControlStyle ? s.toJSON() : s);
+  }
+  /** CSS classes, space-separated ("danger big"): the theme's ".danger" styles apply, and so does your own CSS. */
+  get classes(): string {
+    return this._classes.join(" ");
+  }
+  set classes(c: string) {
+    this._classes = String(c ?? "").split(/\s+/).filter(Boolean);
+    this.applyClasses();
+    this.refreshStyle();
+  }
+  /** This node's type names, most general first (Control, …, Button). */
+  private typeNames(): string[] {
+    const out: string[] = [];
+    for (let k = this.constructor as typeof Control & { typeName?: string }; k && k !== (Node as unknown); k = Object.getPrototypeOf(k)) {
+      if (Object.prototype.hasOwnProperty.call(k, "typeName") && k.typeName) out.unshift(k.typeName);
+    }
+    return out.filter((n) => n !== "Node");
+  }
+  private applyClasses(): void {
+    if (this.element) this.element.className = [...this.typeNames().map((n) => "sp-" + n), ...this._classes].join(" ");
+  }
+  /** Set part of the node's own look (kept underneath any style that covers it). */
+  protected setLook(cssKey: string, value: string): void {
+    if (!this.element) return;
+    if (cssKey in this.original) this.original[cssKey] = value;
+    else (this.element.style as unknown as Record<string, string>)[cssKey] = value;
+  }
+  /** The style it ends up with: the theme for its types, then for its classes, then its own. */
+  computedStyle(): StyleValues {
+    return { ...Theme.styleFor(this.typeNames(), this._classes), ...this._style.toJSON() };
+  }
+  /** Put the style on the element (happens by itself when the style, classes or theme change). */
+  refreshStyle(): void {
+    const el = this.element;
+    if (!el) return;
+    const css = styleToCSS(this.computedStyle());
+    const st = el.style as unknown as Record<string, string>;
+    for (const k of Object.keys(this.original)) if (!(k in css)) {
+      st[k] = this.original[k];
+      delete this.original[k];
+    }
+    for (const [k, v] of Object.entries(css)) {
+      if (!(k in this.original)) this.original[k] = st[k] ?? "";
+      st[k] = v;
+    }
   }
 
   get anchor(): Anchor {
@@ -115,6 +190,7 @@ export class Control extends Node {
   /** Put this element inside the nearest parent Control's element (top-level ones go on the UI layer). */
   override attachTree(): void {
     if (!this.element) return super.attachTree();
+    this.refreshStyle(); // the theme may have been set before this node was made
     let p = this.parent;
     while (p && !(p instanceof Control)) p = p.parent;
     if (p?.element) p.element.appendChild(this.element);
@@ -164,14 +240,14 @@ export class Label extends Control {
   }
   set fontSize(n: number) {
     this._fontSize = Number(n) || 24;
-    if (this.element) this.element.style.fontSize = `${this._fontSize}px`;
+    this.setLook("fontSize", `${this._fontSize}px`);
   }
   get color(): string {
     return this._color;
   }
   set color(c: string) {
     this._color = c;
-    if (this.element) this.element.style.color = c;
+    this.setLook("color", c);
   }
 }
 
@@ -219,7 +295,7 @@ export class Button extends Control {
   }
   set fontSize(n: number) {
     this._fontSize = Number(n) || 18;
-    if (this.element) this.element.style.fontSize = `${this._fontSize}px`;
+    this.setLook("fontSize", `${this._fontSize}px`);
   }
 }
 
@@ -233,7 +309,7 @@ export class Panel extends Control {
 
   constructor() {
     super("div");
-    if (this.element) this.element.style.borderRadius = "6px";
+    this.setLook("borderRadius", "6px");
     this.color = "#000000";
     this.opacity = 0.5;
   }
@@ -242,7 +318,7 @@ export class Panel extends Control {
     const a = Math.round(Math.min(1, Math.max(0, this._opacity)) * 255)
       .toString(16)
       .padStart(2, "0");
-    this.element.style.background = `${this._color}${a}`;
+    this.setLook("background", `${this._color}${a}`);
   }
   get color(): string {
     return this._color;
@@ -312,5 +388,36 @@ export class ProgressBar extends Control {
   set color(c: string) {
     this._color = c;
     if (this.fill) this.fill.style.background = c;
+  }
+}
+
+/**
+ * Your own HTML, for when the other UI nodes aren't enough: a table, a styled card, an embedded video. Style it
+ * with `style`, a theme, or your own CSS (its classes and the `sp-HtmlBox` class).
+ */
+export class HtmlBox extends Control {
+  static override readonly typeName: string = "HtmlBox";
+  static override props: PropDef[] = [...Control.props, { name: "html", kind: "string" }, { name: "clickable", kind: "boolean" }];
+  private _html = "";
+  private _clickable = false;
+  constructor() {
+    super("div");
+    this.html = "<b>Hello</b> from HTML";
+  }
+  /** The HTML inside it. */
+  get html(): string {
+    return this._html;
+  }
+  set html(h: string) {
+    this._html = String(h ?? "");
+    if (this.element) this.element.innerHTML = this._html;
+  }
+  /** Let the mouse click things inside it (links, buttons). Off: clicks go through to the game. */
+  get clickable(): boolean {
+    return this._clickable;
+  }
+  set clickable(c: boolean) {
+    this._clickable = !!c;
+    if (this.element) this.element.style.pointerEvents = this._clickable ? "auto" : "";
   }
 }

@@ -386,3 +386,8 @@ button.brand { background: none; border: 0; padding: 0 4px; font-size: 16px; }
 .menu-label { flex: 1; }
 .menu-key { color: var(--muted, #8a93a6); font-size: 11px; }
 .menu-sep { height: 1px; background: var(--line); margin: 4px 0; }
+.style-editor { display: flex; flex-direction: column; gap: 3px; width: 100%; }
+.style-row { display: flex; align-items: center; gap: 6px; }
+.style-row > span:first-child { width: 86px; color: #9aa3b5; font-size: 12px; flex: none; }
+.style-row input:not([type=color]), .style-row select { flex: 1; min-width: 0; }
+.style-row .x { cursor: pointer; color: #9aa3b5; }

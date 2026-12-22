@@ -42,6 +42,12 @@ async function main() {
     input: info.project?.input,
     display: info.project?.display,
     autoload: info.project?.autoload,
+    theme: info.project?.theme,
+    styles: info.project?.styles,
+    fetchText: async (p) => {
+      const r = await fetch(fileUrl(p));
+      return r.ok ? r.text() : null;
+    },
     name: info.project?.name,
     debug: true,
     // The editor's Debugger panel listens on this.

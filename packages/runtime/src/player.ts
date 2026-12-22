@@ -8,6 +8,7 @@ import { Viewport } from "./Viewport";
 import { PhysicsWorld, sceneHasPhysics } from "./physics/PhysicsWorld";
 import { PhysicsWorld2D, sceneHas2DPhysics } from "./physics2d/PhysicsWorld2D";
 import { Input } from "./input/Input";
+import { Theme } from "./ui/style";
 import { debugStats } from "./debug/debugDraw";
 import { attachDebugger, type DebugPort } from "./debugger";
 import type { DisplaySettings } from "./display";
@@ -19,6 +20,12 @@ export type PlayerOptions = {
   scenePath: string;
   /** Reads a scene file (and any prefab it uses) by project-relative path. */
   fetchJSON: FetchSceneJSON;
+  /** Reads a project text file (for the project's own CSS). */
+  fetchText?: (path: string) => Promise<string | null>;
+  /** The project's theme file (JSON), applied before the first scene. */
+  theme?: string;
+  /** The project's own CSS files, added to the page. */
+  styles?: string[];
   loadScript: ScriptLoader;
   /** Action map from project.json (defaults if missing). */
   input?: InputMap;
@@ -49,6 +56,24 @@ export async function runPlayer(opts: PlayerOptions): Promise<{ stop(): void; tr
       if (physics2d && !game.tree.physics2d) (game.tree.physics2d = physics2d).addTree(game.root);
     }
   };
+  // The project's look: its theme and its own CSS, before anything is shown.
+  let css: HTMLStyleElement | null = null;
+  if (opts.theme) {
+    try {
+      const data = await opts.fetchJSON(opts.theme);
+      if (data) Theme.set(data as unknown as Record<string, never>);
+      else console.warn(`The theme file "${opts.theme}" wasn't found.`);
+    } catch (e) {
+      console.warn(`The theme "${opts.theme}" couldn't be used: ${(e as Error).message}`);
+    }
+  }
+  if (opts.styles?.length && opts.fetchText && typeof document !== "undefined") {
+    const texts = await Promise.all(opts.styles.map((p) => opts.fetchText!(p).catch(() => null)));
+    css = document.createElement("style");
+    css.dataset.spinneret = "styles";
+    css.textContent = texts.filter(Boolean).join("\n");
+    document.head.appendChild(css);
+  }
   game = await createGameRuntime({ fetchJSON: opts.fetchJSON, loadScript: opts.loadScript, autoload: opts.autoload, ensurePhysics });
   await game.changeScene(opts.scenePath);
   await ensurePhysics(game.root);
@@ -138,6 +163,8 @@ export async function runPlayer(opts: PlayerOptions): Promise<{ stop(): void; tr
       physics2d?.dispose();
       detachInput();
       Input.setPointerMapper(null);
+      css?.remove();
+      if (opts.theme) Theme.clear();
     },
   };
 }
