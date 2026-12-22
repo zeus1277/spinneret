@@ -1,6 +1,6 @@
 # Voxel World
 
-<!-- keywords: survival, creative, tool tier, pickaxe, shovel, ore, iron, coal, inventory, voxel world, tiny voxels, water, lakes, bucket, fire, sand, gravel, falling sand, living world, flowing water, micro voxels, lay of the land, minecraft, dig, build, blueprint, prefab, chisel, shape tools, cylinder, cone, roof, wall, blocks, biomes -->
+<!-- keywords: path, paths, curve, curved wall, row, lay in a row, bend, track, rails, road, fence, sweep, survival, creative, tool tier, pickaxe, shovel, ore, iron, coal, inventory, voxel world, tiny voxels, water, lakes, bucket, fire, sand, gravel, falling sand, living world, flowing water, micro voxels, lay of the land, minecraft, dig, build, blueprint, prefab, chisel, shape tools, cylinder, cone, roof, wall, blocks, biomes -->
 
 A world made of tiny voxels, 0.25 m cubes, so a 1 m block is 4 × 4 × 4. The ground and everything you build are made of the same voxels, like *Lay of the Land*. The world comes from a seed and has:
 
@@ -99,6 +99,74 @@ on press build:
 - `blueprint_names()` lists them. `export_blueprint(name)` gives JSON text to share, and `import_blueprint(json)` adds one.
 
 Air in a blueprint doesn't carve away what's already there.
+
+## Paths and curves
+
+Lay things in a row, and bend the row into a curve: walls, roads, fences, pipes, train track. A path goes from cell `a` to cell `b` and, if you give a `bend` cell, curves so it passes through it (the bend is the middle of the curve). Height goes smoothly from `a` to `b`. Paths can be up to 256 cells long.
+
+- `build_path(a, b, bend, what, options)` builds along it (only into empty space) and returns the curve. `bend` can be `None` for a straight row.
+  - If `what` is a **material**, it lays a solid ribbon. `options` can set `{"width": 3, "height": 4}` (both 1 by default): a curved wall is width 1 and a few tall, a road is a few wide and 1 tall.
+  - If `what` is a **blueprint's name**, the blueprint is swept along the curve: its length runs along the path and repeats, its width goes across (centred on the path) and its height goes up. Save a short piece of track, fence or decorated wall as a blueprint, then lay it along any curve.
+- `preview_path(a, b, bend, what, options)` shows it see-through first (red in survival when something's missing). `hide_preview()` hides it.
+- `remove_path(a, b, bend, options)` carves the same ribbon out (`{"width": 3, "height": 2}`, or `{"what": "Track"}` for a blueprint's size).
+- `path_cost(...)` says what a path is made of and `path_missing(...)` what's missing from the inventory (same arguments as `build_path`). In survival a path needs everything first, like a blueprint.
+- `path(a, b, bend)` gives the curve without building anything. A curve has `length` (in cells), `at(t)` (the point at `t`, 0 at the start to 1 at the end), `at_distance(d)`, `direction(t)`, `points(step)` and `to_json()` (keep it in a save, and get it back with `VoxelPath.from(data)` in TypeScript).
+
+Rows and curves with two keys: **R** starts a row (the next click sets where it ends), **C** bends it towards where you're aiming, and a click builds it. Right-click cancels.
+
+```silk
+extends CharacterBody3D
+
+# R: start a row here.  C: bend it.  Click: build.  Right-click: cancel.
+start = None
+end = None
+bend = None
+bending = False
+what = "brick"
+
+def aimed():
+    aim = $"../World".aim($Camera3D, 30)
+    return aim.place if aim else None
+
+every frame:
+    if start == None:
+        return
+    spot = aimed()
+    if spot == None:
+        return
+    if bending:
+        bend = spot
+    elif end == None:
+        $"../World".preview_path(start, spot, None, what, {"height": 3})
+        return
+    $"../World".preview_path(start, end, bend, what, {"height": 3})
+
+on press row:          # R
+    start = aimed()
+    end = None
+    bend = None
+    bending = False
+
+on press curve:        # C
+    if end != None:
+        bending = True
+
+on press build:        # left click
+    if start == None:
+        return
+    if end == None:
+        end = aimed()
+        return
+    $"../World".build_path(start, end, bend, what, {"height": 3})
+    $"../World".hide_preview()
+    start = None
+
+on press cancel:       # right click
+    start = None
+    $"../World".hide_preview()
+```
+
+Add `row` (R), `curve` (C), `build` (left mouse) and `cancel` (right mouse) to the Input Map.
 
 ## The living world
 

@@ -12,7 +12,12 @@ import { Inventory, Items, Node3D, PhysicsWorld, Signal, definePlugin, type Prop
 import { CHUNK, COLORS, DIG, MATERIALS, VOXEL, VoxelGrid, flatGenerator, materialId, materialName, standardGenerator, type ChunkGenerator, type Voxel } from "./grid";
 import { KIND, makePalette, meshChunk, meshVoxels, type Palette } from "./mesher";
 import { box, cone, cube, cylinder, roof, sphere, wall } from "./shapes";
-import { blueprintFromJSON, capture, voxelsOf, type Blueprint } from "./blueprint";
+import { blueprintFromJSON, capture, sweepable, voxelsOf, type Blueprint } from "./blueprint";
+import { VoxelPath, ribbonCells, sweepCells } from "./path";
+
+export { VoxelPath } from "./path";
+/** Options for paths: how wide and tall a ribbon of a material is (a blueprint brings its own size). */
+export type PathOptions = { width?: number; height?: number };
 import { Simulation } from "./sim";
 
 type V3 = { x: number; y: number; z: number };
@@ -449,6 +454,63 @@ export class VoxelWorld extends Node3D {
     return this.removeList(this.shapeCells(kind, a, b, hollow), "remove", a);
   }
 
+  // ---- paths ----
+
+  /** The curve from cell a to cell b, bent to pass through `bend` (null or left out: straight). Up to 256 cells long. */
+  path(a: V3, b: V3, bend: V3 | null = null): VoxelPath {
+    return new VoxelPath(a, b, bend);
+  }
+  /**
+   * The voxels a path puts down: `what` is a blueprint's name (swept along the curve) or a material (a ribbon
+   * `width` cells across and `height` tall).
+   */
+  pathCells(a: V3, b: V3, bend: V3 | null, what: string | number, options: PathOptions = {}): { x: number; y: number; z: number; m: number }[] {
+    const p = this.path(a, b, bend);
+    if (typeof what === "string" && this.blueprints.has(what)) return sweepCells(p, sweepable(this.blueprint(what))).map((v) => ({ ...v.cell, m: v.m }));
+    const m = materialId(what);
+    return ribbonCells(p, options.width ?? 1, options.height ?? 1).map((c) => ({ ...c, m }));
+  }
+  /** Everything a path is made of: { brick: 40 }. */
+  pathCost(a: V3, b: V3, bend: V3 | null, what: string | number, options: PathOptions = {}): Record<string, number> {
+    return this.tally(this.pathCells(a, b, bend, what, options).map((v) => v.m));
+  }
+  /** What's missing from the inventory to build a path ({} when you have it all, or in creative). */
+  pathMissing(a: V3, b: V3, bend: V3 | null, what: string | number, options: PathOptions = {}): Record<string, number> {
+    const bag = this.bag();
+    if (!bag) return {};
+    const out: Record<string, number> = {};
+    for (const [k, n] of Object.entries(this.tally(this.pathTodo(a, b, bend, what, options).map((v) => v.m)))) if (bag.count(k) < n) out[k] = n - bag.count(k);
+    return out;
+  }
+  private pathTodo(a: V3, b: V3, bend: V3 | null, what: string | number, options: PathOptions) {
+    const inside = this.insideBody();
+    return this.pathCells(a, b, bend, what, options).filter((v) => this.isEmpty(this.grid.get(v.x, v.y, v.z)) && this.grid.canChange(v.x, v.y, v.z) && !inside(v));
+  }
+  /**
+   * Build along a path (only into empty space). In survival it needs every material first, like a blueprint.
+   * Returns the curve, so games can follow it (trains do).
+   */
+  buildPath(a: V3, b: V3, bend: V3 | null, what: string | number, options: PathOptions = {}): VoxelPath {
+    const todo = this.pathTodo(a, b, bend, what, options);
+    const bag = this.bag();
+    if (bag) {
+      if (Object.keys(this.pathMissing(a, b, bend, what, options)).length) return this.path(a, b, bend);
+      for (const [k, n] of Object.entries(this.tally(todo.map((v) => v.m)))) bag.remove(k, n);
+    }
+    const keys = new Set<string>();
+    for (const v of todo) for (const k of this.grid.set(v.x, v.y, v.z, v.m)) keys.add(k);
+    this.redraw([...keys]);
+    this.sim.wakeList(todo);
+    if (todo.length) this.changed.emit(a, "path");
+    return this.path(a, b, bend);
+  }
+  /** Carve out a path's ribbon (`width` × `height`, or a blueprint's size with `what`). Returns how many voxels went. */
+  removePath(a: V3, b: V3, bend: V3 | null, options: PathOptions & { what?: string } = {}): number {
+    let { width = 1, height = 1 } = options;
+    if (options.what && this.blueprints.has(options.what)) [, height, width] = this.blueprint(options.what).size;
+    return this.removeList(ribbonCells(this.path(a, b, bend), width, height), "remove", a);
+  }
+
   // ---- survival ----
 
   /** True when there's an inventory to dig into and build from (see `inventory`). */
@@ -568,6 +630,12 @@ export class VoxelWorld extends Node3D {
   previewBlueprint(name: string, at: V3, turns = 0, color = "#ffe08a"): number {
     const list = voxelsOf(this.blueprint(name), at, turns);
     this.showPreview(list, color);
+    return list.length;
+  }
+  /** Show a see-through preview of a path (red in survival when something's missing). Returns how many voxels it has. */
+  previewPath(a: V3, b: V3, bend: V3 | null, what: string | number, options: PathOptions = {}, color = "#9fe8a0"): number {
+    const list = this.pathCells(a, b, bend, what, options);
+    this.showPreview(list, Object.keys(this.pathMissing(a, b, bend, what, options)).length ? "#ff7a7a" : color);
     return list.length;
   }
   hidePreview(): void {

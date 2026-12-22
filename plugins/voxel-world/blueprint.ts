@@ -85,3 +85,15 @@ export function blueprintFromJSON(j: unknown): Blueprint {
   if (total !== o.size[0] * o.size[1] * o.size[2]) throw bad();
   return { name: o.name, size: [o.size[0], o.size[1], o.size[2]], data: [...o.data] };
 }
+
+/** The blueprint as something the path tool can sweep: its size and what's at each spot (bedrock counts as air). */
+export function sweepable(bp: Blueprint): { size: [number, number, number]; get(x: number, y: number, z: number): number } {
+  const [w, h, d] = bp.size, v = decode(bp);
+  return {
+    size: [w, h, d],
+    get: (x, y, z) => {
+      const m = x >= 0 && y >= 0 && z >= 0 && x < w && y < h && z < d ? v[x + z * w + y * w * d] : 0;
+      return m === MATERIALS.bedrock ? 0 : m;
+    },
+  };
+}
