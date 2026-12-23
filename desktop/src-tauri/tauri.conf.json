@@ -47,7 +47,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDE0NzNCMEE4NzE4MjJCRTMKUldUaks0SnhxTEJ6Rkg0Qzg2bythMnkvdzRuZTd1N1ZKb0h4Mi83VHRhQVpLaDhIR1FOTFdIaVAK",
       "endpoints": [
-        "https://github.com/Zeus1277/three-engine/releases/latest/download/latest.json"
+        "https://github.com/zeus1277/spinneret/releases/latest/download/latest.json"
       ],
       "windows": {
         "installMode": "passive"
