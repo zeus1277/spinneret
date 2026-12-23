@@ -1,6 +1,6 @@
-// Makes a new desktop release: sets the version, commits, and tags it.
+// Makes a new desktop release: sets the app's version and commits it (the notes go in the commit message).
 //   npm run release 0.3.0 -- "What's new (shown in the update pop-up)"
-// Then `git push && git push --tags` starts the GitHub build (.github/workflows/release.yml).
+// Pushing that to main starts the GitHub build (.github/workflows/release.yml), which makes the v0.3.0 release.
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -28,6 +28,5 @@ fs.writeFileSync(cargo, fs.readFileSync(cargo, "utf8").replace(/^version = ".*"$
 
 const git = (...a) => execFileSync("git", a, { cwd: repo, stdio: "inherit" });
 git("add", conf, cargo);
-git("commit", "-m", `Spinneret ${version}`);
-git("tag", "-a", `v${version}`, "-m", notes || `Spinneret ${version}`);
-console.log(`Spinneret ${was} → ${version}, tagged v${version}. Push it: git push && git push --tags`);
+git("commit", "-m", `Spinneret ${version}`, "-m", notes || `Spinneret ${version}`);
+console.log(`Spinneret ${was} → ${version}. Push it to main to build the release.`);

@@ -25,6 +25,6 @@ Tests enforce this (`npm test`):
 ## Desktop app releases
 
 - The desktop app (Tauri) lives in `desktop/`. `npm run desktop` runs it locally; `node desktop/stage.mjs` gathers what it ships.
-- When a milestone is pushed to `main`, make a release so Zeus's desktop app offers the update: `npm run release <next version> -- "What's new"`, then `git push && git push --tags`. GitHub Actions (`.github/workflows/release.yml`) builds the Windows and Mac installers.
+- When a milestone is pushed to `main`, make a release so Zeus's desktop app offers the update: `npm run release <next version> -- "What's new"`, then push to `main`. GitHub Actions (`.github/workflows/release.yml`) builds the Windows and Mac installers.
 - The update-signing private key is the repo secret `TAURI_SIGNING_PRIVATE_KEY`. Never commit it. If it's lost, existing apps can't take updates until reinstalled.
 - Anything the editor needs at run time must be shipped by `desktop/stage.mjs` (new folders, new run-time packages).

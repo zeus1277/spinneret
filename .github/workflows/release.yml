@@ -1,11 +1,12 @@
 # Builds the Spinneret desktop app for Windows and Mac and puts it on a GitHub Release.
-# It runs when a version tag is pushed: `npm run release 0.3.0` makes one.
+# It runs when the app's version changes on main: `npm run release 0.3.0 -- "What's new"` does that.
 # Needs the repo secret TAURI_SIGNING_PRIVATE_KEY (the key that signs updates).
 name: Release desktop app
 
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths: ["desktop/src-tauri/tauri.conf.json"]
   workflow_dispatch:
 
 permissions:
@@ -35,14 +36,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0 # the tags too, for the release notes
+          fetch-depth: 0
 
-      - name: Release notes (the tag's message)
+      - name: Release notes (the release commit's message, after its first line)
         shell: bash
         run: |
           {
             echo "NOTES<<EOF"
-            git tag -l --format='%(contents)' "$GITHUB_REF_NAME"
+            git log -1 --format=%b -- desktop/src-tauri/tauri.conf.json
             echo "EOF"
           } >> "$GITHUB_ENV"
 
@@ -71,8 +72,8 @@ jobs:
         with:
           projectPath: desktop
           tauriScript: npx tauri
-          tagName: ${{ github.ref_name }}
-          releaseName: Spinneret ${{ github.ref_name }}
+          tagName: v__VERSION__ # tauri-action fills in the app's version and makes the tag
+          releaseName: Spinneret __VERSION__
           releaseBody: |
             ${{ env.NOTES }}
 

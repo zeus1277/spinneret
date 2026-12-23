@@ -16,7 +16,7 @@ Open http://localhost:5173. The **Project Manager** opens first: the first time,
 
 Download Spinneret for Windows or Mac (Apple silicon) from this repo's **Releases**. It updates itself: when a new version is out, it shows a pop-up when you open it.
 
-To work on the app itself: `npm run desktop` (needs Rust). A release is `npm run release 0.3.0 -- "What's new"` then `git push && git push --tags`; GitHub Actions builds the installers.
+To work on the app itself: `npm run desktop` (needs Rust). A release is `npm run release 0.3.0 -- "What's new"` then push to `main`; GitHub Actions builds the installers.
 
 ## Help (F1)
 

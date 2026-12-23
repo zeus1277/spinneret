@@ -23,7 +23,7 @@ From the repo folder:
 
 ```
 npm run release 0.3.0 -- "What's new in this version"
-git push && git push --tags
+git push
 ```
 
 GitHub then builds the Windows and Mac installers and adds them to a new release. Every desktop app that opens after that offers the update. The words after `--` are what the update pop-up shows.
