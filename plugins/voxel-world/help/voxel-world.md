@@ -1,6 +1,6 @@
 # Voxel World
 
-<!-- keywords: look, looks, texture, pattern, speckle, grain, cracks, bricks, tiles, planks, ores, rocks, granite, marble, tree kinds, new materials, define material, own blocks, custom blocks, blocks.json, define block, loom blocks, send to game, path, paths, curve, curved wall, row, lay in a row, bend, track, rails, road, fence, sweep, survival, creative, tool tier, pickaxe, shovel, ore, iron, coal, inventory, voxel world, tiny voxels, water, lakes, bucket, fire, sand, gravel, falling sand, living world, flowing water, micro voxels, lay of the land, minecraft, dig, build, blueprint, prefab, chisel, shape tools, cylinder, cone, roof, wall, blocks, biomes -->
+<!-- keywords: look, looks, texture, pattern, speckle, grain, cracks, bricks, tiles, planks, ores, rocks, granite, marble, tree kinds, new materials, define material, own blocks, custom blocks, blocks.json, define block, loom blocks, send to game, path, paths, curve, curved wall, row, lay in a row, bend, track, rails, road, fence, sweep, survival, creative, tool tier, pickaxe, shovel, ore, iron, coal, inventory, voxel world, tiny voxels, water, lakes, bucket, fire, sand, gravel, falling sand, living world, flowing water, micro voxels, lay of the land, minecraft, dig, build, blueprint, prefab, chisel, shape tools, cylinder, cone, roof, wall, blocks, biomes, world generation, seed, ocean, continents, mountains, rivers, caves, taiga, jungle, savanna, swamp, birch, spruce, dark oak, acacia, tree shapes, cut down tree, fell, chop, logs, sticks, leaves fade, leaf decay, spawn, land near -->
 
 A world made of tiny voxels, 0.25 m cubes, so a 1 m block is 4 × 4 × 4. The ground and everything you build are made of the same voxels, like *Lay of the Land*. The world comes from a seed and has:
 
@@ -22,7 +22,7 @@ The properties:
 - **Seed** chooses the world.
 - **Follow** is the node it's drawn around (`../Player`). Nothing is ever built inside that node.
 - **View Distance** is how many 8 m chunks are drawn each way.
-- **Height Chunks** is how tall the world is (5 = 40 m).
+- **Height Chunks** is how tall the world is (12 = 96 m; the sea is at 24 m).
 - Turn off **Standard World** for flat ground at 10 m.
 
 ## Cells
@@ -189,12 +189,47 @@ on start:
 
 `look(material)` gives a material's look back.
 
+## The standard world
+
+It's made like Minecraft's, from the **Seed** (the same seed always makes the same world):
+
+- **Land and sea:** continents and oceans with beaches, plains and hills, steep mountains with snowy peaks, and rivers winding to the sea. The sea is at 24 m.
+- **Biomes:** `ocean`, `beach`, `river`, `plains`, `forest`, `birch_forest`, `dark_forest`, `taiga`, `snowy_plains`, `desert`, `savanna`, `jungle`, `swamp`, `mountains` and `snowy_peaks`. Colder up high, like real mountains.
+- **Underground:** big open caves and long tunnels (some open at the surface), coal and iron at their own depths, bedrock at the bottom.
+- **Blocks:** the ground is made of whole 1 m blocks, so it looks blocky like Minecraft; you still dig and build voxel by voxel.
+- **Trees** are built voxel by voxel: trunks that taper, thin branches, and leaves in loose clumps. Each biome has its own kinds: `oak`, `big_oak`, `birch`, `dark_oak`, `spruce`, `tall_spruce`, `acacia`, `jungle`, `jungle_bush` and `swamp_oak`.
+
+`land_near(x, z)` gives the nearest spot on dry land, for starting the player somewhere sensible:
+
+```silk
+extends CharacterBody3D
+
+on start:
+    var spot = $"../World".land_near(position.x, position.z)
+    position.x = spot.x
+    position.y = spot.y + 1.2
+    position.z = spot.z
+```
+
+## Cutting trees down
+
+Cut through a trunk (or a branch) so the part above has nothing holding it up, and that part comes down. The **felled** signal says where and what it gives: the trunk's wood (one per voxel, like digging) and **sticks** from the branches (if your game has a `stick` item). The tree's leaves fade by themselves a few seconds later; break them before then to keep them. `leaf_fade` is how long that takes (seconds, between two numbers: `[2, 14]`).
+
+```silk
+extends Node3D
+
+on start:
+    when $"../World".felled (at, drops):
+        for d in drops:
+            $"../Player/Inventory".add(d.item, d.count)
+```
+
 ## Your own materials, ores, rocks and trees
 
 - `define_material({name, color, look, tool, tier, drop, item, clear})` adds a material (or changes one): its colour, its look, what digs it (`tool` and `tier`, like the built-in ones), what it drops (`drop`, or the material itself), its item's name, and `clear: True` for see-through ones like tinted glass. It gets an item, so it shows up in the creative bag.
 - `add_ore(material, {rarity, min_y, max_y})` puts pockets of it in the stone between two heights (metres). `rarity` is 0 to 1.
 - `add_rock(material, {size, amount, min_y, max_y})` puts big patches of another stone in the stone, like granite or marble. `size` is in metres.
-- `add_tree(wood, leaves, {biomes, weight, height})` adds a kind of tree to `plains`, `forest`, `desert` or `mountains`. `weight` says how common it is compared with the other kinds, and `height` is roughly how tall in metres.
+- `add_tree(wood, leaves, {biomes, weight, height, shape})` adds a kind of tree to some biomes (by name, see above). `shape` is one of the tree shapes above (`oak` if you leave it out), `weight` says how common it is compared with the other kinds in that biome, and `height` is roughly how tall the trunk is in metres.
 - After adding ores, rocks or trees once the world is running, `regenerate()` remakes the parts of the world nobody has changed.
 
 The easiest place for all of this is the game's `blocks.json` (the same file Loom's **Send to game** writes). The world reads it when it starts:
@@ -209,7 +244,7 @@ The easiest place for all of this is the game's `blocks.json` (the same file Loo
   ],
   "rocks": [{ "material": "marble", "size": 6, "amount": 0.3, "maxY": 20 }],
   "ores": [{ "material": "marble", "rarity": 0.2 }],
-  "trees": [{ "wood": "birch_log", "leaves": "birch_leaves", "biomes": ["forest"], "weight": 1 }],
+  "trees": [{ "wood": "birch_log", "leaves": "birch_leaves", "biomes": ["birch_forest"], "shape": "birch", "weight": 1 }],
   "blocks": []
 }
 ```
@@ -299,7 +334,7 @@ def save_game():
 - **Colours and new materials:** `set_color("stone", "#7a7f8f")` changes a colour and `add_material("marble", "#eeeeea")` adds a material.
 - **Your own world:** `set_generator(fn)` fills each chunk your own way.
 - **The code:** all of it is in your project:
-  - `grid.ts` is the world and its biomes;
+  - `grid.ts` is the world's voxels, `worldgen.ts` makes the standard world and its biomes, `trees.ts` the tree shapes and `fell.ts` cutting trees down;
   - `mesher.ts` is how it's drawn;
   - `shapes.ts` and `blueprint.ts` are the tools;
   - `sim.ts` is the living world;

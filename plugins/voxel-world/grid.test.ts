@@ -93,7 +93,7 @@ describe("VoxelGrid", () => {
   it("the standard world: same seed same world; bedrock at the bottom, layers, caves and several biomes", () => {
     const gen = standardGenerator("valley");
     const again = standardGenerator("valley");
-    const a = new VoxelGrid({ generator: gen });
+    const a = new VoxelGrid({ generator: gen, height: 384 });
     const tops = new Set<number>();
     const biomes = new Set<number>();
     for (let x = -4000; x <= 4000; x += 100)
@@ -106,7 +106,8 @@ describe("VoxelGrid", () => {
         expect(c.top).toBeLessThan(a.height);
       }
     expect(tops.size).toBeGreaterThan(30); // hilly
-    expect(biomes.size).toBe(4); // plains, forest, desert, mountains
+    expect(biomes.size).toBeGreaterThanOrEqual(8); // oceans, plains, forests, deserts, mountains…
+    for (const t of tops) expect(t % 4).toBe(3); // the ground is made of whole 1 m blocks
     for (const [x, z] of [[0, 0], [400, -300], [-900, 1200]]) {
       const t = a.topAt(x, z);
       expect(a.get(x, 0, z)).toBe(MATERIALS.bedrock);

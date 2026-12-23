@@ -9,7 +9,9 @@
  */
 import * as THREE from "three";
 import { Inventory, Items, Node3D, PhysicsWorld, Signal, definePlugin, loadJSON, type PropDef } from "@engine/runtime";
-import { BIOMES, CHUNK, COLORS, DIG, MATERIALS, VOXEL, VoxelGrid, emptyExtras, flatGenerator, materialId, materialName, standardGenerator, type ChunkGenerator, type Voxel, type WorldExtras } from "./grid";
+import { TREE_SHAPES, type TreeShape } from "./trees";
+import { findFelled, strandedLeaves } from "./fell";
+import { BIOMES, CHUNK, COLORS, DIG, MATERIALS, VOXEL, WATER_LEVEL, VoxelGrid, emptyExtras, flatGenerator, materialId, materialName, standardGenerator, type ChunkGenerator, type Voxel, type WorldExtras } from "./grid";
 import { KIND, makePalette, meshChunk, meshVoxels, type Palette } from "./mesher";
 import { box, cone, cube, cylinder, roof, sphere, wall } from "./shapes";
 import { blueprintFromJSON, capture, sweepable, voxelsOf, type Blueprint } from "./blueprint";
@@ -30,7 +32,7 @@ export type ContentFile = {
   materials?: MaterialDef[];
   ores?: ({ material: string } & { rarity?: number; minY?: number; maxY?: number })[];
   rocks?: ({ material: string } & { size?: number; amount?: number; minY?: number; maxY?: number })[];
-  trees?: { wood: string; leaves: string; biomes?: string[]; weight?: number; height?: number }[];
+  trees?: { wood: string; leaves: string; biomes?: string[]; weight?: number; height?: number; shape?: string }[];
 };
 export type BlockDef = { id: string; name: string; kind: "block" | "blueprint"; size: [number, number, number]; cells: number[]; palette: string[]; tool?: string; tier?: number };
 /** Options for paths: how wide and tall a ribbon of a material is (a blueprint brings its own size). */
@@ -68,7 +70,7 @@ export class VoxelWorld extends Node3D {
   /** How many chunks (8 m) around it are drawn, each way. */
   viewDistance = 3;
   /** How many chunks tall the world is (5 = 40 m, from bedrock up). */
-  heightChunks = 5;
+  heightChunks = 12;
   /** How many chunks to build each frame (more loads faster, fewer keeps the game smooth). */
   chunksPerFrame = 2;
   /** The standard world (hills, forests, deserts, snowy mountains, caves). Off: flat ground at 10 m, or set_generator. */
@@ -95,6 +97,16 @@ export class VoxelWorld extends Node3D {
 
   /** Something changed: the cell, and "dig", "build", "remove", "block", "blueprint", "fire", "scoop" or "pour". */
   readonly changed = new Signal<[at: V3, what: string]>();
+  /**
+   * Part of a tree came down because the wood under it was cut through. `at` is where (metres), `drops` what it
+   * gives: the trunk's wood (one per voxel, like digging) and sticks from the branches. Its leaves fade by
+   * themselves over the next few seconds unless someone breaks them first.
+   */
+  readonly felled = new Signal<[at: V3, drops: { item: string; count: number }[]]>();
+  /** Seconds before a stranded leaf fades: somewhere between these. */
+  leafFade: [number, number] = [2, 14];
+  private fading: { x: number; y: number; z: number; at: number }[] = [];
+  private clock = 0;
 
   grid = new VoxelGrid();
   /** The living world (sand, water, fire). See sim.ts. */
@@ -148,6 +160,21 @@ export class VoxelWorld extends Node3D {
   override _engineProcess(delta: number): void {
     if (!this.started) return;
     this.update(0);
+    this.clock += delta;
+    if (this.fading.length) {
+      // Leaves of felled trees fade, a few at a time.
+      const leaves = this.treeLeaves();
+      const due: Voxel[] = [];
+      this.fading = this.fading.filter((f) => {
+        if (f.at > this.clock) return true;
+        if (leaves.has(this.grid.get(f.x, f.y, f.z))) due.push(f);
+        return false;
+      });
+      if (due.length) {
+        for (const k of this.grid.apply(due, 0)) this.pendingRedraw.add(k);
+        this.sim.wakeList(due);
+      }
+    }
     if (this.livingWorld) {
       this.simTime += delta;
       const step = 1 / Math.max(1, this.ticksPerSecond);
@@ -288,6 +315,27 @@ export class VoxelWorld extends Node3D {
     return { x: (cell.x + 0.5) * VOXEL, y: (cell.y + 0.5) * VOXEL, z: (cell.z + 0.5) * VOXEL };
   }
   /** The height of the ground's top at (x, z) in metres. */
+  /**
+   * The nearest good place to stand on dry land (grass, sand, snow; not the sea or a river), searching
+   * outward from (x, z) in metres. For putting the player somewhere sensible in a new world.
+   */
+  landNear(x: number, z: number): { x: number; y: number; z: number } {
+    const gen = this.grid.generator as Partial<{ columnAt(x: number, z: number): { top: number; biome: number } }>;
+    const ok = (bx: number, bz: number) => {
+      if (!gen.columnAt) return true;
+      const c = gen.columnAt(bx * 4, bz * 4);
+      return ![BIOMES.ocean, BIOMES.river, BIOMES.snowy_peaks].includes(c.biome as never) && c.top >= WATER_LEVEL;
+    };
+    const bx0 = Math.floor(x), bz0 = Math.floor(z);
+    for (let r = 0; r < 1500; r += 4)
+      for (let a = 0; a < Math.max(1, r); a++) {
+        const t = (a / Math.max(1, r)) * Math.PI * 2;
+        const bx = bx0 + Math.round(Math.cos(t) * r), bz = bz0 + Math.round(Math.sin(t) * r);
+        if (ok(bx, bz)) return { x: bx + 0.5, y: this.surfaceHeight(bx + 0.5, bz + 0.5), z: bz + 0.5 };
+      }
+    return { x, y: this.surfaceHeight(x, z), z };
+  }
+
   surfaceHeight(x: number, z: number): number {
     return (this.grid.topAt(Math.floor(x / VOXEL), Math.floor(z / VOXEL)) + 1) * VOXEL;
   }
@@ -403,10 +451,56 @@ export class VoxelWorld extends Node3D {
           this.bits[id] -= b.count;
         }
     }
+    const was = todo.map((v) => this.grid.get(v.x, v.y, v.z));
     this.redraw(this.grid.apply(todo, 0));
     this.sim.wakeList(todo);
     if (todo.length) this.changed.emit(at, what);
+    this.afterRemoved(todo, was);
     return todo.length;
+  }
+
+  private treeWoods(): Set<number> {
+    return new Set([MATERIALS.wood, ...this.extras.trees.map((t) => t.wood)]);
+  }
+  private treeLeaves(): Set<number> {
+    return new Set([MATERIALS.leaves, ...this.extras.trees.map((t) => t.leaves)]);
+  }
+  /** After voxels were removed: if that cut through a tree, bring the loose part down and let its leaves fade. */
+  private afterRemoved(list: Voxel[], was: number[]) {
+    const woods = this.treeWoods(), leaves = this.treeLeaves();
+    const cut = list.filter((_, i) => woods.has(was[i]) || leaves.has(was[i]));
+    if (!cut.length) return;
+    const isWood = (m: number) => woods.has(m), isLeaf = (m: number) => leaves.has(m);
+    const isSolid = (m: number) => m !== 0 && this.palette.kind[m] !== KIND.liquid;
+    const felled = list.some((_, i) => woods.has(was[i])) ? findFelled(this.grid, cut, isWood, isLeaf, isSolid) : [];
+    const min = { x: Infinity, y: Infinity, z: Infinity }, max = { x: -Infinity, y: -Infinity, z: -Infinity };
+    const grow = (v: Voxel) => {
+      min.x = Math.min(min.x, v.x); min.y = Math.min(min.y, v.y); min.z = Math.min(min.z, v.z);
+      max.x = Math.max(max.x, v.x); max.y = Math.max(max.y, v.y); max.z = Math.max(max.z, v.z);
+    };
+    for (const v of cut) grow(v);
+    const hasStick = Items.all().some((d) => d.id === "stick");
+    for (const f of felled) {
+      for (const v of f.voxels) grow(v);
+      this.redraw(this.grid.apply(f.voxels, 0));
+      this.sim.wakeList(f.voxels);
+      const drops: { item: string; count: number }[] = [];
+      let sticks = 0;
+      for (const [m, n] of f.wood) {
+        if (n.thick) drops.push({ item: materialName(m), count: n.thick });
+        if (hasStick) sticks += n.thin;
+        else if (n.thin) drops.push({ item: materialName(m), count: n.thin });
+      }
+      if (sticks) drops.push({ item: "stick", count: Math.max(1, Math.round(sticks / 4)) });
+      const at = { x: (f.centre.x + 0.5) * VOXEL, y: (f.centre.y + 0.5) * VOXEL, z: (f.centre.z + 0.5) * VOXEL };
+      this.felled.emit(at, drops);
+      this.changed.emit(f.centre, "felled");
+    }
+    if (!felled.length && !list.some((_, i) => woods.has(was[i]))) return; // only leaves were taken: nothing more to do
+    const pad = 10;
+    const box = { min: { x: min.x - pad, y: min.y - pad, z: min.z - pad }, max: { x: max.x + pad, y: max.y + pad, z: max.z + pad } };
+    const [lo, hi] = this.leafFade;
+    for (const v of strandedLeaves(this.grid, box, isWood, isLeaf)) this.fading.push({ ...v, at: this.clock + lo + Math.random() * (hi - lo) });
   }
 
   /** Set one cell ("" or "air" removes). False if not allowed (bedrock, inside the player) or unchanged. */
@@ -415,7 +509,9 @@ export class VoxelWorld extends Node3D {
     const v = { x: Math.floor(cell.x), y: Math.floor(cell.y), z: Math.floor(cell.z) };
     if (this.survival) return id ? this.buildList([v], id, "build", v) === 1 : this.removeList([v], "remove", v) === 1;
     if (id && this.insideBody()(v)) return false;
+    const before = this.grid.get(v.x, v.y, v.z);
     const keys = this.grid.set(v.x, v.y, v.z, id);
+    if (!id && keys.length) this.afterRemoved([v], [before]);
     this.redraw(keys);
     if (keys.length) this.sim.wake(v.x, v.y, v.z);
     if (keys.length) this.changed.emit(v, id ? "build" : "remove");
@@ -486,13 +582,15 @@ export class VoxelWorld extends Node3D {
     this.extras.rocks.push({ material: materialId(material), size: o.size ?? 4, amount: o.amount ?? 0.3, minY: Math.round((o.minY ?? 0) / VOXEL), maxY: Math.round((o.maxY ?? 1000) / VOXEL) });
   }
   /** A kind of tree: its wood and leaves, the biomes it grows in (plains, forest, desert, mountains), how common it is. */
-  addTree(wood: string | number, leaves: string | number, o: { biomes?: string[]; weight?: number; height?: number } = {}): void {
+  addTree(wood: string | number, leaves: string | number, o: { biomes?: string[]; weight?: number; height?: number; shape?: string } = {}): void {
+    if (o.shape !== undefined && !(TREE_SHAPES as readonly string[]).includes(o.shape))
+      throw new Error(`There's no tree shape "${o.shape}". Shapes: ${TREE_SHAPES.join(", ")}.`);
     const biomes = (o.biomes ?? ["forest", "plains"]).map((b) => {
       const n = (BIOMES as Record<string, number>)[b];
       if (n === undefined) throw new Error(`There's no biome "${b}". Biomes: ${Object.keys(BIOMES).join(", ")}.`);
       return n;
     });
-    this.extras.trees.push({ wood: materialId(wood), leaves: materialId(leaves), biomes, weight: o.weight ?? 1, ...(o.height ? { height: o.height } : {}) });
+    this.extras.trees.push({ wood: materialId(wood), leaves: materialId(leaves), biomes, weight: o.weight ?? 1, ...(o.height ? { height: o.height } : {}), ...(o.shape ? { shape: o.shape as TreeShape } : {}) });
   }
   /** The game's own ores, rocks and trees (heights in voxels, biomes as numbers). */
   worldExtras(): WorldExtras {
