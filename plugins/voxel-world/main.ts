@@ -11,7 +11,7 @@ import * as THREE from "three";
 import { Inventory, Items, Node3D, PhysicsWorld, Signal, definePlugin, loadJSON, type PropDef } from "@engine/runtime";
 import { TREE_SHAPES, type TreeShape } from "./trees";
 import { findFelled, strandedLeaves } from "./fell";
-import { BIOMES, CHUNK, COLORS, DIG, MATERIALS, VOXEL, WATER_LEVEL, VoxelGrid, emptyExtras, flatGenerator, materialId, materialName, standardGenerator, type ChunkGenerator, type Voxel, type WorldExtras } from "./grid";
+import { BIOMES, CHUNK, COLORS, DIG, MATERIALS, hardnessOf, VOXEL, WATER_LEVEL, VoxelGrid, emptyExtras, flatGenerator, materialId, materialName, standardGenerator, type ChunkGenerator, type Voxel, type WorldExtras } from "./grid";
 import { KIND, makePalette, meshChunk, meshVoxels, type Palette } from "./mesher";
 import { box, cone, cube, cylinder, roof, sphere, wall } from "./shapes";
 import { blueprintFromJSON, capture, sweepable, voxelsOf, type Blueprint } from "./blueprint";
@@ -24,7 +24,7 @@ export { VoxelPath } from "./path";
  * A "block" is a 1 m block (4 × 4 × 4) with an item you place and mine whole; a "blueprint" is any size.
  */
 /** A material of your own (see defineMaterial). */
-export type MaterialDef = { name: string; color: string; look?: Partial<Look>; tool?: string; tier?: number; drop?: string; item?: string; clear?: boolean };
+export type MaterialDef = { name: string; color: string; look?: Partial<Look>; tool?: string; tier?: number; drop?: string; item?: string; clear?: boolean; hardness?: number };
 /** The game's content file (blocks.json): Loom's blocks, plus materials, ores, rocks and trees. */
 export type ContentFile = {
   version?: number;
@@ -35,12 +35,43 @@ export type ContentFile = {
   trees?: { wood: string; leaves: string; biomes?: string[]; weight?: number; height?: number; shape?: string }[];
 };
 export type BlockDef = { id: string; name: string; kind: "block" | "blueprint"; size: [number, number, number]; cells: number[]; palette: string[]; tool?: string; tier?: number };
+/** Ten pictures of cracks, from a few to many, for the block being mined. */
+function crackStages(): THREE.DataTexture[] {
+  const out: THREE.DataTexture[] = [];
+  let seed = 12345;
+  const r = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  const lines: [number, number][][] = [];
+  for (let k = 0; k < 14; k++) {
+    let x = 8 + Math.floor((r() - 0.5) * 6), y = 8 + Math.floor((r() - 0.5) * 6);
+    const path: [number, number][] = [];
+    for (let s = 0, len = 3 + Math.floor(r() * 5); s < len; s++) {
+      path.push([x, y]);
+      x = Math.max(0, Math.min(15, x + Math.round((r() - 0.5) * 2.4)));
+      y = Math.max(0, Math.min(15, y + Math.round((r() - 0.5) * 2.4)));
+    }
+    lines.push(path);
+  }
+  for (let stage = 0; stage < 10; stage++) {
+    const data = new Uint8Array(16 * 16 * 4);
+    for (let k = 0; k < Math.round(((stage + 1) / 10) * lines.length); k++)
+      for (const [x, y] of lines[k]) data.set([20, 20, 20, 210], (y * 16 + x) * 4);
+    const t = new THREE.DataTexture(data, 16, 16, THREE.RGBAFormat);
+    t.magFilter = t.minFilter = THREE.NearestFilter;
+    t.needsUpdate = true;
+    out.push(t);
+  }
+  return out;
+}
+
 /** Options for paths: how wide and tall a ribbon of a material is (a blueprint brings its own size). */
 export type PathOptions = { width?: number; height?: number };
 import { Simulation } from "./sim";
 import { DEFAULT_LOOKS, looksShader, normalizeLook, packLooks, type Look } from "./looks";
 import { ATLAS_H, ATLAS_W, buildAtlas } from "./textures";
 import { waterShader } from "./water";
+import { paintTexture } from "./textures";
+import { HeldItem } from "./held";
+export { HeldItem } from "./held";
 export { PATTERNS, type Look } from "./looks";
 
 type V3 = { x: number; y: number; z: number };
@@ -145,6 +176,15 @@ export class VoxelWorld extends Node3D {
     this.atlas.generateMipmaps = false;
     looksShader(this.solidMat, this.lookTable, { atlas: this.atlas, base: this.baseColors, on: this.artOn });
     waterShader(this.liquidMat, this.waterTime);
+  }
+
+  /** A material's block art: the 16 × 16 RGBA pictures of its top, sides and bottom (null if there's no such material). */
+  blockPictures(material: string): { top: Uint8Array; side: Uint8Array; bottom: Uint8Array } | null {
+    const id = MATERIALS[material];
+    if (id === undefined || id === 0) return null;
+    const look = this.looks[id] ?? normalizeLook({});
+    const color = this.colors[id] ?? "#888888";
+    return { top: paintTexture(material, color, look, 0), side: paintTexture(material, color, look, 1), bottom: paintTexture(material, color, look, 2) };
   }
 
   /** Draw every material's block art again (after colours or looks changed). */
@@ -450,19 +490,20 @@ export class VoxelWorld extends Node3D {
     if (todo.length) this.changed.emit(at, what);
     return todo.length;
   }
-  private removeList(list: Voxel[], what: string, at: V3): number {
+  private removeList(list: Voxel[], what: string, at: V3, opts: { tiers?: Record<string, number>; breakAll?: boolean } = {}): number {
     // Digging and removing take ground and builds, not water (it flows into the hole instead).
     let todo = list.filter((v) => { const m = this.grid.get(v.x, v.y, v.z); return m !== 0 && this.palette.kind[m] !== KIND.liquid && this.grid.canChange(v.x, v.y, v.z); });
     const bag = this.bag();
     if (bag) {
-      // Survival: only what your tools can dig, and only what fits in the inventory.
-      const tiers = this.tiers();
+      // Survival: only what your tools can dig, and only what fits in the inventory. With `breakAll`, what the
+      // tool can't harvest still breaks, but gives nothing (like stone punched by hand).
+      const tiers = opts.tiers ?? this.tiers();
       const room = new Inventory();
       room.load(bag.toJSON());
       const gains: Record<string, number> = {};
       todo = todo.filter((v) => {
         const m = this.grid.get(v.x, v.y, v.z);
-        if (!this.diggable(m, tiers)) return false;
+        if (!this.diggable(m, tiers)) return !!opts.breakAll && !!DIG[materialName(m)];
         const info = DIG[materialName(m)];
         const drop = info.drop ?? materialName(m);
         if (drop) {
@@ -599,7 +640,7 @@ export class VoxelWorld extends Node3D {
       this.palette.kind[id] = KIND.clear;
       this.palette.clear[id] = 1;
     }
-    DIG[def.name] = { tool: def.tool ?? "any", tier: def.tier ?? 0, ...(def.drop !== undefined ? { drop: def.drop } : {}) };
+    DIG[def.name] = { tool: def.tool ?? "any", tier: def.tier ?? 0, ...(def.drop !== undefined ? { drop: def.drop } : {}), ...(def.hardness !== undefined ? { hardness: def.hardness } : {}) };
     Items.define({ id: def.name, name: def.item ?? def.name.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()), maxStack: 9999, model: "block", color: def.color });
     return id;
   }
@@ -706,6 +747,74 @@ export class VoxelWorld extends Node3D {
   /** Remove the whole 1 m block around a cell. */
   removeBlock(cell: V3): number {
     return this.removeList(this.blockCells(cell), "remove", cell);
+  }
+
+  // ---- mining, block-game style ----
+
+  /** The tool kind and tier of an item ("" or a non-tool: the hand, tier 0). */
+  private toolOf(item: string): { tool: string; tier: number } {
+    if (!item) return { tool: "hand", tier: 0 };
+    try {
+      const d = Items.get(item);
+      if (typeof d.tool === "string" && typeof d.tier === "number") return { tool: d.tool, tier: d.tier };
+    } catch {
+      // not an item
+    }
+    return { tool: "hand", tier: 0 };
+  }
+  /**
+   * How long breaking the block at `cell` takes holding `item` (seconds), and whether it gives anything
+   * (`harvest`). Like block games: the right tool is faster the better it is (wood ×2, stone ×4, iron ×6…), the
+   * wrong tool or your hand is slow, and things that need a tool (stone, ores) give nothing without it.
+   * In creative everything breaks at once. Bedrock, water and fire never break (seconds = Infinity).
+   */
+  breakInfo(cell: V3, item = ""): { seconds: number; harvest: boolean; material: string } {
+    const v = { x: Math.floor(cell.x), y: Math.floor(cell.y), z: Math.floor(cell.z) };
+    const m = this.grid.get(v.x, v.y, v.z);
+    const name = materialName(m);
+    const info = DIG[name];
+    if (!m || !info || this.palette.kind[m] === KIND.liquid || !this.grid.canChange(v.x, v.y, v.z)) return { seconds: Infinity, harvest: false, material: name };
+    if (!this.survival) return { seconds: 0, harvest: true, material: name };
+    const t = this.toolOf(item);
+    const right = info.tool === t.tool;
+    const harvest = info.tier === 0 || (right && t.tier >= info.tier);
+    const speed = right ? [1, 2, 4, 6, 8, 12][Math.min(5, t.tier)] : 1;
+    return { seconds: (hardnessOf(name) * (harvest ? 1.5 : 5)) / speed, harvest, material: name };
+  }
+  /**
+   * Break the 1 m block around `cell` with `item` in your hand (after breakInfo's seconds of hitting it).
+   * In survival it gives what the item can harvest; the rest just breaks. Returns how many voxels went.
+   */
+  mineBlock(cell: V3, item = ""): number {
+    const t = this.toolOf(item);
+    const tiers: Record<string, number> = { any: 0, [t.tool]: t.tier };
+    this.crack(null);
+    return this.removeList(this.blockCells(cell), "mine", cell, { tiers, breakAll: true });
+  }
+
+  private crackMesh: THREE.Mesh | null = null;
+  private crackTextures: THREE.DataTexture[] = [];
+  /**
+   * Show cracks on the 1 m block around `cell`, `progress` 0–1 of the way to breaking (null hides them). For
+   * showing how far mining has got.
+   */
+  crack(cell: V3 | null, progress = 0): void {
+    if (!cell) {
+      if (this.crackMesh) this.crackMesh.visible = false;
+      return;
+    }
+    if (!this.crackMesh) {
+      this.crackTextures = crackStages();
+      const mat = new THREE.MeshBasicMaterial({ map: this.crackTextures[0], transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      this.crackMesh = new THREE.Mesh(new THREE.BoxGeometry(1.004, 1.004, 1.004), mat);
+      this.crackMesh.renderOrder = 3;
+      this.object3d.add(this.crackMesh);
+    }
+    const b = { x: Math.floor(Math.floor(cell.x) / 4) * 4, y: Math.floor(Math.floor(cell.y) / 4) * 4, z: Math.floor(Math.floor(cell.z) / 4) * 4 };
+    this.crackMesh.position.set((b.x + 2) * VOXEL, (b.y + 2) * VOXEL, (b.z + 2) * VOXEL);
+    const stage = Math.max(0, Math.min(this.crackTextures.length - 1, Math.floor(progress * this.crackTextures.length)));
+    (this.crackMesh.material as THREE.MeshBasicMaterial).map = this.crackTextures[stage];
+    this.crackMesh.visible = progress > 0;
   }
 
   /**
@@ -1061,4 +1170,4 @@ export class VoxelWorld extends Node3D {
   }
 }
 
-export default definePlugin({ nodes: [VoxelWorld] });
+export default definePlugin({ nodes: [VoxelWorld, HeldItem] });

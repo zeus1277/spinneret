@@ -5,6 +5,11 @@
   "author": "Spinneret",
   "description": "A world of tiny voxels (0.25 m) like Lay of the Land: hills, forests, deserts, snowy mountains, caves and bedrock. Dig and build voxel by voxel, use shape tools (box, wall, cylinder, cone, roof), place 1 m blocks, and save what you build as blueprints.",
   "main": "main.ts",
-  "help": ["help/voxel-world.md"],
-  "icons": { "VoxelWorld": "🧊" }
+  "help": [
+    "help/voxel-world.md"
+  ],
+  "icons": {
+    "VoxelWorld": "\ud83e\uddca",
+    "HeldItem": "\u270b"
+  }
 }

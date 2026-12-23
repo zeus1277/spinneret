@@ -144,3 +144,34 @@ describe("survival", () => {
     expect(iron).toBeGreaterThan(0);
   });
 });
+
+describe("mining, block-game style", () => {
+  it("the right tool is faster, better tools faster still, and stone by hand is slow and gives nothing", async () => {
+    const { world, bag } = await setup();
+    const dirt = { x: 40, y: 37, z: 40 };   // dirt (grass is the top voxel row)
+    const stone = { x: 40, y: 20, z: 40 };
+    const hand = world.breakInfo(dirt, "");
+    const shovel = world.breakInfo(dirt, "wood_shovel");
+    expect(hand.harvest).toBe(true);
+    expect(shovel.seconds).toBeLessThan(hand.seconds);
+    const punch = world.breakInfo(stone, "");
+    expect(punch.harvest).toBe(false);
+    const woodPick = world.breakInfo(stone, "wood_pick"), stonePick = world.breakInfo(stone, "stone_pick");
+    expect(woodPick.harvest).toBe(true);
+    expect(stonePick.seconds).toBeLessThan(woodPick.seconds);
+    expect(punch.seconds).toBeGreaterThan(woodPick.seconds * 3);
+    expect(world.breakInfo({ x: 40, y: 0, z: 40 }, "stone_pick").seconds).toBe(Infinity); // bedrock
+
+    // mining a 1 m block of stone with a pick gives cobble; by hand it breaks but gives nothing
+    expect(world.mineBlock(stone, "wood_pick")).toBe(64);
+    expect(bag.count("cobble")).toBe(64);
+    expect(world.mineBlock({ x: 48, y: 20, z: 40 }, "")).toBe(64);
+    expect(bag.count("cobble")).toBe(64);
+  });
+
+  it("in creative everything breaks at once", async () => {
+    const { world } = await setup();
+    world.inventory = "";
+    expect(world.breakInfo({ x: 40, y: 20, z: 40 }, "").seconds).toBe(0);
+  });
+});

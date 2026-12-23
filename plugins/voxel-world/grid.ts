@@ -29,7 +29,7 @@ export const COLORS: string[] = [
  * tier (0 = by hand), and what it gives you (`drop`; "" gives nothing, missing gives the material itself).
  * Materials not listed (bedrock, water, fire) can't be dug. Change these to make your own progression.
  */
-export const DIG: Record<string, { tool: string; tier: number; drop?: string }> = {
+export const DIG: Record<string, { tool: string; tier: number; drop?: string; hardness?: number }> = {
   grass: { tool: "shovel", tier: 0, drop: "dirt" },
   dirt: { tool: "shovel", tier: 0 },
   sand: { tool: "shovel", tier: 0 },
@@ -47,6 +47,19 @@ export const DIG: Record<string, { tool: string; tier: number; drop?: string }> 
   coal_ore: { tool: "pick", tier: 1, drop: "coal" },
   iron_ore: { tool: "pick", tier: 2 },
 };
+/** How hard each material is to break (Minecraft-like; seconds by hand ≈ hardness × 1.5). Missing: by its tool. */
+export const HARDNESS: Record<string, number> = {
+  grass: 0.6, dirt: 0.5, sand: 0.5, gravel: 0.6, snow: 0.2, clay: 0.6, leaves: 0.2, wood: 2, planks: 2, glass: 0.3,
+  stone: 1.5, cobble: 2, sandstone: 0.8, brick: 2, coal_ore: 3, iron_ore: 3,
+};
+/** A material's hardness: its own, else by the tool that digs it. */
+export function hardnessOf(name: string): number {
+  const own = DIG[name]?.hardness ?? HARDNESS[name];
+  if (own !== undefined) return own;
+  const tool = DIG[name]?.tool;
+  return tool === "pick" ? 1.5 : tool === "axe" ? 2 : tool === "shovel" ? 0.6 : 0.5;
+}
+
 /** The sea's top voxel (voxels): water fills the standard world below 24 m. */
 export const WATER_LEVEL = 24 * 4 - 1;
 

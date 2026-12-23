@@ -1,6 +1,6 @@
 # Voxel World
 
-<!-- keywords: look, looks, texture, pattern, speckle, grain, cracks, bricks, tiles, planks, ores, rocks, granite, marble, tree kinds, new materials, define material, own blocks, custom blocks, blocks.json, define block, loom blocks, send to game, path, paths, curve, curved wall, row, lay in a row, bend, track, rails, road, fence, sweep, survival, creative, tool tier, pickaxe, shovel, ore, iron, coal, inventory, voxel world, tiny voxels, water, lakes, bucket, fire, sand, gravel, falling sand, living world, flowing water, micro voxels, lay of the land, minecraft, dig, build, blueprint, prefab, chisel, shape tools, cylinder, cone, roof, wall, blocks, biomes, world generation, seed, ocean, continents, mountains, rivers, caves, taiga, jungle, savanna, swamp, birch, spruce, dark oak, acacia, tree shapes, cut down tree, fell, chop, logs, sticks, leaves fade, leaf decay, spawn, land near, block art, textures, pixel art, 16x16 -->
+<!-- keywords: look, looks, texture, pattern, speckle, grain, cracks, bricks, tiles, planks, ores, rocks, granite, marble, tree kinds, new materials, define material, own blocks, custom blocks, blocks.json, define block, loom blocks, send to game, path, paths, curve, curved wall, row, lay in a row, bend, track, rails, road, fence, sweep, survival, creative, tool tier, pickaxe, shovel, ore, iron, coal, inventory, voxel world, tiny voxels, water, lakes, bucket, fire, sand, gravel, falling sand, living world, flowing water, micro voxels, lay of the land, minecraft, dig, build, blueprint, prefab, chisel, shape tools, cylinder, cone, roof, wall, blocks, biomes, world generation, seed, ocean, continents, mountains, rivers, caves, taiga, jungle, savanna, swamp, birch, spruce, dark oak, acacia, tree shapes, cut down tree, fell, chop, logs, sticks, leaves fade, leaf decay, spawn, land near, block art, textures, pixel art, 16x16, mining, break time, hardness, hits, cracks, held item, hand, first person tool, pickaxe model, axe, shovel, punch -->
 
 A world made of tiny voxels, 0.25 m cubes, so a 1 m block is 4 × 4 × 4. The ground and everything you build are made of the same voxels, like *Lay of the Land*. The world comes from a seed and has:
 
@@ -225,6 +225,37 @@ on start:
         for d in drops:
             $"../Player/Inventory".add(d.item, d.count)
 ```
+
+## Mining like a block game
+
+Blocks take a few hits to break, and the right tool is faster:
+
+- `break_info(cell, item)` says how long breaking the 1 m block there takes holding `item` (seconds), and whether it gives anything (`harvest`). The right tool (DIG's `tool`: shovel, axe or pick) is quicker the better it is (tier 1 ×2, tier 2 ×4, tier 3 ×6…). Your hand or the wrong tool is slow, and anything that needs a tool (stone, ores) gives nothing without it. In creative it's 0 (instant); bedrock and water never break (a huge number).
+- How hard a material is: `hardness` in its definition (`define_material` or blocks.json), or the built-in ones (dirt 0.5, wood 2, stone 1.5, ores 3…).
+- `crack(cell, progress)` shows cracks on the block (`progress` 0–1); `crack(None)` hides them.
+- `mine_block(cell, item)` breaks the block once the time's up.
+
+```silk
+extends CharacterBody3D
+
+progress = 0.0
+
+every frame:
+    world = $"../World"
+    aim = world.aim($Camera3D, 6)
+    if aim and pressed("use"):
+        info = world.break_info(aim.cell, "")
+        progress += delta / Math.max(0.05, info.seconds)
+        world.crack(aim.cell, progress)
+        if progress >= 1:
+            world.mine_block(aim.cell, "")
+            progress = 0.0
+    else:
+        progress = 0.0
+        world.crack(None)
+```
+
+**HeldItem** shows what's in your hand, bottom right in first person: your hand, a pixel-style tool (items with `model` or `tool` "pick", "axe", "shovel" or "stick", in the item's `color`), or a little block of the material with its block art. Put it under the Camera3D, set **World** to the VoxelWorld, and set its `item` each frame. `swing()` swings it once; `mining = True` keeps swinging.
 
 ## Your own materials, ores, rocks and trees
 
