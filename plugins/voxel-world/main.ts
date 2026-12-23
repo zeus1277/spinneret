@@ -40,6 +40,7 @@ export type PathOptions = { width?: number; height?: number };
 import { Simulation } from "./sim";
 import { DEFAULT_LOOKS, looksShader, normalizeLook, packLooks, type Look } from "./looks";
 import { ATLAS_H, ATLAS_W, buildAtlas } from "./textures";
+import { waterShader } from "./water";
 export { PATTERNS, type Look } from "./looks";
 
 type V3 = { x: number; y: number; z: number };
@@ -131,7 +132,8 @@ export class VoxelWorld extends Node3D {
   private blueprints = new Map<string, Blueprint>();
   private solidMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
   private clearMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.1, metalness: 0, transparent: true, opacity: 0.4, depthWrite: false });
-  private liquidMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, metalness: 0, transparent: true, opacity: 0.78, depthWrite: false });
+  private liquidMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, metalness: 0.05, transparent: true, opacity: 0.72, depthWrite: false, side: THREE.DoubleSide });
+  private waterTime = { value: 0 };
   private glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85 });
   private preview: THREE.Mesh | null = null;
   private center: { x: number; z: number } | null = null;
@@ -142,6 +144,7 @@ export class VoxelWorld extends Node3D {
     this.atlas.magFilter = this.atlas.minFilter = THREE.NearestFilter;
     this.atlas.generateMipmaps = false;
     looksShader(this.solidMat, this.lookTable, { atlas: this.atlas, base: this.baseColors, on: this.artOn });
+    waterShader(this.liquidMat, this.waterTime);
   }
 
   /** Draw every material's block art again (after colours or looks changed). */
@@ -187,6 +190,7 @@ export class VoxelWorld extends Node3D {
     if (this.artDirty && this.blockArt) this.paintArt();
     this.update(0);
     this.clock += delta;
+    this.waterTime.value = this.clock;
     if (this.fading.length) {
       // Leaves of felled trees fade, a few at a time.
       const leaves = this.treeLeaves();
