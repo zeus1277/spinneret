@@ -1,6 +1,6 @@
 # Voxel World
 
-<!-- keywords: look, looks, texture, pattern, speckle, grain, cracks, bricks, tiles, planks, ores, rocks, granite, marble, tree kinds, new materials, define material, own blocks, custom blocks, blocks.json, define block, loom blocks, send to game, path, paths, curve, curved wall, row, lay in a row, bend, track, rails, road, fence, sweep, survival, creative, tool tier, pickaxe, shovel, ore, iron, coal, inventory, voxel world, tiny voxels, water, lakes, bucket, fire, sand, gravel, falling sand, living world, flowing water, micro voxels, lay of the land, minecraft, dig, build, blueprint, prefab, chisel, shape tools, cylinder, cone, roof, wall, blocks, biomes, world generation, seed, ocean, continents, mountains, rivers, caves, taiga, jungle, savanna, swamp, birch, spruce, dark oak, acacia, tree shapes, cut down tree, fell, chop, logs, sticks, leaves fade, leaf decay, spawn, land near -->
+<!-- keywords: look, looks, texture, pattern, speckle, grain, cracks, bricks, tiles, planks, ores, rocks, granite, marble, tree kinds, new materials, define material, own blocks, custom blocks, blocks.json, define block, loom blocks, send to game, path, paths, curve, curved wall, row, lay in a row, bend, track, rails, road, fence, sweep, survival, creative, tool tier, pickaxe, shovel, ore, iron, coal, inventory, voxel world, tiny voxels, water, lakes, bucket, fire, sand, gravel, falling sand, living world, flowing water, micro voxels, lay of the land, minecraft, dig, build, blueprint, prefab, chisel, shape tools, cylinder, cone, roof, wall, blocks, biomes, world generation, seed, ocean, continents, mountains, rivers, caves, taiga, jungle, savanna, swamp, birch, spruce, dark oak, acacia, tree shapes, cut down tree, fell, chop, logs, sticks, leaves fade, leaf decay, spawn, land near, block art, textures, pixel art, 16x16 -->
 
 A world made of tiny voxels, 0.25 m cubes, so a 1 m block is 4 × 4 × 4. The ground and everything you build are made of the same voxels, like *Lay of the Land*. The world comes from a seed and has:
 
@@ -169,6 +169,8 @@ on press cancel:       # right click
 Add `row` (R), `curve` (C), `build` (left mouse) and `cancel` (right mouse) to the Input Map.
 
 ## How materials look
+
+**Block art:** every material gets a 16 × 16 pixel picture for its block tops, sides and bottoms, made from its colour and look: grass with dirt sides, bark and rings on logs, planks, bricks, cobblestone, ore in stone, and so on. A 0.25 m voxel shows its piece of the block's picture, so carved blocks keep their look. Turn **Block Art** off on the VoxelWorld for plain colours with patterns instead. Names pick some pictures: anything ending in `_log` is a log, `stripped_` logs have no bark, names with `leaves`, `cobble`, `glass`, `cloth` or `concrete` get those pictures; otherwise the look's pattern decides (below).
 
 Every voxel gets its own shade, and each material can have a **pattern** across its voxels, so the world doesn't look painted. The built-in materials already have one: grass has blades, stone cracks, wood grain up the log, planks boards, sand ripples, brick bricks and mortar, and ores glint.
 

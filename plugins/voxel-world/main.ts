@@ -39,6 +39,7 @@ export type BlockDef = { id: string; name: string; kind: "block" | "blueprint"; 
 export type PathOptions = { width?: number; height?: number };
 import { Simulation } from "./sim";
 import { DEFAULT_LOOKS, looksShader, normalizeLook, packLooks, type Look } from "./looks";
+import { ATLAS_H, ATLAS_W, buildAtlas } from "./textures";
 export { PATTERNS, type Look } from "./looks";
 
 type V3 = { x: number; y: number; z: number };
@@ -55,6 +56,7 @@ export class VoxelWorld extends Node3D {
     { name: "follow", kind: "string" },
     { name: "viewDistance", kind: "number" },
     { name: "heightChunks", kind: "number" },
+    { name: "blockArt", kind: "boolean" },
     { name: "chunksPerFrame", kind: "number" },
     { name: "standardWorld", kind: "boolean" },
     { name: "livingWorld", kind: "boolean" },
@@ -71,6 +73,8 @@ export class VoxelWorld extends Node3D {
   viewDistance = 3;
   /** How many chunks tall the world is (5 = 40 m, from bedrock up). */
   heightChunks = 12;
+  /** Draw each block's 16 × 16 picture (off: plain colours with patterns). */
+  blockArt = true;
   /** How many chunks to build each frame (more loads faster, fewer keeps the game smooth). */
   chunksPerFrame = 2;
   /** The standard world (hills, forests, deserts, snowy mountains, caves). Off: flat ground at 10 m, or set_generator. */
@@ -118,6 +122,11 @@ export class VoxelWorld extends Node3D {
   private looks: Record<number, Look> = Object.fromEntries(Object.entries(DEFAULT_LOOKS).filter(([n]) => MATERIALS[n] !== undefined).map(([n, l]) => [MATERIALS[n], normalizeLook(l)]));
   private lookTable = new THREE.DataTexture(packLooks(this.looks), 256, 2, THREE.RGBAFormat);
   private palette: Palette = makePalette(this.colors);
+  // Block art: the 16 × 16 pictures of every material (textures.ts), and each material's base colour.
+  private atlas = new THREE.DataTexture(new Uint8Array(ATLAS_W * ATLAS_H * 4), ATLAS_W, ATLAS_H, THREE.RGBAFormat);
+  private baseColors = new THREE.DataTexture(new Float32Array(256 * 4), 256, 1, THREE.RGBAFormat, THREE.FloatType);
+  private artOn = { value: 1 };
+  private artDirty = true;
   private shown = new Map<string, Shown>();
   private blueprints = new Map<string, Blueprint>();
   private solidMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
@@ -130,7 +139,22 @@ export class VoxelWorld extends Node3D {
 
   constructor() {
     super();
-    looksShader(this.solidMat, this.lookTable);
+    this.atlas.magFilter = this.atlas.minFilter = THREE.NearestFilter;
+    this.atlas.generateMipmaps = false;
+    looksShader(this.solidMat, this.lookTable, { atlas: this.atlas, base: this.baseColors, on: this.artOn });
+  }
+
+  /** Draw every material's block art again (after colours or looks changed). */
+  private paintArt() {
+    this.artDirty = false;
+    const list = Object.entries(MATERIALS)
+      .filter(([, id]) => id > 0 && id < 256)
+      .map(([name, id]) => ({ id, name, color: this.colors[id] ?? "#888888", look: this.looks[id] ?? normalizeLook({}) }));
+    buildAtlas(list, this.atlas.image.data as Uint8Array);
+    this.atlas.needsUpdate = true;
+    const base = this.baseColors.image.data as Float32Array;
+    for (let i = 0; i < 256; i++) base.set([this.palette.rgb[i * 3] ?? 0, this.palette.rgb[i * 3 + 1] ?? 0, this.palette.rgb[i * 3 + 2] ?? 0, 1], i * 4);
+    this.baseColors.needsUpdate = true;
   }
 
   override _engineStart(): void {
@@ -159,6 +183,8 @@ export class VoxelWorld extends Node3D {
 
   override _engineProcess(delta: number): void {
     if (!this.started) return;
+    this.artOn.value = this.blockArt ? 1 : 0;
+    if (this.artDirty && this.blockArt) this.paintArt();
     this.update(0);
     this.clock += delta;
     if (this.fading.length) {
@@ -979,6 +1005,7 @@ export class VoxelWorld extends Node3D {
   setColor(material: string | number, color: string): void {
     this.colors[materialId(material)] = color;
     this.palette = makePalette(this.colors);
+    this.artDirty = true;
     for (const k of [...this.shown.keys()]) this.build(k);
   }
   /**
@@ -989,6 +1016,7 @@ export class VoxelWorld extends Node3D {
     this.looks[materialId(material)] = normalizeLook(look);
     (this.lookTable.image.data as Uint8Array).set(packLooks(this.looks));
     this.lookTable.needsUpdate = true;
+    this.artDirty = true;
   }
   /** A material's look. */
   look(material: string | number): Look {

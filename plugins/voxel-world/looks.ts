@@ -63,10 +63,19 @@ export function packLooks(looks: Record<number, Look>): Uint8Array {
   return t;
 }
 
-/** The shader part: every voxel its own shade, then the material's pattern. */
-export function looksShader(material: THREE.Material, table: THREE.DataTexture): void {
+/** The block art (textures.ts) for the shader: the atlas, each material's base colour, and whether it's on. */
+export type ArtUniforms = { atlas: THREE.DataTexture; base: THREE.DataTexture; on: { value: number } };
+
+/**
+ * The shader part. With block art on: each face shows its piece of the material's 16 × 16 picture (keeping
+ * the mesher's corner shading). Otherwise: every voxel its own shade, then the material's pattern.
+ */
+export function looksShader(material: THREE.Material, table: THREE.DataTexture, art?: ArtUniforms): void {
   material.onBeforeCompile = (s) => {
     s.uniforms.voxLooks = { value: table };
+    s.uniforms.voxAtlas = { value: art?.atlas ?? table };
+    s.uniforms.voxBase = { value: art?.base ?? table };
+    s.uniforms.voxArt = art?.on ?? { value: 0 };
     s.vertexShader = s.vertexShader
       .replace("#include <common>", "#include <common>\nattribute float voxMat;\nvarying vec3 vVoxPos;\nvarying vec3 vVoxN;\nflat varying float vVoxMat;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvVoxPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvVoxN = normal;\nvVoxMat = voxMat;");
@@ -75,6 +84,9 @@ export function looksShader(material: THREE.Material, table: THREE.DataTexture):
         "#include <common>",
         `#include <common>
         uniform sampler2D voxLooks;
+        uniform sampler2D voxAtlas;
+        uniform sampler2D voxBase;
+        uniform float voxArt;
         varying vec3 vVoxPos;
         varying vec3 vVoxN;
         flat varying float vVoxMat;
@@ -89,7 +101,23 @@ export function looksShader(material: THREE.Material, table: THREE.DataTexture):
       .replace(
         "#include <color_fragment>",
         `#include <color_fragment>
-        {
+        if (voxArt > 0.5) {
+          // Which face, and where on its 1 m block: a voxel shows its piece of the block's picture.
+          vec3 p = vVoxPos - vVoxN * 0.002;
+          vec2 uv; float face;
+          if (vVoxN.y > 0.5) { uv = vec2(fract(p.x), fract(p.z)); face = 0.0; }
+          else if (vVoxN.y < -0.5) { uv = vec2(fract(p.x), 1.0 - fract(p.z)); face = 2.0; }
+          else if (abs(vVoxN.x) > 0.5) { uv = vec2(vVoxN.x > 0.0 ? 1.0 - fract(p.z) : fract(p.z), 1.0 - fract(p.y)); face = 1.0; }
+          else { uv = vec2(vVoxN.z > 0.0 ? fract(p.x) : 1.0 - fract(p.x), 1.0 - fract(p.y)); face = 1.0; }
+          vec2 pix = min(floor(uv * 16.0), vec2(15.0));
+          float id = vVoxMat;
+          vec2 tile = vec2(mod(id, 16.0), floor(id / 16.0) + face * 16.0);
+          vec3 texel = texture2D(voxAtlas, (tile * 16.0 + pix + 0.5) / vec2(256.0, 768.0)).rgb;
+          vec3 base = texture2D(voxBase, vec2((id + 0.5) / 256.0, 0.5)).rgb;
+          // the mesher's colour is base × corner shading: keep the shading, use the picture's colour
+          float shadeK = (diffuseColor.r + diffuseColor.g + diffuseColor.b) / max(0.0001, base.r + base.g + base.b);
+          diffuseColor.rgb = pow(texel, vec3(2.2)) * shadeK;
+        } else {
           vec3 cell = floor(vVoxPos * ${(1 / VOXEL).toFixed(1)} - vVoxN * 0.01);
           vec4 a = texture2D(voxLooks, vec2((vVoxMat + 0.5) / 256.0, 0.25));
           vec4 b = texture2D(voxLooks, vec2((vVoxMat + 0.5) / 256.0, 0.75));
@@ -139,5 +167,5 @@ export function looksShader(material: THREE.Material, table: THREE.DataTexture):
         }`,
       );
   };
-  material.customProgramCacheKey = () => "voxel-looks";
+  material.customProgramCacheKey = () => "voxel-looks-art";
 }
