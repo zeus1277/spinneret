@@ -1,6 +1,6 @@
 /** The rules for clicking slots in an inventory screen (like Minecraft's). */
 import { describe, it, expect } from "vitest";
-import { click, putBack, stepSelection, type Held } from "./slots";
+import { click, putBack, stepSelection, gridCells, takeResult, type Held } from "./slots";
 import type { Slot } from "@engine/runtime";
 
 const maxOf = (id: string) => (id === "sword" ? 1 : 10);
@@ -68,5 +68,21 @@ describe("hotbar selection", () => {
     expect(stepSelection(8, 1, 9)).toBe(0);
     expect(stepSelection(0, -1, 9)).toBe(8);
     expect(stepSelection(3, -3, 9)).toBe(0);
+  });
+});
+
+describe("crafting grid", () => {
+  const unit = (i: string) => (i === "planks" ? 64 : 1);
+  const maxOf = () => 9999;
+  it("a cell counts once it has a whole piece of its item", () => {
+    expect(gridCells([{ item: "planks", count: 64 }, { item: "planks", count: 30 }, null, { item: "stick", count: 1 }], unit)).toEqual(["planks", null, null, "stick"]);
+  });
+  it("taking the result uses one piece from each cell and puts the result on the mouse (or adds to the same item)", () => {
+    const craft = [{ item: "planks", count: 128 }, { item: "planks", count: 64 }, null, { item: "stick", count: 3 }];
+    const r = takeResult(craft, null, { item: "wood_pick", count: 1 }, unit, maxOf)!;
+    expect(r.craft).toEqual([{ item: "planks", count: 64 }, null, null, { item: "stick", count: 2 }]);
+    expect(r.held).toEqual({ item: "wood_pick", count: 1 });
+    expect(takeResult(craft, { item: "stick", count: 1 }, { item: "wood_pick", count: 1 }, unit, maxOf)).toBeNull();
+    expect(takeResult(craft, { item: "wood_pick", count: 1 }, { item: "wood_pick", count: 1 }, unit, maxOf)!.held).toEqual({ item: "wood_pick", count: 2 });
   });
 });

@@ -5,12 +5,17 @@
  * - InventoryScreen: E opens the whole bag; click, right-click and shift-click move stacks like Minecraft; in creative,
  *   a searchable list of every item.
  */
-import { Control, Inventory, Items, Input, Signal, definePlugin, type PropDef, type Slot } from "@engine/runtime";
-import { click, putBack, stepSelection, type Held, type How } from "./slots";
+import { Audio, Control, Game, Inventory, Items, Input, Recipes, SaveData, Signal, definePlugin, type PropDef, type Slot } from "@engine/runtime";
+import { click, gridCells, putBack, stepSelection, takeResult, type Held, type How } from "./slots";
 import { iconHTML } from "./icons";
 
 const FONT = "system-ui, sans-serif";
 const maxOf = (id: string) => Items.get(id).maxStack;
+/** How much of an item fills one crafting-grid cell (its `craftUnit`, else 1). */
+const unitOf = (id: string) => {
+  const u = (Items.get(id) as { craftUnit?: unknown }).craftUnit;
+  return typeof u === "number" && u >= 1 ? Math.floor(u) : 1;
+};
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 /** Every open inventory screen (the hotbar ignores keys and the wheel while one is open). */
@@ -168,6 +173,7 @@ export class InventoryScreen extends Control {
     { name: "toggleAction", kind: "string" },
     { name: "creative", kind: "boolean" },
     { name: "columns", kind: "number" },
+    { name: "craftGrid", kind: "number" },
   ];
 
   /** Path to the Inventory it shows. */
@@ -180,6 +186,13 @@ export class InventoryScreen extends Control {
   creative = false;
   /** Slots per row. */
   columns = 9;
+  /** The crafting grid in the inventory, cells across (2 = 2 × 2 like Minecraft; 0 = none). A crafting table opens a 3 × 3 one with openCrafting(3). */
+  craftGrid = 2;
+  /** What's in the crafting grid (row by row). It goes back into the inventory when the screen closes. */
+  craft: Slot[] = [];
+  /** Something was crafted: the item and how many. */
+  readonly crafted = new Signal<[string, number]>();
+  private gridSize = 2;
   /** The stack on the mouse (picked up with a click), or null. */
   held: Held = null;
   readonly opened = new Signal<[]>();
@@ -216,7 +229,16 @@ export class InventoryScreen extends Control {
   }
 
   open(): void {
+    this.openWith(Math.max(0, Math.floor(this.craftGrid)));
+  }
+  /** Open with a crafting grid `size` cells across: 3 for a crafting table (2 is the inventory's own). */
+  openCrafting(size = 3): void {
+    this.openWith(Math.max(0, Math.floor(size)));
+  }
+  private openWith(size: number): void {
     if (this._open) return;
+    this.gridSize = size;
+    this.craft = Array.from({ length: size * size }, () => null);
     this._open = true;
     openScreens.add(this);
     this.hadCapture = Input.isMouseCaptureWanted();
@@ -229,6 +251,16 @@ export class InventoryScreen extends Control {
   close(): void {
     if (!this._open) return;
     const bag = this.bag();
+    // what's left in the crafting grid goes back into the inventory (what doesn't fit is dropped)
+    for (const c of this.craft) {
+      if (!c) continue;
+      if (bag) {
+        const r = putBack(bag.slots, c, maxOf);
+        this.write(bag, r.slots);
+        if (r.left) this.dropped.emit(c.item, r.left);
+      } else this.dropped.emit(c.item, c.count);
+    }
+    this.craft = [];
     if (this.held && bag) {
       const r = putBack(bag.slots, this.held, maxOf);
       this.write(bag, r.slots);
@@ -253,6 +285,52 @@ export class InventoryScreen extends Control {
     const r = click(bag.slots, this.held, i, how, { hotbar: this.hotbarSize(), maxOf });
     this.held = r.held;
     this.write(bag, r.slots);
+    this.draw();
+  }
+  /** What the crafting grid makes now (counted in the item's own units), or null. */
+  craftResult(): { item: string; count: number } | null {
+    if (!this.gridSize) return null;
+    const m = Recipes.matchGrid(gridCells(this.craft, unitOf), this.gridSize);
+    return m ? { item: m.output.item, count: m.output.count * unitOf(m.output.item) } : null;
+  }
+  /** Click cell `k` of the crafting grid ("left", "right" or "shift": shift moves the stack into the inventory). */
+  clickCraft(k: number, how: How): void {
+    if (!this._open || k < 0 || k >= this.craft.length) return;
+    if (how === "shift") {
+      const bag = this.bag(), c = this.craft[k];
+      if (!bag || !c) return;
+      const r = putBack(bag.slots, c, maxOf);
+      this.write(bag, r.slots);
+      this.craft[k] = r.left ? { item: c.item, count: r.left } : null;
+    } else {
+      const r = click(this.craft, this.held, k, how, { hotbar: 0, maxOf });
+      this.craft = r.slots;
+      this.held = r.held;
+    }
+    this.draw();
+  }
+  /** Take what the grid makes: onto the mouse, or with shift as many as you can straight into the inventory. */
+  takeCraft(shift = false): void {
+    if (!this._open) return;
+    for (let n = 0; n < (shift ? 999 : 1); n++) {
+      const out = this.craftResult();
+      if (!out) break;
+      if (shift) {
+        const bag = this.bag();
+        if (!bag) break;
+        const room = putBack(bag.slots, out, maxOf);
+        if (room.left) break;
+        const r = takeResult(this.craft, null, out, unitOf, maxOf)!;
+        this.craft = r.craft;
+        this.write(bag, room.slots);
+      } else {
+        const r = takeResult(this.craft, this.held, out, unitOf, maxOf);
+        if (!r) break;
+        this.craft = r.craft;
+        this.held = r.held;
+      }
+      this.crafted.emit(out.item, out.count);
+    }
     this.draw();
   }
   /** Throw away the stack on the mouse (emits `dropped`). */
@@ -292,7 +370,11 @@ export class InventoryScreen extends Control {
       const t = e.target as HTMLElement;
       const slot = t.closest<HTMLElement>("[data-slot]");
       const item = t.closest<HTMLElement>("[data-item]");
-      if (slot) this.click(Number(slot.dataset.slot), e.shiftKey ? "shift" : e.button === 2 ? "right" : "left");
+      const craftCell = t.closest<HTMLElement>("[data-craft]");
+      const result = t.closest<HTMLElement>("[data-result]");
+      if (craftCell) this.clickCraft(Number(craftCell.dataset.craft), e.shiftKey ? "shift" : e.button === 2 ? "right" : "left");
+      else if (result) this.takeCraft(e.shiftKey);
+      else if (slot) this.click(Number(slot.dataset.slot), e.shiftKey ? "shift" : e.button === 2 ? "right" : "left");
       else if (item) this.pick(item.dataset.item!);
       else if (!t.closest(".panel")) this.dropHeld();
       e.preventDefault();
@@ -310,7 +392,10 @@ export class InventoryScreen extends Control {
       }
     };
     const onKey = (e: KeyboardEvent) => {
-      if (this._open && e.code === "Escape") this.close();
+      if (this._open && e.code === "Escape") {
+        this.close();
+        e.preventDefault(); // (so the pause menu doesn't open with the same key)
+      }
     };
     const onInput = (e: Event) => {
       const t = e.target as HTMLInputElement;
@@ -368,13 +453,27 @@ export class InventoryScreen extends Control {
         </div>
       </div>`;
     }
+    let crafting = "";
+    if (this.gridSize) {
+      const g = this.gridSize;
+      const out = this.craftResult();
+      const cellC = (k: number) => slotHTML(this.craft[k] ?? null, size, `data-craft="${k}" ${this.craft[k] ? `data-name="${esc(Items.get(this.craft[k]!.item).name)}"` : ""}`);
+      crafting = `<div style="margin-bottom:14px">
+        ${title(g === 3 ? "CRAFTING TABLE" : "CRAFTING")}
+        <div style="display:flex;align-items:center;gap:14px">
+          <div style="display:grid;grid-template-columns:repeat(${g},${size}px);gap:4px">${Array.from({ length: g * g }, (_, k) => cellC(k)).join("")}</div>
+          <div style="font:700 22px ${FONT};color:#ffffff80">→</div>
+          ${slotHTML(out, size + 8, `data-result="1" ${out ? `data-name="${esc(Items.get(out.item).name)}"` : ""}`)}
+        </div>
+      </div>`;
+    }
     const held = this.held ? `<div class="held" style="position:fixed;pointer-events:none;left:${this.mouse.x - 22}px;top:${this.mouse.y - 22}px">${slotHTML(this.held, 44).replace("border:2px solid #ffffff26", "border:none").replace("background:#0c0f16b3", "background:none")}</div>` : "";
     el.innerHTML = `<div style="position:absolute;inset:0;background:#0008;display:flex;align-items:center;justify-content:center;gap:16px;font-family:${FONT};user-select:none">
       ${creative}
       <div class="panel" style="padding:14px;border-radius:12px;background:#151a24f2;border:1px solid #ffffff1f">
-        ${title("INVENTORY")}${grid(hb, slots.length)}
+        ${crafting}${title("INVENTORY")}${grid(hb, slots.length)}
         ${hb ? `<div style="height:12px"></div>${title("HOTBAR")}${grid(0, hb)}` : ""}
-        <div style="margin-top:10px;font:11px ${FONT};color:#ffffff70">Click: pick up / put down · Right-click: half / one · Shift-click: move · Click outside: drop · E or Esc: close</div>
+        <div style="margin-top:10px;font:11px ${FONT};color:#ffffff70">Click: pick up / put down · Right-click: half / one · Shift-click: move · Click outside: drop · E or Esc: close${this.gridSize ? " · Crafting: lay items in the grid, click the result (shift: as many as you can)" : ""}</div>
       </div>
     </div>${held}<div class="tip" style="position:fixed;display:none;pointer-events:none;padding:4px 8px;border-radius:5px;background:#000d;color:#fff;font:13px ${FONT}"></div>`;
     if (keepSearchFocus) {
@@ -385,4 +484,185 @@ export class InventoryScreen extends Control {
   }
 }
 
-export default definePlugin({ nodes: [Hotbar, InventoryScreen] });
+/** The settings the pause menu keeps (saved with SaveData under "settings"). */
+export type GameSettings = { volume: number; sensitivity: number; viewDistance: number };
+const DEFAULT_SETTINGS: GameSettings = { volume: 1, sensitivity: 1, viewDistance: 4 };
+
+/**
+ * A pause menu: Escape (or the `pause` action) pauses the game and shows Resume, Save, Settings and Quit. It also
+ * opens when the browser lets go of the mouse while the game had it (pressing Escape while playing does that).
+ * Settings (volume, mouse sensitivity, view distance) are saved and come back next time.
+ */
+export class PauseMenu extends Control {
+  static override readonly typeName: string = "PauseMenu";
+  static override props: PropDef[] = [...Control.props, { name: "toggleAction", kind: "string" }, { name: "title", kind: "string" }, { name: "showSave", kind: "boolean" }];
+  /** The input action that opens and closes it (Escape if the action isn't in the Input Map). */
+  toggleAction = "pause";
+  /** The heading. */
+  title = "Paused";
+  /** Show the Save button (the game saves when `save` fires). */
+  showSave = true;
+  /** The current settings. */
+  settings: GameSettings = { ...DEFAULT_SETTINGS };
+  readonly opened = new Signal<[]>();
+  readonly resumed = new Signal<[]>();
+  /** The Save button: save the game. */
+  readonly save = new Signal<[]>();
+  /** The Quit button: leave the game (if nothing listens, the game's window closes). */
+  readonly quit = new Signal<[]>();
+  readonly settingsChanged = new Signal<[GameSettings]>();
+  private _open = false;
+  private page: "main" | "settings" = "main";
+  private hadCapture = false;
+  private note = "";
+  private off: (() => void)[] = [];
+  private wasDown = false;
+
+  constructor() {
+    super();
+    this.anchor = "full";
+    this.processMode = "always"; // it runs while the game is paused
+  }
+  get isOpen(): boolean {
+    return this._open;
+  }
+  protected override shown(): boolean {
+    return super.shown() && this._open;
+  }
+
+  open(): void {
+    if (this._open) return;
+    this._open = true;
+    this.page = "main";
+    this.note = "";
+    this.hadCapture = Input.isMouseCaptureWanted() || this.hadCapture;
+    Input.captureMouse(false);
+    Game.paused = true;
+    this.applyDisplay();
+    this.draw();
+    this.opened.emit();
+  }
+  /** Resume the game. */
+  close(): void {
+    if (!this._open) return;
+    this._open = false;
+    Game.paused = false;
+    if (this.hadCapture) Input.captureMouse(true);
+    this.hadCapture = false;
+    this.applyDisplay();
+    this.resumed.emit();
+  }
+  toggle(): void {
+    if (this._open) this.close();
+    else this.open();
+  }
+  /** Change settings (any of volume 0–1, sensitivity 0.2–3, viewDistance 2–12); they're applied, saved and announced. */
+  setSettings(change: Partial<GameSettings>): void {
+    const s = { ...this.settings, ...change };
+    s.volume = Math.max(0, Math.min(1, Number(s.volume) || 0));
+    s.sensitivity = Math.max(0.2, Math.min(3, Number(s.sensitivity) || 1));
+    s.viewDistance = Math.max(2, Math.min(12, Math.round(Number(s.viewDistance) || 4)));
+    this.settings = s;
+    Audio.setBusVolume("master", s.volume);
+    SaveData.set("settings", s);
+    this.settingsChanged.emit({ ...s });
+  }
+
+  override _engineStart(): void {
+    this.settings = { ...DEFAULT_SETTINGS, ...SaveData.get<Partial<GameSettings>>("settings", {}) };
+    Audio.setBusVolume("master", this.settings.volume);
+    queueMicrotask(() => this.settingsChanged.emit({ ...this.settings }));
+    if (typeof window === "undefined" || !this.element) return;
+    const el = this.element;
+    el.style.pointerEvents = "auto";
+    const onClick = (e: MouseEvent) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>("[data-do]");
+      if (!b || !this._open) return;
+      const what = b.dataset.do;
+      if (what === "resume") this.close();
+      else if (what === "save") {
+        this.save.emit();
+        this.note = "Saved.";
+        this.draw();
+      } else if (what === "settings") (this.page = "settings"), this.draw();
+      else if (what === "back") (this.page = "main"), this.draw();
+      else if (what === "quit") {
+        if (this.quit["listeners"]?.length) this.quit.emit();
+        else if (typeof window !== "undefined") window.close();
+      }
+    };
+    const onInput = (e: Event) => {
+      const t = e.target as HTMLInputElement;
+      const key = t.dataset.set as keyof GameSettings | undefined;
+      if (!key) return;
+      this.setSettings({ [key]: Number(t.value) });
+      const v = el.querySelector<HTMLElement>(`[data-value="${key}"]`);
+      if (v) v.textContent = this.valueText(key);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== "Escape" || e.defaultPrevented || openScreens.size) return;
+      if (this._open && this.page === "settings") (this.page = "main"), this.draw();
+      else this.toggle();
+    };
+    // Pressing Escape while playing makes the browser let go of the mouse (often without telling the page about the key): pause then.
+    const onLock = () => {
+      if (typeof document === "undefined" || document.pointerLockElement || this._open || openScreens.size) return;
+      if (!Input.isMouseCaptureWanted()) return;
+      this.hadCapture = true;
+      this.open();
+    };
+    el.addEventListener("click", onClick);
+    el.addEventListener("input", onInput);
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("pointerlockchange", onLock);
+    this.off.push(
+      () => el.removeEventListener("click", onClick),
+      () => el.removeEventListener("input", onInput),
+      () => window.removeEventListener("keydown", onKey),
+      () => document.removeEventListener("pointerlockchange", onLock),
+    );
+  }
+  override _engineProcess(): void {
+    const known = this.toggleAction && this.toggleAction in Input.getActions();
+    if (!known) return; // Escape is handled by the key listener
+    const down = Input.isActionPressed(this.toggleAction);
+    if (down && !this.wasDown && !openScreens.size) this.toggle();
+    this.wasDown = down;
+  }
+  override detachTree(): void {
+    for (const f of this.off.splice(0)) f();
+    if (this._open) Game.paused = false;
+    super.detachTree();
+  }
+
+  private valueText(key: keyof GameSettings): string {
+    const v = this.settings[key];
+    return key === "volume" ? `${Math.round(v * 100)}%` : key === "sensitivity" ? `${v.toFixed(1)}×` : `${v} chunks (${v * 8} m)`;
+  }
+
+  /** Redraw (happens by itself). */
+  draw(): void {
+    const el = this.element;
+    if (!el || !this._open) return;
+    const btn = (what: string, label: string) => `<button data-do="${what}" style="display:block;width:260px;margin:6px auto;padding:11px;border-radius:8px;border:1px solid #ffffff30;background:#2a3346;color:#fff;font:600 15px ${FONT};cursor:pointer">${label}</button>`;
+    const slider = (key: keyof GameSettings, label: string, min: number, max: number, step: number) => `
+      <div style="width:300px;margin:12px auto;text-align:left;font:13px ${FONT};color:#fffc">
+        <div style="display:flex;justify-content:space-between"><span>${label}</span><span data-value="${key}">${this.valueText(key)}</span></div>
+        <input type="range" data-set="${key}" min="${min}" max="${max}" step="${step}" value="${this.settings[key]}" style="width:100%">
+      </div>`;
+    const body =
+      this.page === "main"
+        ? `${btn("resume", "Resume")}${this.showSave ? btn("save", "Save game") : ""}${btn("settings", "Settings")}${btn("quit", "Quit")}
+           <div style="height:18px;margin-top:6px;font:13px ${FONT};color:#8fd8a0">${esc(this.note)}</div>`
+        : `${slider("volume", "Volume", 0, 1, 0.05)}${slider("sensitivity", "Mouse sensitivity", 0.2, 3, 0.1)}${slider("viewDistance", "View distance", 2, 12, 1)}${btn("back", "Done")}`;
+    el.innerHTML = `<div style="position:absolute;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;user-select:none">
+      <div style="text-align:center;padding:26px 34px;border-radius:14px;background:#151a24f2;border:1px solid #ffffff1f">
+        <div style="font:700 26px ${FONT};color:#fff;margin-bottom:16px">${esc(this.page === "main" ? this.title : "Settings")}</div>
+        ${body}
+        <div style="margin-top:8px;font:11px ${FONT};color:#ffffff70">Esc: ${this.page === "main" ? "resume" : "back"}</div>
+      </div>
+    </div>`;
+  }
+}
+
+export default definePlugin({ nodes: [Hotbar, InventoryScreen, PauseMenu] });

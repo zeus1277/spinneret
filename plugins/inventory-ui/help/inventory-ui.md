@@ -1,6 +1,6 @@
 # Inventory UI
 
-<!-- keywords: hotbar, inventory screen, inventory ui, bag, backpack, slots, creative, item list, held item, selected slot, number keys, mouse wheel, drag items, stack, split stack, e key, open inventory -->
+<!-- keywords: pause menu, pause, escape, settings, volume, mouse sensitivity, view distance, quit, resume, crafting grid, crafting table, 2x2, 3x3, shaped recipe, minecraft crafting, craft, hotbar, inventory screen, inventory ui, bag, backpack, slots, creative, item list, held item, selected slot, number keys, mouse wheel, drag items, stack, split stack, e key, open inventory -->
 
 A ready-made **hotbar** and **inventory screen** for any game. They show an **Inventory** node (the engine's bag of items) and use the engine's **Items** for names, stack sizes and pictures.
 
@@ -60,3 +60,43 @@ on start:
 ## Item pictures
 
 Each item shows its `icon` image if it has one (`Items.define({ id: "torch", icon: "assets/torch.png" })`), a little cube in its `color` if it's a block (`model: "block"`, which Voxel World gives every material), and otherwise its first letter on a coloured tile.
+
+## Crafting grid
+
+The inventory screen has a **2 × 2 crafting grid**, like Minecraft's: lay items in it and what they make shows on the right. Click the result to take it onto the mouse, or shift-click it to make as many as you can straight into the inventory. What's left in the grid goes back into the inventory when the screen closes.
+
+- Recipes are grid recipes: `Recipes.add_shaped({id, shape, key, output})` (rows of characters, each a key into `key`; a space is empty) or `Recipes.add_shapeless({id, items, output})`. They match anywhere in the grid, and mirrored.
+- A crafting table: call `open_crafting(3)` (from the script that handles using the table) for a 3 × 3 grid. **Craft Grid** sets the inventory's own grid (0 for none).
+- Each cell takes one piece of an item: 1 of most items, or the item's `craft_unit` (Voxel World materials use a whole block's worth, 64).
+- The **crafted** signal says what was made.
+
+```silk
+extends Node
+
+on start:
+    # a pickaxe: three planks across the top, two sticks down the middle
+    Recipes.add_shaped({id: "wood_pick", shape: ["###", " | ", " | "], key: {"#": "planks", "|": "stick"}, output: {item: "wood_pick", count: 1}})
+    Recipes.add_shapeless({id: "planks", items: ["wood"], output: {item: "planks", count: 4}})
+```
+
+## Pause menu
+
+Add a **PauseMenu** (it covers the screen while it's open). Escape pauses the game and shows **Resume**, **Save game**, **Settings** and **Quit**. It also opens when the browser lets go of the mouse while the game had it (pressing Escape while playing does that).
+
+- **Settings**: volume (sets the master volume), mouse sensitivity and view distance. They're saved and come back next time; `settings_changed` tells your game, so it can use them.
+- **Save game** fires `save`; **Quit** fires `quit` (if nothing listens, the game's window closes).
+- `open()`, `close()`, `is_open`, `set_settings({volume, sensitivity, view_distance})`.
+- While it's open the game is paused (Game.paused); the menu itself keeps running.
+
+```silk
+extends CharacterBody3D
+
+look_speed = 0.003
+
+on start:
+    when $"../PauseMenu".settings_changed (s):
+        look_speed = 0.003 * s.sensitivity
+        $"../World".view_distance = s.view_distance
+    when $"../PauseMenu".save:
+        print("save the game here")
+```

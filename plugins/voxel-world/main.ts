@@ -641,7 +641,7 @@ export class VoxelWorld extends Node3D {
       this.palette.clear[id] = 1;
     }
     DIG[def.name] = { tool: def.tool ?? "any", tier: def.tier ?? 0, ...(def.drop !== undefined ? { drop: def.drop } : {}), ...(def.hardness !== undefined ? { hardness: def.hardness } : {}) };
-    Items.define({ id: def.name, name: def.item ?? def.name.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()), maxStack: 9999, model: "block", color: def.color });
+    Items.define({ id: def.name, name: def.item ?? def.name.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()), maxStack: 9999, model: "block", color: def.color, craftUnit: 64 });
     return id;
   }
   /** Put pockets of an ore in the stone, between two heights in metres. `rarity` 0–1. */
@@ -698,7 +698,7 @@ export class VoxelWorld extends Node3D {
       this.setColor(id, color);
       DIG[name] = { tool: def.tool ?? "any", tier: def.tier ?? 0, ...(def.kind === "block" ? { drop: "" } : {}) };
       if (def.kind === "block") this.blockOfMaterial.set(id, def.id);
-      else Items.define({ id: name, name: `${def.name} ${i + 1}`, maxStack: 9999, model: "block", color });
+      else Items.define({ id: name, name: `${def.name} ${i + 1}`, maxStack: 9999, model: "block", color, craftUnit: 64 });
       return id;
     });
     const values = def.cells.map((c) => (c > 0 ? ids[c - 1] ?? 0 : 0));
@@ -977,7 +977,7 @@ export class VoxelWorld extends Node3D {
     const known = new Set(Items.all().map((d) => d.id));
     const define = (id: string, color: string) => {
       if (known.has(id)) return;
-      Items.define({ id, name: id.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()), maxStack: 9999, model: "block", color });
+      Items.define({ id, name: id.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()), maxStack: 9999, model: "block", color, craftUnit: 64 }); // a crafting-grid cell takes a whole block's worth
       known.add(id);
     };
     for (const [name, id] of Object.entries(MATERIALS)) if (id && id !== MATERIALS.water && id !== MATERIALS.fire && id !== MATERIALS.bedrock) define(name, this.colors[id]);

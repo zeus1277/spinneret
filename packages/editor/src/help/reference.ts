@@ -1147,10 +1147,15 @@ Items.define({ id: "berry", name: "Berry", food: 10 });`,
       { name: "craft", signature: "Recipes.craft(id, inventory): boolean", doc: "Craft right now: takes the inputs and gives the outputs. False, with nothing changed, if the inputs aren't there or the result wouldn't fit." },
       { name: "canCraft", signature: "Recipes.canCraft(id, inventory): boolean", doc: "Whether craft would work." },
       { name: "available", signature: 'Recipes.available(inventory, station = "")', doc: "The recipes you could make right now, by hand or at a station. Good for a crafting menu." },
+      { name: "addShaped", signature: "Recipes.addShaped({ id, shape, key, output, station? })", doc: 'A crafting-grid recipe with a shape, like Minecraft\'s. `shape` is rows of characters (a space is an empty cell), `key` says which item each character is, `output` is `{ item, count }`. It matches anywhere in the grid, and mirrored.' },
+      { name: "addShapeless", signature: "Recipes.addShapeless({ id, items, output, station? })", doc: "A crafting-grid recipe without a shape: these items, one per cell, in any cells." },
+      { name: "matchGrid", signature: 'Recipes.matchGrid(cells, width, station = "")', doc: "What a crafting grid makes: `cells` are the items in it row by row (null for empty), `width` how many across. Gives `{ recipe, output }` or null. The Inventory UI plugin's crafting grid uses this." },
       { name: "get / all / clear", signature: "Recipes.get(id) / Recipes.all() / Recipes.clear()", doc: "Look up, list or forget recipes." },
     ],
     example: `Recipes.add({ id: "planks", inputs: { wood: 1 }, outputs: { plank: 4 } });
-Recipes.add({ id: "iron_bar", inputs: { iron_ore: 2, coal: 1 }, outputs: { iron_bar: 1 }, station: "furnace", time: 3 });`,
+Recipes.add({ id: "iron_bar", inputs: { iron_ore: 2, coal: 1 }, outputs: { iron_bar: 1 }, station: "furnace", time: 3 });
+// a crafting-grid recipe: three planks across the top, two sticks down the middle
+Recipes.addShaped({ id: "wood_pick", shape: ["###", " | ", " | "], key: { "#": "planks", "|": "stick" }, output: { item: "wood_pick", count: 1 } });`,
   },
   {
     name: "definePlugin",

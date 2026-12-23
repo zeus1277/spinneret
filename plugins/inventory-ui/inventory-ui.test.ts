@@ -130,3 +130,59 @@ describe("the toggle key", () => {
     Input.releaseAction("inventory");
   });
 });
+
+describe("crafting grid in the inventory screen", () => {
+  it("lay planks in the 2 × 2 grid, take the result, and leftovers go back when it closes", async () => {
+    const { Recipes } = await import("@engine/runtime");
+    const { bag, screen } = setup();
+    Items.define({ id: "planks", maxStack: 9999, craftUnit: 64 });
+    Items.define({ id: "table", maxStack: 64 });
+    Recipes.clear();
+    Recipes.addShaped({ id: "table", shape: ["##", "##"], key: { "#": "planks" }, output: { item: "table", count: 1 } });
+    bag.setSlot(3, { item: "planks", count: 300 });
+    screen.open();
+    expect(screen.craft).toHaveLength(4);
+    screen.click(3, "left"); // pick up the planks
+    for (const k of [0, 1, 2, 3]) {
+      screen.clickCraft(k, "right"); // one at a time… (1 plank each: not a whole piece yet)
+    }
+    expect(screen.craftResult()).toBeNull();
+    // put 64 in each cell
+    screen.craft = [0, 1, 2, 3].map(() => ({ item: "planks", count: 64 }));
+    expect(screen.craftResult()).toEqual({ item: "table", count: 1 });
+    screen.held = null;
+    screen.takeCraft();
+    expect(screen.held).toEqual({ item: "table", count: 1 });
+    expect(screen.craft.every((c) => c === null)).toBe(true);
+    screen.craft[0] = { item: "planks", count: 10 };
+    screen.close();
+    expect(bag.count("planks")).toBe(10);
+    expect(bag.count("table")).toBe(1);
+  });
+
+  it("a crafting table opens a 3 × 3 grid", () => {
+    const { screen } = setup();
+    screen.openCrafting(3);
+    expect(screen.craft).toHaveLength(9);
+  });
+});
+
+describe("PauseMenu", () => {
+  it("pauses and resumes the game, and keeps its settings in range (saved for next time)", async () => {
+    const { Game, SaveData } = await import("@engine/runtime");
+    const { PauseMenu } = await import("./main");
+    const menu = new PauseMenu();
+    const seen: unknown[] = [];
+    menu.settingsChanged.connect((s) => seen.push(s));
+    menu.open();
+    expect(menu.isOpen).toBe(true);
+    menu.setSettings({ volume: 3, sensitivity: 0, viewDistance: 7.4 });
+    expect(menu.settings).toEqual({ volume: 1, sensitivity: 1, viewDistance: 7 });
+    menu.setSettings({ sensitivity: 2.5 });
+    expect(SaveData.get("settings", {})).toEqual({ volume: 1, sensitivity: 2.5, viewDistance: 7 });
+    expect(seen).toHaveLength(2);
+    menu.close();
+    expect(menu.isOpen).toBe(false);
+    expect(Game.paused).toBe(false);
+  });
+});

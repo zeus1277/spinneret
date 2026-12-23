@@ -84,3 +84,25 @@ export function stepSelection(current: number, delta: number, size: number): num
   if (size <= 0) return 0;
   return (((current + delta) % size) + size) % size;
 }
+
+/**
+ * The crafting grid. Each filled cell counts as one piece of its item: `unit(item)` of it (1 for most items, a
+ * whole block's worth for voxel materials). A cell with less than that counts as empty.
+ */
+export function gridCells(craft: Slot[], unit: (item: string) => number): (string | null)[] {
+  return craft.map((s) => (s && s.count >= unit(s.item) ? s.item : null));
+}
+
+/**
+ * Take what the grid makes (`out`, already counted in the item's own units) onto the mouse: one piece comes off
+ * each filled cell. Nothing happens (null) if the mouse holds something else, or too much to add it to.
+ */
+export function takeResult(craft: Slot[], held: Held, out: { item: string; count: number }, unit: (item: string) => number, maxOf: (item: string) => number): { craft: Slot[]; held: Held } | null {
+  if (held && (held.item !== out.item || held.count + out.count > maxOf(out.item))) return null;
+  const next = craft.map((s) => {
+    if (!s || s.count < unit(s.item)) return s ? { ...s } : null;
+    const left = s.count - unit(s.item);
+    return left > 0 ? { item: s.item, count: left } : null;
+  });
+  return { craft: next, held: held ? { item: held.item, count: held.count + out.count } : { ...out } };
+}

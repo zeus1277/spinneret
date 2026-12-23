@@ -99,3 +99,43 @@ describe("CraftingStation", () => {
     expect(bag.count("iron")).toBe(1);
   });
 });
+
+describe("crafting grid recipes (shaped, like Minecraft)", () => {
+  const g = (rows: string[], key: Record<string, string>) => rows.flatMap((r) => [...r].map((c) => (c === "." ? null : key[c])));
+  beforeEach(() => {
+    Recipes.clear();
+    Recipes.addShaped({ id: "pickaxe", shape: ["###", " | ", " | "], key: { "#": "planks", "|": "stick" }, output: { item: "wood_pick", count: 1 } });
+    Recipes.addShaped({ id: "sticks", shape: ["#", "#"], key: { "#": "planks" }, output: { item: "stick", count: 4 } });
+    Recipes.addShaped({ id: "axe", shape: ["##", "#|", " |"], key: { "#": "planks", "|": "stick" }, output: { item: "wood_axe", count: 1 } });
+    Recipes.addShaped({ id: "table", shape: ["##", "##"], key: { "#": "planks" }, output: { item: "crafting_table", count: 1 } });
+    Recipes.addShapeless({ id: "planks", items: ["wood"], output: { item: "planks", count: 4 } });
+  });
+
+  it("matches a shape anywhere in the grid, and mirrored", () => {
+    const pick = g(["###", ".|.", ".|."], { "#": "planks", "|": "stick" });
+    expect(Recipes.matchGrid(pick, 3)?.output).toEqual({ item: "wood_pick", count: 1 });
+    // sticks in the right-hand column of a 3 × 3 grid
+    expect(Recipes.matchGrid(g(["..#", "..#", "..."], { "#": "planks" }), 3)?.recipe.id).toBe("sticks");
+    // the axe facing the other way
+    expect(Recipes.matchGrid(g(["##.", "|#.", "|.."], { "#": "planks", "|": "stick" }), 3)?.recipe.id).toBe("axe");
+    // and in a 2 × 2 grid
+    expect(Recipes.matchGrid(g(["##", "##"], { "#": "planks" }), 2)?.recipe.id).toBe("table");
+  });
+
+  it("anything extra or missing, and it doesn't match", () => {
+    expect(Recipes.matchGrid(g(["###", ".|.", "#|."], { "#": "planks", "|": "stick" }), 3)).toBeNull();
+    expect(Recipes.matchGrid(g(["##.", ".|.", ".|."], { "#": "planks", "|": "stick" }), 3)).toBeNull();
+    expect(Recipes.matchGrid(g(["...", "...", "..."], {}), 3)).toBeNull();
+  });
+
+  it("shapeless recipes take their items in any cells", () => {
+    expect(Recipes.matchGrid(g(["...", ".w.", "..."], { w: "wood" }), 3)?.output).toEqual({ item: "planks", count: 4 });
+    expect(Recipes.matchGrid(g(["w.", ".."], { w: "wood" }), 2)?.recipe.id).toBe("planks");
+    expect(Recipes.matchGrid(g(["ww", ".."], { w: "wood" }), 2)).toBeNull();
+  });
+
+  it("grid recipes don't get in the way of the others", () => {
+    expect(Recipes.all().every((r) => r.grid)).toBe(true);
+    expect(Recipes.available(new Inventory())).toEqual([]);
+  });
+});
