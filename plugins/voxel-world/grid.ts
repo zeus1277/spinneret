@@ -133,12 +133,22 @@ export class VoxelGrid {
     return [...keys];
   }
 
-  /** Can this voxel be changed? (Not bedrock, inside the world.) */
   /** Is the chunk made already (or changed)? */
   isMade(key: string): boolean {
     return this.chunks.has(key);
   }
+  /** Take a chunk made elsewhere (by a background worker). Ignored if this chunk is made already. */
+  adopt(key: string, voxels: Uint8Array): void {
+    if (!this.chunks.has(key) && voxels.length === VOLUME) this.chunks.set(key, voxels);
+  }
+  /** Was this chunk, or any chunk touching it, changed? (Then only the main world knows how it looks.) */
+  editedNear(cx: number, cy: number, cz: number): boolean {
+    if (!this.edited.size) return false;
+    for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) for (let x = -1; x <= 1; x++) if (this.edited.has(`${cx + x},${cy + y},${cz + z}`)) return true;
+    return false;
+  }
 
+  /** Can this voxel be changed? (Not bedrock, inside the world.) */
   canChange(x: number, y: number, z: number): boolean {
     return y > this.bedrockLevel && y < this.height && this.get(x, y, z) !== MATERIALS.bedrock;
   }

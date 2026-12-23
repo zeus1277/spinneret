@@ -15,6 +15,7 @@ async function setup(survival: boolean, files: Record<string, unknown> = {}, onB
   world.name = "World";
   world.viewDistance = 1;
   world.heightChunks = 3;
+  world.buildTime = 0; // build counts that don't depend on how fast the machine is
   world.standardWorld = false; // flat: grass at 39
   if (survival) world.inventory = "../Player/Inventory";
   if (onBuild) {

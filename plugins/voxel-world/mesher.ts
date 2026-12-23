@@ -7,7 +7,11 @@
  *   corners and gaps that make voxel worlds look deep.
  * Positions are in metres from the world's origin.
  */
-import { CHUNK, COLORS, VOXEL, MATERIALS, type VoxelGrid } from "./grid";
+import { CHUNK as CHUNK_SIZE, COLORS, VOXEL as VOXEL_SIZE, MATERIALS, type VoxelGrid } from "./grid";
+
+// local copies: read in the hottest loops
+const CHUNK: number = CHUNK_SIZE;
+const VOXEL: number = VOXEL_SIZE;
 
 export type ChunkMesh = {
   positions: number[];
@@ -53,55 +57,113 @@ const AO = [0.56, 0.73, 0.88, 1];
 const P = CHUNK + 2;
 const CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
 
-export function meshChunk(g: VoxelGrid, cx: number, cy: number, cz: number, palette: Palette): ChunkMesh {
-  const x0 = cx * CHUNK, y0 = cy * CHUNK, z0 = cz * CHUNK;
-  // The chunk plus a one-voxel border from its neighbours.
+/** Where each axis steps in the padded copy: x by 1, y by a whole layer, z by a row. */
+const STRIDE = [1, P * P, P];
+
+/**
+ * The chunk plus a one-voxel border from its neighbours. A neighbour is only read where this chunk has voxels
+ * touching it (otherwise nothing there can show), so the empty sky above the land is never made just to look at it.
+ */
+function padded(g: VoxelGrid, cx: number, cy: number, cz: number, clear: Uint8Array): { pad: Uint8Array; any: boolean; buried: boolean } {
   const pad = new Uint8Array(P * P * P);
   const own = g.chunk(cx, cy, cz);
-  for (let y = -1; y <= CHUNK; y++) for (let z = -1; z <= CHUNK; z++) for (let x = -1; x <= CHUNK; x++) {
-    const inside = x >= 0 && y >= 0 && z >= 0 && x < CHUNK && y < CHUNK && z < CHUNK;
-    pad[x + 1 + (z + 1) * P + (y + 1) * P * P] = inside ? own[x + z * CHUNK + y * CHUNK * CHUNK] : g.get(x0 + x, y0 + y, z0 + z);
-  }
-  const at = (c: number[]) => pad[c[0] + 1 + (c[2] + 1) * P + (c[1] + 1) * P * P];
-  const { rgb, clear, kind } = palette;
-  const solid = (c: number[]) => {
-    const m = at(c);
-    return m !== 0 && !clear[m];
+  const L = CHUNK - 1, A = CHUNK * CHUNK;
+  let any = false, open = false;
+  for (let y = 0; y < CHUNK; y++)
+    for (let z = 0; z < CHUNK; z++) {
+      const src = z * CHUNK + y * A, dst = 1 + (z + 1) * P + (y + 1) * P * P;
+      for (let x = 0; x < CHUNK; x++) {
+        const m = own[src + x];
+        if (m) any = true;
+        if (!m || clear[m]) open = true;
+        pad[dst + x] = m;
+      }
+    }
+  if (!any) return { pad, any, buried: false };
+  // the voxels of `own` on the side(s) facing a neighbour: is any of them filled?
+  const touches = (ox: number, oy: number, oz: number) => {
+    const xs = ox ? [ox > 0 ? L : 0] : null, ys = oy ? [oy > 0 ? L : 0] : null, zs = oz ? [oz > 0 ? L : 0] : null;
+    const X = xs ?? [...Array(CHUNK).keys()], Y = ys ?? [...Array(CHUNK).keys()], Z = zs ?? [...Array(CHUNK).keys()];
+    for (const y of Y) for (const z of Z) for (const x of X) if (own[x + z * CHUNK + y * A]) return true;
+    return false;
   };
+  for (let oy = -1; oy <= 1; oy++)
+    for (let oz = -1; oz <= 1; oz++)
+      for (let ox = -1; ox <= 1; ox++) {
+        if (!ox && !oy && !oz) continue;
+        if (!touches(ox, oy, oz)) continue;
+        const ny = cy + oy;
+        const fill = ny < 0 ? MATERIALS.bedrock : ny >= g.chunksHigh ? 0 : -1;
+        const nb = fill < 0 ? g.chunk(cx + ox, ny, cz + oz) : null;
+        // the border cells this neighbour supplies (in padded coordinates 0..P-1)
+        const r = (o: number) => (o < 0 ? [0, 0] : o > 0 ? [P - 1, P - 1] : [1, CHUNK]);
+        const [x0, x1] = r(ox), [y0, y1] = r(oy), [z0, z1] = r(oz);
+        for (let py = y0; py <= y1; py++)
+          for (let pz = z0; pz <= z1; pz++)
+            for (let px = x0; px <= x1; px++) {
+              const lx = (px - 1 + CHUNK) % CHUNK, ly = (py - 1 + CHUNK) % CHUNK, lz = (pz - 1 + CHUNK) % CHUNK;
+              pad[px + pz * P + py * P * P] = nb ? nb[lx + lz * CHUNK + ly * A] : fill;
+            }
+      }
+  // Buried: every voxel inside and every voxel just across each side blocks the view, so no face can show.
+  let buried = !open;
+  if (buried) {
+    for (let a = 1; a <= CHUNK && buried; a++)
+      for (let b = 1; b <= CHUNK; b++) {
+        const xs = pad[0 + a * P + b * P * P], xe = pad[P - 1 + a * P + b * P * P];
+        const zs = pad[a + 0 * P + b * P * P], ze = pad[a + (P - 1) * P + b * P * P];
+        const ys = pad[a + b * P], ye = pad[a + b * P + (P - 1) * P * P];
+        if (!xs || clear[xs] || !xe || clear[xe] || !zs || clear[zs] || !ze || clear[ze] || !ys || clear[ys] || !ye || clear[ye]) {
+          buried = false;
+          break;
+        }
+      }
+  }
+  return { pad, any, buried };
+}
 
+export function meshChunk(g: VoxelGrid, cx: number, cy: number, cz: number, palette: Palette): ChunkMesh {
+  const x0 = cx * CHUNK, y0 = cy * CHUNK, z0 = cz * CHUNK;
   const out: ChunkMesh = { positions: [], normals: [], colors: [], materials: [], indices: [], clearIndices: [], liquidIndices: [], glowIndices: [] };
+  const { rgb, clear, kind } = palette;
+  const { pad, any, buried } = padded(g, cx, cy, cz, clear);
+  if (!any || buried) return out; // all air, or solid all through with nothing open around it
+  // opaque[m]: blocks the view (so it hides faces and darkens corners)
+  const opaque = new Uint8Array(256);
+  for (let m = 1; m < 256; m++) opaque[m] = clear[m] ? 0 : 1;
   const mask = new Int32Array(CHUNK * CHUNK);
-  const c = [0, 0, 0], q = [0, 0, 0];
 
   for (let d = 0; d < 3; d++) {
     const u = (d + 1) % 3, v = (d + 2) % 3;
+    const sd = STRIDE[d], su = STRIDE[u], sv = STRIDE[v];
     for (const s of [1, -1]) {
+      const step = s * sd;
       for (let i = 0; i < CHUNK; i++) {
         // Which faces show in this slice, keyed by material + corner shading.
-        for (let b = 0; b < CHUNK; b++) for (let a = 0; a < CHUNK; a++) {
-          c[d] = i; c[u] = a; c[v] = b;
-          const m = at(c);
-          let key = 0;
-          if (m) {
-            c[d] = i + s;
-            const n = at(c);
-            if (n === 0 || (clear[n] && n !== m)) {
-              key = m;
-              for (let k = 0; k < 4; k++) {
-                q[d] = i + s;
-                q[u] = a + CORNERS[k][0]; q[v] = b;
-                const s1 = solid(q) ? 1 : 0;
-                q[u] = a; q[v] = b + CORNERS[k][1];
-                const s2 = solid(q) ? 1 : 0;
-                q[u] = a + CORNERS[k][0];
-                const cn = solid(q) ? 1 : 0;
-                const ao = s1 && s2 ? 0 : 3 - s1 - s2 - cn;
-                key |= ao << (8 + k * 2);
+        let found = false;
+        for (let b = 0; b < CHUNK; b++) {
+          let o = (i + 1) * sd + 1 * su + (b + 1) * sv;
+          for (let a = 0; a < CHUNK; a++, o += su) {
+            const m = pad[o];
+            let key = 0;
+            if (m) {
+              const q = o + step; // the cell the face looks into
+              const n = pad[q];
+              if (n === 0 || (clear[n] && n !== m)) {
+                key = m;
+                for (let k = 0; k < 4; k++) {
+                  const du = CORNERS[k][0] * su, dv = CORNERS[k][1] * sv;
+                  const s1 = opaque[pad[q + du]], s2 = opaque[pad[q + dv]], cn = opaque[pad[q + du + dv]];
+                  const ao = s1 && s2 ? 0 : 3 - s1 - s2 - cn;
+                  key |= ao << (8 + k * 2);
+                }
+                found = true;
               }
             }
+            mask[a + b * CHUNK] = key;
           }
-          mask[a + b * CHUNK] = key;
         }
+        if (!found) continue;
         // Merge equal faces into rectangles.
         for (let b = 0; b < CHUNK; b++) for (let a = 0; a < CHUNK; ) {
           const key = mask[a + b * CHUNK];
@@ -123,31 +185,36 @@ export function meshChunk(g: VoxelGrid, cx: number, cy: number, cz: number, pale
   return out;
 }
 
+const AO_K = [0, 1, 2, 3];
+const ORDER_UP = [0, 1, 2, 3], ORDER_DOWN = [0, 3, 2, 1];
+const P3 = [0, 0, 0];
 function emit(out: ChunkMesh, d: number, u: number, v: number, s: number, i: number, a: number, b: number, w: number, h: number, key: number, x0: number, y0: number, z0: number, rgb: Float32Array, kind: Uint8Array) {
   const m = key & 255;
-  const ao = [0, 1, 2, 3].map((k) => (key >> (8 + k * 2)) & 3);
   const plane = i + (s > 0 ? 1 : 0);
-  const uv = [[a, b], [a + w, b], [a + w, b + h], [a, b + h]];
   // Counter-clockwise seen from outside: a→b→c→d goes round +d; reverse it for faces looking down -d.
-  const order = s > 0 ? [0, 1, 2, 3] : [0, 3, 2, 1];
+  const order = s > 0 ? ORDER_UP : ORDER_DOWN;
   const base = out.positions.length / 3;
-  const origin = [x0, y0, z0];
-  const p = [0, 0, 0];
-  const nrm = [0, 0, 0];
-  nrm[d] = s;
-  for (const k of order) {
-    p[d] = plane; p[u] = uv[k][0]; p[v] = uv[k][1];
-    out.positions.push((p[0] + origin[0]) * VOXEL, (p[1] + origin[1]) * VOXEL, (p[2] + origin[2]) * VOXEL);
-    out.normals.push(nrm[0], nrm[1], nrm[2]);
-    const f = AO[ao[k]];
-    out.colors.push(rgb[m * 3] * f, rgb[m * 3 + 1] * f, rgb[m * 3 + 2] * f);
-    out.materials.push(m);
+  const nx = d === 0 ? s : 0, ny = d === 1 ? s : 0, nz = d === 2 ? s : 0;
+  const r = rgb[m * 3], gg = rgb[m * 3 + 1], bb = rgb[m * 3 + 2];
+  const pos = out.positions, nor = out.normals, col = out.colors, mat = out.materials;
+  let A0 = 0, A1 = 0, A2 = 0, A3 = 0;
+  for (let j = 0; j < 4; j++) {
+    const k = order[j];
+    const ao = (key >> (8 + AO_K[k] * 2)) & 3;
+    if (j === 0) A0 = ao; else if (j === 1) A1 = ao; else if (j === 2) A2 = ao; else A3 = ao;
+    P3[d] = plane;
+    P3[u] = k === 1 || k === 2 ? a + w : a;
+    P3[v] = k >= 2 ? b + h : b;
+    pos.push((P3[0] + x0) * VOXEL, (P3[1] + y0) * VOXEL, (P3[2] + z0) * VOXEL);
+    nor.push(nx, ny, nz);
+    const f = AO[ao];
+    col.push(r * f, gg * f, bb * f);
+    mat.push(m);
   }
-  const A = order.map((k) => ao[k]);
   const k = kind[m];
   const list = k === KIND.clear ? out.clearIndices : k === KIND.liquid ? out.liquidIndices : k === KIND.glow ? out.glowIndices : out.indices;
   // Split the rectangle along the diagonal that keeps the shading smooth.
-  if (A[0] + A[2] >= A[1] + A[3]) list.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  if (A0 + A2 >= A1 + A3) list.push(base, base + 1, base + 2, base, base + 2, base + 3);
   else list.push(base + 1, base + 2, base + 3, base + 1, base + 3, base);
 }
 
@@ -174,4 +241,39 @@ export function meshVoxels(list: { x: number; y: number; z: number }[]): { posit
     }
   }
   return out;
+}
+
+/** A chunk's triangles packed for the graphics card (and for sending between threads without copying). */
+export type PackedMesh = {
+  positions: Float32Array;
+  normals: Float32Array;
+  colors: Float32Array;
+  materials: Float32Array;
+  /** All triangles: solid, then see-through, then liquid, then glowing. */
+  index: Uint32Array;
+  /** How many indices each of those four parts has. */
+  parts: [number, number, number, number];
+};
+
+export function packMesh(m: ChunkMesh): PackedMesh {
+  const parts = [m.indices, m.clearIndices, m.liquidIndices, m.glowIndices];
+  const index = new Uint32Array(parts.reduce((n, p) => n + p.length, 0));
+  let o = 0;
+  for (const p of parts) {
+    index.set(p, o);
+    o += p.length;
+  }
+  return {
+    positions: new Float32Array(m.positions),
+    normals: new Float32Array(m.normals),
+    colors: new Float32Array(m.colors),
+    materials: new Float32Array(m.materials),
+    index,
+    parts: [m.indices.length, m.clearIndices.length, m.liquidIndices.length, m.glowIndices.length],
+  };
+}
+
+/** The buffers to hand over when sending a packed mesh to another thread. */
+export function meshBuffers(m: PackedMesh): ArrayBuffer[] {
+  return [m.positions.buffer, m.normals.buffer, m.colors.buffer, m.materials.buffer, m.index.buffer] as ArrayBuffer[];
 }

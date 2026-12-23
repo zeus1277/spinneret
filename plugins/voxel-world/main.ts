@@ -12,7 +12,7 @@ import { Inventory, Items, Node3D, PhysicsWorld, Signal, definePlugin, loadJSON,
 import { TREE_SHAPES, type TreeShape } from "./trees";
 import { findFelled, strandedLeaves } from "./fell";
 import { BIOMES, CHUNK, COLORS, DIG, MATERIALS, hardnessOf, VOXEL, WATER_LEVEL, VoxelGrid, emptyExtras, flatGenerator, materialId, materialName, standardGenerator, type ChunkGenerator, type Voxel, type WorldExtras } from "./grid";
-import { KIND, makePalette, meshChunk, meshVoxels, type Palette } from "./mesher";
+import { KIND, makePalette, meshChunk, meshVoxels, packMesh, type PackedMesh, type Palette } from "./mesher";
 import { box, cone, cube, cylinder, roof, sphere, wall } from "./shapes";
 import { blueprintFromJSON, capture, sweepable, voxelsOf, type Blueprint } from "./blueprint";
 import { VoxelPath, ribbonCells, sweepCells } from "./path";
@@ -70,6 +70,7 @@ import { DEFAULT_LOOKS, looksShader, normalizeLook, packLooks, type Look } from 
 import { ATLAS_H, ATLAS_W, buildAtlas } from "./textures";
 import { waterShader } from "./water";
 import { farLand } from "./lod";
+import { ChunkJobs } from "./chunkJobs";
 import { TREE_TOP } from "./trees";
 import { paintTexture } from "./textures";
 import { HeldItem } from "./held";
@@ -94,6 +95,7 @@ export class VoxelWorld extends Node3D {
     { name: "chunksPerFrame", kind: "number" },
     { name: "farDistance", kind: "number" },
     { name: "buildTime", kind: "number" },
+    { name: "useWorkers", kind: "boolean" },
     { name: "standardWorld", kind: "boolean" },
     { name: "livingWorld", kind: "boolean" },
     { name: "ticksPerSecond", kind: "number" },
@@ -118,6 +120,8 @@ export class VoxelWorld extends Node3D {
    * there's a horizon (0 = none). Fog in the WorldEnvironment ending near it hides the edge.
    */
   farDistance = 320;
+  /** Make and shape chunks on background threads (like block games), so the game never stalls while land loads. */
+  useWorkers = true;
   /** Milliseconds per frame spent drawing new chunks (more fills the view faster, but can stutter). */
   buildTime = 7;
   /** The standard world (hills, forests, deserts, snowy mountains, caves). Off: flat ground at 10 m, or set_generator. */
@@ -214,6 +218,14 @@ export class VoxelWorld extends Node3D {
   override _engineStart(): void {
     this.ceilings.clear();
     this.farAt = "";
+    this.queueAt = "";
+    this.jobsStale = true;
+    if (!this.jobs && this.useWorkers && !this.customGenerator && ChunkJobs.available()) {
+      const cores = (typeof navigator !== "undefined" && navigator.hardwareConcurrency) || 4;
+      const jobs = new ChunkJobs(Math.max(1, Math.min(4, cores - 1)));
+      this.jobs = jobs.size ? jobs : null;
+      jobs.next = () => this.nextJob();
+    }
     this.grid = new VoxelGrid({
       generator: this.standardWorld ? standardGenerator(this.seed, this.heightChunks * CHUNK, this.extras) : flatGenerator(40),
       height: this.heightChunks * CHUNK,
@@ -295,48 +307,124 @@ export class VoxelWorld extends Node3D {
     if (!this.center || Math.abs(fx - this.center.x) > 0.75 || Math.abs(fz - this.center.z) > 0.75) this.center = { x: Math.round(fx), z: Math.round(fz) };
     const { x: cx, z: cz } = this.center;
     const r = Math.max(1, Math.floor(this.viewDistance));
-    for (const [key, s] of this.shown) {
-      const [kx, , kz] = key.split(",").map(Number);
-      if (Math.abs(kx - cx) > r + 1 || Math.abs(kz - cz) > r + 1) this.drop(key, s);
-    }
-    // What's missing, nearest first, the way you're looking before behind you, the ground before the sky.
-    const missing: { key: string; d: number }[] = [];
     const look = f ? f.object3d.getWorldDirection(new THREE.Vector3()) : new THREE.Vector3(0, 0, -1);
     if (f && !(f.object3d as THREE.Camera).isCamera) look.multiplyScalar(-1);
     const cam = this.followedCamera();
     if (cam) cam.object3d.getWorldDirection(look);
-    for (let dz = -r; dz <= r; dz++)
-      for (let dx = -r; dx <= r; dx++) {
-        const d = Math.hypot(dx, dz);
-        const facing = d > 1.5 ? ((look.x * dx + look.z * dz) / (d * Math.hypot(look.x, look.z) || 1)) * 1.6 : 0;
-        // Sky above the land: nothing there, so it's marked drawn without making it (unless someone built there).
-        const ceiling = this.ceilingOf(cx + dx, cz + dz);
-        const groundCy = Math.floor(Math.min(ceiling - TREE_TOP - 16, this.grid.height - 1) / CHUNK);
-        for (let cy = 0; cy < this.grid.chunksHigh; cy++) {
-          const key = `${cx + dx},${cy},${cz + dz}`;
-          if (this.shown.has(key)) continue;
-          if (cy * CHUNK > ceiling && !this.grid.isEdited(key)) {
-            this.shown.set(key, { mesh: null, collider: null });
-            continue;
-          }
-          missing.push({ key, d: d - facing + Math.abs(cy - groundCy) * 0.6 });
+    const heading = Math.atan2(look.x, look.z);
+    if (this.jobs && this.jobsStale) {
+      this.jobsStale = false;
+      this.jobs.setWorld({ standard: this.standardWorld, seed: this.seed, height: this.heightChunks * CHUNK, extras: this.extras }, this.palette);
+    }
+
+    // The list of what to load is only worked out again when the centre moves or you turn (not every frame).
+    const turned = Math.abs(Math.atan2(Math.sin(heading - this.queueHeading), Math.cos(heading - this.queueHeading))) > 0.5;
+    const where = `${cx},${cz},${r}`;
+    if (where !== this.queueAt || turned || this.queueDirty) {
+      if (where !== this.queueAt) {
+        for (const [key, s] of this.shown) {
+          const [kx, , kz] = key.split(",").map(Number);
+          if (Math.abs(kx - cx) > r + 1 || Math.abs(kz - cz) > r + 1) this.drop(key, s);
         }
+        this.grid.unloadExcept(new Set(this.shown.keys()));
       }
-    missing.sort((a, b) => a.d - b.d);
-    let budget = Math.max(1, this.chunksPerFrame);
+      this.queueAt = where;
+      this.queueHeading = heading;
+      this.queueDirty = false;
+      // Nearest first, the way you're looking before behind you, the ground before the sky.
+      const list: { key: string; d: number }[] = [];
+      for (let dz = -r; dz <= r; dz++)
+        for (let dx = -r; dx <= r; dx++) {
+          const d = Math.hypot(dx, dz);
+          const facing = d > 1.5 ? ((look.x * dx + look.z * dz) / (d * Math.hypot(look.x, look.z) || 1)) * 1.6 : 0;
+          // Sky above the land: nothing there, so it's marked drawn without making it (unless someone built there).
+          const ceiling = this.ceilingOf(cx + dx, cz + dz);
+          const groundCy = Math.floor(Math.min(ceiling - TREE_TOP - 16, this.grid.height - 1) / CHUNK);
+          for (let cy = 0; cy < this.grid.chunksHigh; cy++) {
+            const key = `${cx + dx},${cy},${cz + dz}`;
+            if (this.shown.has(key)) continue;
+            if (cy * CHUNK > ceiling && !this.grid.isEdited(key)) {
+              this.shown.set(key, { mesh: null, collider: null });
+              continue;
+            }
+            list.push({ key, d: d - facing + Math.abs(cy - groundCy) * 0.6 });
+          }
+        }
+      list.sort((p, q) => p.d - q.d);
+      this.queue = list;
+      this.queuePos = 0;
+      this.jobPos = 0;
+    }
+
+    const now = () => (typeof performance !== "undefined" ? performance.now() : 0);
+    const t0 = now();
+    const timed = typeof performance !== "undefined";
     let built = 0;
-    const t0 = typeof performance !== "undefined" ? performance.now() : 0;
-    for (const m of missing) {
+    // What the workers finished: hand it to the graphics card (as much as fits in the frame's time).
+    if (this.jobs) {
+      const done = this.jobs.done;
+      let i = 0;
+      for (; i < done.length; i++) {
+        if (timed && i > 0 && now() - t0 > this.buildTime) break;
+        const j = done[i];
+        if (this.shown.has(j.key)) continue;
+        const [kx, ky, kz] = j.key.split(",").map(Number);
+        if (Math.abs(kx - cx) > r + 1 || Math.abs(kz - cz) > r + 1) continue; // left the view meanwhile
+        if (this.grid.editedNear(kx, ky, kz)) continue; // changed meanwhile: shaped here instead
+        this.grid.adopt(j.key, j.voxels);
+        this.install(j.key, j.mesh);
+        built++;
+      }
+      done.splice(0, i);
+    }
+    // Ask for what's missing: the workers make most of it (they also pull more themselves as they finish); the
+    // main thread does the nearest few (so you have ground at once) and anything next to a change.
+    this.jobs?.fill();
+    let budget = this.jobs ? 0 : Math.max(1, this.chunksPerFrame);
+    for (let i = this.queuePos; i < this.queue.length; i++) {
+      const m = this.queue[i];
+      if (this.shown.has(m.key)) {
+        if (i === this.queuePos) this.queuePos++;
+        continue;
+      }
       const urgent = m.d <= startRadius * 1.5;
-      if (!urgent && budget <= 0 && (typeof performance === "undefined" || performance.now() - t0 > this.buildTime)) break;
+      if (this.jobs && !urgent) {
+        const [kx, ky, kz] = m.key.split(",").map(Number);
+        if (!this.grid.editedNear(kx, ky, kz)) continue; // the workers' job
+      }
+      if (!urgent && budget <= 0 && (!timed || now() - t0 > this.buildTime)) break;
       budget--;
       this.build(m.key);
       built++;
+      if (this.jobs && !urgent && timed && now() - t0 > this.buildTime) break;
     }
     this.updateFar(cx, cz, r);
     if (built) this.sim.resume();
-    this.grid.unloadExcept(new Set(this.shown.keys()));
   }
+
+  /** The nearest chunk still to make that the workers can do (not made, not asked for, nothing changed near it). */
+  private nextJob(): string | null {
+    const jobs = this.jobs!;
+    while (this.jobPos < this.queue.length) {
+      const m = this.queue[this.jobPos++];
+      if (this.shown.has(m.key) || jobs.isPending(m.key)) continue;
+      const [kx, ky, kz] = m.key.split(",").map(Number);
+      if (this.grid.editedNear(kx, ky, kz)) continue;
+      return m.key;
+    }
+    return null;
+  }
+  private jobPos = 0;
+
+  /** Background workers that make and shape chunks (null where workers can't run, such as tests). */
+  private jobs: ChunkJobs | null = null;
+  private jobsStale = true;
+  private customGenerator = false;
+  private queue: { key: string; d: number }[] = [];
+  private queuePos = 0;
+  private queueAt = "";
+  private queueHeading = 0;
+  private queueDirty = true;
 
   private ceilings = new Map<string, number>();
   /** The highest voxel the standard world can have in this chunk column (land + trees), or Infinity if unknown. */
@@ -391,9 +479,13 @@ export class VoxelWorld extends Node3D {
   }
 
   private build(key: string) {
-    const old = this.shown.get(key);
     const [cx, cy, cz] = key.split(",").map(Number);
-    const m = meshChunk(this.grid, cx, cy, cz, this.palette);
+    this.install(key, packMesh(meshChunk(this.grid, cx, cy, cz, this.palette)));
+  }
+
+  /** Put a shaped chunk in the scene (replacing what was there), with its collision shape. */
+  private install(key: string, m: PackedMesh) {
+    const old = this.shown.get(key);
     old?.collider?.remove();
     let mesh = old?.mesh ?? null;
     if (!m.positions.length) {
@@ -405,17 +497,16 @@ export class VoxelWorld extends Node3D {
       return;
     }
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.Float32BufferAttribute(m.positions, 3));
-    geo.setAttribute("normal", new THREE.Float32BufferAttribute(m.normals, 3));
-    geo.setAttribute("color", new THREE.Float32BufferAttribute(m.colors, 3));
-    geo.setAttribute("voxMat", new THREE.Float32BufferAttribute(m.materials, 1));
+    geo.setAttribute("position", new THREE.BufferAttribute(m.positions, 3));
+    geo.setAttribute("normal", new THREE.BufferAttribute(m.normals, 3));
+    geo.setAttribute("color", new THREE.BufferAttribute(m.colors, 3));
+    geo.setAttribute("voxMat", new THREE.BufferAttribute(m.materials, 1));
     // Solid, see-through, liquid and glowing faces, each with its own look.
-    const parts = [m.indices, m.clearIndices, m.liquidIndices, m.glowIndices];
-    geo.setIndex(parts.flat());
+    geo.setIndex(new THREE.BufferAttribute(m.index, 1));
     let start = 0;
-    parts.forEach((p, i) => {
-      if (p.length) geo.addGroup(start, p.length, i);
-      start += p.length;
+    m.parts.forEach((n, i) => {
+      if (n) geo.addGroup(start, n, i);
+      start += n;
     });
     if (mesh) {
       mesh.geometry.dispose();
@@ -428,8 +519,8 @@ export class VoxelWorld extends Node3D {
       this.object3d.add(mesh);
     }
     const physics = PhysicsWorld.current;
-    const all = [...m.indices, ...m.clearIndices]; // water and fire aren't solid
-    const collider = physics && all.length ? physics.addMeshCollider(this, new Float32Array(m.positions), new Uint32Array(all)) : null;
+    const solid = m.parts[0] + m.parts[1]; // water and fire aren't solid
+    const collider = physics && solid ? physics.addMeshCollider(this, m.positions, m.index.slice(0, solid)) : null;
     this.shown.set(key, { mesh, collider });
   }
 
@@ -718,6 +809,7 @@ export class VoxelWorld extends Node3D {
     if (def.clear) {
       this.palette.kind[id] = KIND.clear;
       this.palette.clear[id] = 1;
+      this.jobsStale = true;
     }
     DIG[def.name] = { tool: def.tool ?? "any", tier: def.tier ?? 0, ...(def.drop !== undefined ? { drop: def.drop } : {}), ...(def.hardness !== undefined ? { hardness: def.hardness } : {}) };
     Items.define({ id: def.name, name: def.item ?? def.name.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()), maxStack: 9999, model: "block", color: def.color, craftUnit: 64 });
@@ -725,14 +817,17 @@ export class VoxelWorld extends Node3D {
   }
   /** Put pockets of an ore in the stone, between two heights in metres. `rarity` 0–1. */
   addOre(material: string | number, o: { rarity?: number; minY?: number; maxY?: number } = {}): void {
+    this.jobsStale = true;
     this.extras.ores.push({ material: materialId(material), rarity: o.rarity ?? 0.3, minY: Math.round((o.minY ?? 0) / VOXEL), maxY: Math.round((o.maxY ?? 1000) / VOXEL) });
   }
   /** Put big patches of another stone in the stone (granite, marble…): `size` in metres, `amount` 0–1. */
   addRock(material: string | number, o: { size?: number; amount?: number; minY?: number; maxY?: number } = {}): void {
+    this.jobsStale = true;
     this.extras.rocks.push({ material: materialId(material), size: o.size ?? 4, amount: o.amount ?? 0.3, minY: Math.round((o.minY ?? 0) / VOXEL), maxY: Math.round((o.maxY ?? 1000) / VOXEL) });
   }
   /** A kind of tree: its wood and leaves, the biomes it grows in (plains, forest, desert, mountains), how common it is. */
   addTree(wood: string | number, leaves: string | number, o: { biomes?: string[]; weight?: number; height?: number; shape?: string } = {}): void {
+    this.jobsStale = true;
     if (o.shape !== undefined && !(TREE_SHAPES as readonly string[]).includes(o.shape))
       throw new Error(`There's no tree shape "${o.shape}". Shapes: ${TREE_SHAPES.join(", ")}.`);
     const biomes = (o.biomes ?? ["forest", "plains"]).map((b) => {
@@ -751,6 +846,10 @@ export class VoxelWorld extends Node3D {
     if (!this.started) return;
     for (const [k, sh] of [...this.shown]) this.drop(k, sh);
     this.grid.unloadExcept(new Set());
+    this.ceilings.clear();
+    this.farAt = "";
+    this.queueDirty = true; // everything is missing again
+    this.jobsStale = true; // the workers' copy of the world may be out of date too
     this.update(1);
   }
   /** Everything in a content file (blocks.json): materials, blocks, ores, rocks and trees. */
@@ -1189,8 +1288,15 @@ export class VoxelWorld extends Node3D {
   /** Make the world your own way: fn(cx, cy, cz, voxels) fills one chunk (see grid.ts). Redraws everything. */
   setGenerator(fn: ChunkGenerator): void {
     this.grid.generator = fn;
+    // The background workers only know the built-in worlds, so a world of your own is made on the main thread.
+    this.customGenerator = true;
+    this.jobs?.dispose();
+    this.jobs = null;
     for (const [k, s] of [...this.shown]) this.drop(k, s);
     this.grid.unloadExcept(new Set());
+    this.ceilings.clear();
+    this.farAt = "";
+    this.queueDirty = true;
     if (this.started) this.update(1);
   }
   /** Give a material a colour ("#rrggbb"). */
@@ -1198,6 +1304,7 @@ export class VoxelWorld extends Node3D {
     this.colors[materialId(material)] = color;
     this.palette = makePalette(this.colors);
     this.artDirty = true;
+    this.jobsStale = true;
     for (const k of [...this.shown.keys()]) this.build(k);
   }
   /**
