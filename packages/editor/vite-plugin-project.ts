@@ -4,6 +4,10 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin } from "vite";
 import { templateFiles, type ProjectType } from "./src/projects/templates";
 import { rewriteRefs } from "./src/files/refs";
+import { fileURLToPath } from "node:url";
+
+/** This file's folder (works in ESM, where __dirname doesn't exist). */
+const here = path.dirname(fileURLToPath(import.meta.url));
 
 const SKIP = new Set(["node_modules", "dist", "export"]);
 
@@ -70,7 +74,7 @@ function freeName(folder: string, name: string): string {
   return candidate;
 }
 
-const REPO_ROOT = path.resolve(__dirname, "../..");
+const REPO_ROOT = path.resolve(here, "../..");
 
 /** Collect files under `dir` whose names pass `keep`, keyed by Monaco's virtual path. */
 function gather(dir: string, prefix: string, keep: (name: string) => boolean, out: Record<string, string>) {
@@ -369,7 +373,7 @@ export function createProjectsHandler(opts: { projectsDir: string; initialProjec
 
 /** Vite plugin: the Project Manager + project routes, and lets Vite serve/compile project scripts. */
 export function projectPlugin(opts: { projectsDir: string; initialProject?: string }): Plugin {
-  const repo = path.resolve(__dirname, "../..");
+  const repo = path.resolve(here, "../..");
   return {
     name: "engine-project",
     config() {

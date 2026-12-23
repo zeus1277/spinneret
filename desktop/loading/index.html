@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Spinneret</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1b2130; color: #dce4ef; font: 15px system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+  .spin { width: 34px; height: 34px; border: 3px solid #3a4a60; border-top-color: #9dd8ff; border-radius: 50%; animation: s 0.9s linear infinite; }
+  @keyframes s { to { transform: rotate(360deg); } }
+  .bad { display: none; max-width: 420px; text-align: center; color: #ffb4a0; }
+  body.failed .spin, body.failed .wait { display: none; }
+  body.failed .bad { display: block; }
+</style>
+</head>
+<body>
+  <div class="spin"></div>
+  <div class="wait">Starting Spinneret…</div>
+  <div class="bad">The editor didn't start. Close Spinneret and open it again. If it keeps happening, reinstall it from the GitHub Releases page.</div>
+</body>
+</html>

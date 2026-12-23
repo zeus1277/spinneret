@@ -10,10 +10,13 @@
   },
   "dependencies": {
     "@engine/runtime": "0.1.0",
+    "@engine/silk": "0.1.0",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-process": "^2.4.0",
+    "@tauri-apps/plugin-updater": "^2.14.1",
     "dompurify": "^3.5.1",
     "monaco-editor": "^0.58.0",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "@engine/silk": "0.1.0"
+    "react-dom": "^18.3.1"
   }
 }

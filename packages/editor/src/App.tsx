@@ -27,6 +27,8 @@ import { editorFor, editorPluginsVersion, pluginMenuItems, subscribeEditorPlugin
 import type { OutputLog } from "./bottom/output";
 import type { AnimEdit } from "./anim/animEdit";
 import { AnimationDock } from "./anim/AnimationDock";
+import { isDesktop } from "./desktop/updates";
+import { CHECK_UPDATES_EVENT } from "./desktop/UpdatePopup";
 
 // The code editor is big; load it only when a script is first opened.
 const ScriptEditor = lazy(() => import("./scripting/ScriptEditor"));
@@ -238,6 +240,7 @@ export function App({ store, tabs, project, anim, log }: AppProps) {
   };
   duplicateRef.current = duplicate;
   const menus = buildMenus({
+    checkForUpdates: isDesktop() ? () => window.dispatchEvent(new Event(CHECK_UPDATES_EVENT)) : undefined,
     hasProject: !!project,
     canUndo,
     canRedo,

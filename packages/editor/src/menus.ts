@@ -31,6 +31,8 @@ export type MenuContext = {
   /** Menu items that editor plugins add (they show in the Plugins menu). */
   pluginItems?: { label: string; plugin?: string }[];
   runPluginItem?(item: { label: string }): void;
+  /** Only in the desktop app: ask GitHub for a newer Spinneret now. */
+  checkForUpdates?(): void;
 };
 
 export function buildMenus(c: MenuContext): Menu[] {
@@ -113,6 +115,7 @@ export function buildMenus(c: MenuContext): Menu[] {
         { label: "Silk language", run: () => c.openHelp("guide-silk") },
         { label: "Plugins", run: () => c.openHelp("guide-plugins") },
         { label: "Keyboard shortcuts", run: () => c.openHelp("guide-shortcuts") },
+        ...(c.checkForUpdates ? (["-", { label: "Check for updates…", run: c.checkForUpdates }] as MenuItem[]) : []),
       ],
     },
   ];

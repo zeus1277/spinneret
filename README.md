@@ -12,6 +12,12 @@ npm run dev
 Open http://localhost:5173. The **Project Manager** opens first: the first time, it asks whether you're making a **2D** or **3D** game, then creates the project in a `Game Projects` folder next to this repo (set `ENGINE_PROJECTS_DIR` to put it elsewhere). After that it lists your projects. **⌂** in the editor's top-left goes back to it. Two demos to try: **Pixel Hop** (`examples/platformer-2d`, 2D) and **Crate Push** (`examples/spinning-cube`, 3D) — copy them into `Game Projects`, or run `ENGINE_PROJECT=examples/platformer-2d npm run dev`. Panels: **Scene** (node tree, ＋ to add, 🗑 to delete), **Viewport** (W move, E rotate, R scale, F focus, drag to orbit), **Inspector**, **FileSystem** (double-click a scene to open it).
 **Ctrl/Cmd+S** saves, **F5 / ▶ Play** runs the scene in a new tab, **Ctrl/Cmd+Z** undoes, **Ctrl/Cmd+Shift+Z** redoes. Delete or Backspace removes the selected node. Cameras and lights show as small icons in the viewport you can click.
 
+## Desktop app
+
+Download Spinneret for Windows or Mac (Apple silicon) from this repo's **Releases**. It updates itself: when a new version is out, it shows a pop-up when you open it.
+
+To work on the app itself: `npm run desktop` (needs Rust). A release is `npm run release 0.3.0 -- "What's new"` then `git push && git push --tags`; GitHub Actions builds the installers.
+
 ## Help (F1)
 
 Press **? Help** or **F1** in the editor. Type what you want to do (`pause`, `double jump`, `save score`, `camera shake`, `enemy`) and every place in Help that covers it comes up, grouped by page, recipes first. Clicking a result jumps to that exact spot with your words highlighted.

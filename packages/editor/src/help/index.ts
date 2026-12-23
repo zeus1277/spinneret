@@ -49,6 +49,7 @@ const HOWTO_ORDER: [file: string, id: string][] = [
   ["survival", "howto-survival"],
   ["plugins", "howto-plugins"],
   ["debugging", "howto-debugging"],
+  ["desktop", "howto-desktop"],
 ];
 
 const files = import.meta.glob("./guides/*.md", { query: "?raw", import: "default", eager: true }) as Record<string, string>;

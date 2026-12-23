@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The editor (served by the app's own local server) can check for updates, install them and restart.",
+  "windows": ["main"],
+  "remote": { "urls": ["http://127.0.0.1:*"] },
+  "permissions": ["core:default", "updater:default", "process:allow-restart", "allow-app-version", "allow-stop-server"]
+}

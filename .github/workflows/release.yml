@@ -1,0 +1,86 @@
+# Builds the Spinneret desktop app for Windows and Mac and puts it on a GitHub Release.
+# It runs when a version tag is pushed: `npm run release 0.3.0` makes one.
+# Needs the repo secret TAURI_SIGNING_PRIVATE_KEY (the key that signs updates).
+name: Release desktop app
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  build:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+          - os: macos-latest # Apple-silicon Macs
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the tags too, for the release notes
+
+      - name: Release notes (the tag's message)
+        shell: bash
+        run: |
+          {
+            echo "NOTES<<EOF"
+            git tag -l --format='%(contents)' "$GITHUB_REF_NAME"
+            echo "EOF"
+          } >> "$GITHUB_ENV"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+
+      - name: Install
+        run: npm ci
+
+      - name: Gather the app's files and Node
+        run: node desktop/stage.mjs
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        with:
+          projectPath: desktop
+          tauriScript: npx tauri
+          tagName: ${{ github.ref_name }}
+          releaseName: Spinneret ${{ github.ref_name }}
+          releaseBody: |
+            ${{ env.NOTES }}
+
+            Download the installer for your computer below:
+            - **Windows:** `Spinneret_…_x64-setup.exe`
+            - **Mac (Apple silicon):** `Spinneret_…_aarch64.dmg`
+
+            Already have Spinneret? It offers this update by itself when you open it.
+          releaseDraft: false
+          prerelease: false
+          includeUpdaterJson: true

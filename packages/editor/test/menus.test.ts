@@ -15,6 +15,13 @@ const item = (menus: ReturnType<typeof buildMenus>, menu: string, label: string)
   menus.find((m) => m.label === menu)!.items.find((i) => i !== "-" && i.label.startsWith(label)) as Exclude<ReturnType<typeof buildMenus>[0]["items"][0], "-">;
 
 describe("menu bar", () => {
+  it("Help has Check for updates only in the desktop app", () => {
+    const c = ctx({ checkForUpdates: vi.fn() });
+    item(buildMenus(c), "Help", "Check for updates").run();
+    expect(c.checkForUpdates).toHaveBeenCalled();
+    expect(item(buildMenus(ctx()), "Help", "Check for updates")).toBeUndefined();
+  });
+
   it("has the eight menus in order", () => {
     expect(buildMenus(ctx()).map((m) => m.label)).toEqual(["File", "Edit", "Scene", "Project", "Plugins", "Debug", "View", "Help"]);
   });

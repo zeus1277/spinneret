@@ -9,6 +9,7 @@ import { createAnimEdit } from "./anim/animEdit";
 import { captureConsole, createOutputLog, OUTPUT_CHANNEL, type OutputMessage } from "./bottom/output";
 import { ProjectManager } from "./projects/ProjectManager";
 import { setTouchscreenOverride } from "@engine/runtime";
+import { UpdatePopup } from "./desktop/UpdatePopup";
 import "./styles.css";
 
 // Always show on-screen touch controls while editing, so they can be placed (Play still detects the device).
@@ -46,8 +47,12 @@ function Root() {
       .then((r) => r.json())
       .then((l) => setHasProject(!!l.current));
   }, []);
-  if (hasProject === null) return null;
-  return hasProject ? <Editor /> : <ProjectManager />;
+  return (
+    <>
+      {hasProject === null ? null : hasProject ? <Editor /> : <ProjectManager />}
+      <UpdatePopup />
+    </>
+  );
 }
 
 createRoot(document.getElementById("app")!).render(<Root />);
