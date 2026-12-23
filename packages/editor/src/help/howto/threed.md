@@ -75,7 +75,7 @@ export default class Player extends CharacterBody3D {
 It walks up small steps and slopes, slides along walls, and stops falling when it lands. Escape gives the mouse back.
 
 ## How do I make a voxel world I can dig and build in (like Minecraft, but smooth)?
-<!-- keywords: voxel, voxels, minecraft, terrain, dig, build, blocks, caves, smooth terrain, terraform, voxel valley -->
+<!-- keywords: voxel, voxels, minecraft, terrain, dig, build, blocks, caves, smooth terrain, terraform -->
 Turn on the **Voxel Terrain** plugin in 🧩 **Plugins**, then add a **VoxelTerrain** to a 3D scene next to your first-person **Player** (the recipe above). Leave **Follow** as `../Player`. You get hills, caves and layers down to bedrock, drawn around the player as it walks. Then, in the player's script:
 
 ```silk

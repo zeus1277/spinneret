@@ -1,34 +1,30 @@
 # Spinneret roadmap
 
-What's next, in order. Voxel Valley (Zeus's game, kept on his Mac) is the flagship: big features are proven there
-first, then become engine plugins or standard features — the way Fortnite drives Unreal.
+What's next for the engine, in order. Zeus's own game, Voxel Valley, has its own roadmap in its repo
+(zeus1277/voxel-world); features it needs that any game could use are built here as engine features.
 
 ## Up next
 
-1. **Trains** (Voxel Valley) — done: track (1 m sections, rows and curves), bogeys, an engine (with train controls) and
-   carriages, assemble / drive / brake / take apart, switches, stations that trains roll into, a station board listing
-   every train (engine, carriages, where it is) with Recall, and saving the game (K, and every minute).
-   Next for trains: walking around on a moving train.
-2. **Loom → Send to game** — done: a voxel model becomes one of the game's own blocks (1 m, with an item, mined whole
-   with the tool you choose) or a blueprint (any size), written into the game's blocks.json and loaded by Voxel World.
-   Still to do: props (lanterns, barrels, signs as full-detail models) placed as items.
-3. **UI styling** — done: a Style on every UI node (Inspector and Silk), themes for the whole game (Project Settings ▸
-   Look, `Theme.set`), classes, your own .css files, and the HtmlBox node.
-4. **The block library** (Voxel Valley) — textured ground (grass blades, stone speckles and cracks, wood grain, colour
-   changes from voxel to voxel) and lots of mineable, craftable and decorative blocks, mostly made in Loom.
-5. **Particle editor** — design effects (smoke, fire, footprints, sparks, dust) and see them live, saved as reusable
+1. **Seeing far in voxel worlds** — done: far land to the horizon, background chunk workers, faster meshing.
+2. **Recipe book** (inventory-ui plugin) — a searchable list of recipes next to the crafting grid; click one to see its
+   shape and fill the grid.
+3. **Generated structures** (Voxel World) — villages by biome, ruins, watchtowers, wells and dungeons with loot chests,
+   built from the game's own blocks and the same for a seed; each game chooses which it wants.
+4. **Particle editor** — design effects (smoke, fire, footprints, sparks, dust) and see them live, saved as reusable
    effect files any game can use, built on the engine's particles and fitting Silk and the voxel world.
+5. **Game export** — fix exporting games whose scripts import three.js.
+
+## Done
+
+- Loom → Send to game: a voxel model becomes a game's own block or blueprint, written into its blocks.json.
+- UI styling: a Style on every UI node, themes, classes, .css files and the HtmlBox node.
+- The desktop app (Tauri) with update pop-ups, and version control (GitHub) in the editor.
+- Crafting grid, pause menu, mining like a block game, held items, block art, trees that fall.
 
 ## Later
 
-- Train schedules: trains that run by themselves between stations on a timetable.
-- Cargo carriages: carriage storage that loads and unloads at stations, hooked up to factories (a wood farm that keeps
-  chopping fills a train).
-- Townsfolk: AI townsfolk who live in towns, do jobs, and ride trains as passengers.
-- Dungeons: medieval and fantasy dungeons to explore, with mini bosses; rooms as blueprints stitched together so each
-  dungeon is different.
+- Loom: props (lanterns, barrels, signs as full-detail models) placed as items.
 - Redstone-like in-world logic (not dust).
 - Loom 3 (subdivision, booleans, sculpting) and Loom 4 (bones and animation).
 - Different voxel sizes when placing.
 - Optional open-source integrations as plugins (Yuka, Recast, postprocessing, troika, Ink/Yarn, jsfxr, LDtk, …).
-- The desktop app (Tauri).
