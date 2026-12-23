@@ -24,7 +24,9 @@ Open the project, go to the **Version control** tab, choose a repo name (and whe
 
 ## How do I sign in to GitHub?
 <!-- keywords: sign in, login, token, personal access token, github account, sign out -->
-Spinneret asks the first time you open the Version control tab or **Open from GitHub**:
+Spinneret asks the first time you open the Version control tab or **Open from GitHub**. Click **Sign in with GitHub**: GitHub opens in your browser, you type the short code Spinneret shows and click **Authorize**, and you're signed in.
+
+Or paste a token instead:
 
 1. Click **Make a token on GitHub**. The page is filled in for Spinneret; pick how long it lasts and click **Generate token**.
 2. Copy the token and paste it into Spinneret, then **Sign in**.

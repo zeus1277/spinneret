@@ -12,8 +12,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { AccountStore, clone, history, publish, pull, resolve, save, status, type Account } from "./vcs";
 import { githubApi, type GitHubApi } from "./github";
 
-/** The GitHub app that the code sign-in uses (public, not a secret). Empty: only token sign-in. */
-export const GITHUB_CLIENT_ID = process.env.SPINNERET_GITHUB_CLIENT_ID ?? "";
+/** Spinneret's GitHub app (an OAuth app with device flow), used by the code sign-in. Public, not a secret. */
+export const GITHUB_CLIENT_ID = process.env.SPINNERET_GITHUB_CLIENT_ID ?? "Ov23liagOn90I63SyG0h";
 
 /** Where the sign-in is kept: the desktop app's config folder, or ~/.spinneret. */
 export function accountFile() {
