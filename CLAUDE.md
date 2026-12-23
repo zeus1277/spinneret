@@ -28,3 +28,7 @@ Tests enforce this (`npm test`):
 - When a milestone is pushed to `main`, make a release so Zeus's desktop app offers the update: `npm run release <next version> -- "What's new"`, then push to `main`. GitHub Actions (`.github/workflows/release.yml`) builds the Windows and Mac installers.
 - The update-signing private key is the repo secret `TAURI_SIGNING_PRIVATE_KEY`. Never commit it. If it's lost, existing apps can't take updates until reinstalled.
 - Anything the editor needs at run time must be shipped by `desktop/stage.mjs` (new folders, new run-time packages).
+
+## Zeus's game is not in this repo
+
+Voxel Valley (Zeus's voxel game) lives only in its own repo, zeus1277/voxel-world. Game changes (its scripts, scenes, blocks.json, content, the copies of plugins inside it) go there and nowhere else. Only engine features (runtime, editor, Silk, plugins that any game could use) come into this repo.
