@@ -37,6 +37,23 @@ fn app_version(app: tauri::AppHandle) -> String {
     app.package_info().version.to_string()
 }
 
+/// Opens a web address in the computer's own browser.
+fn open_in_browser(url: &str) {
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return;
+    }
+    #[cfg(windows)]
+    let r = {
+        use std::os::windows::process::CommandExt;
+        Command::new("rundll32").args(["url.dll,FileProtocolHandler", url]).creation_flags(0x0800_0000).spawn()
+    };
+    #[cfg(target_os = "macos")]
+    let r = Command::new("open").arg(url).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let r = Command::new("xdg-open").arg(url).spawn();
+    let _ = r;
+}
+
 fn free_port() -> u16 {
     TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map(|a| a.port()).unwrap_or(5173)
 }
@@ -75,7 +92,9 @@ fn start_server(app: &tauri::App, port: u16, log: &Path) -> Result<Child, String
         .map_err(|e| e.to_string())?;
     let projects = plain(&documents.join("Spinneret Projects"));
     let cache = plain(&app.path().app_cache_dir().map_err(|e| e.to_string())?);
+    let config = plain(&app.path().app_config_dir().map_err(|e| e.to_string())?);
     std::fs::create_dir_all(&projects).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&config).map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&cache).map_err(|e| e.to_string())?;
     let out = File::create(log).map_err(|e| format!("couldn't write {}: {e}", log.display()))?;
     let err = out.try_clone().map_err(|e| e.to_string())?;
@@ -85,6 +104,7 @@ fn start_server(app: &tauri::App, port: u16, log: &Path) -> Result<Child, String
         .current_dir(&files)
         .env("ENGINE_PROJECTS_DIR", &projects)
         .env("SPINNERET_CACHE", &cache)
+        .env("SPINNERET_CONFIG", &config) // the GitHub sign-in is kept here
         .stdin(Stdio::piped()) // the server quits when this closes, so it never outlives the app
         .stdout(Stdio::from(out))
         .stderr(Stdio::from(err));
@@ -140,6 +160,11 @@ pub fn run() {
                 .center()
                 // Play opens the game in its own window (window.open): one Play window, reused each time.
                 .on_new_window(move |url, features| {
+                    // Links to the web (GitHub pages, Help links) open in the computer's browser.
+                    if url.host_str() != Some("127.0.0.1") {
+                        open_in_browser(url.as_str());
+                        return NewWindowResponse::Deny;
+                    }
                     if let Some(play) = handle.get_webview_window("play") {
                         let _ = play.navigate(url);
                         let _ = play.set_focus();

@@ -18,6 +18,7 @@ import { BottomPanel, type BottomTab } from "./bottom/BottomPanel";
 import { OutputPanel } from "./bottom/OutputPanel";
 import { AssetsPanel } from "./bottom/AssetsPanel";
 import { DebuggerPanel } from "./debug/DebuggerPanel";
+import { VersionControlPanel } from "./vcs/VersionControlPanel";
 import { MenuBar } from "./MenuBar";
 import { buildMenus } from "./menus";
 import { debugStore } from "./debug/debugStore";
@@ -418,6 +419,11 @@ export function App({ store, tabs, project, anim, log }: AppProps) {
                 { id: "output", label: "Output", content: <OutputPanel log={log} /> },
                 { id: "assets", label: "Assets", content: <AssetsPanel project={project} /> },
                 { id: "debugger", label: "Debugger", content: <DebuggerPanel openFile={(p) => void project?.openFile(p)} /> },
+                project && {
+                  id: "git",
+                  label: "Version control",
+                  content: <VersionControlPanel saveEditor={() => project.save()} projectName={project.name} />,
+                },
                 animState.player && {
                   id: "animation",
                   label: "🎬 Animation",

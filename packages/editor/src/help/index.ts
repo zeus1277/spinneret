@@ -49,6 +49,7 @@ const HOWTO_ORDER: [file: string, id: string][] = [
   ["survival", "howto-survival"],
   ["plugins", "howto-plugins"],
   ["debugging", "howto-debugging"],
+  ["version-control", "howto-version-control"],
   ["desktop", "howto-desktop"],
 ];
 

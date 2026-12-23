@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "jsx": "react-jsx", "types": ["vite/client", "node"] },
-  "include": ["src", "test", "vite.config.ts", "vite-plugin-project.ts"]
+  "include": ["src", "server", "test", "vite.config.ts", "vite-plugin-project.ts"]
 }

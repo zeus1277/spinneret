@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { OpenFromGitHub } from "../vcs/OpenFromGitHub";
 
 type Entry = { name: string; path: string; type: "2d" | "3d" };
 type Example = { id: string; name: string; type: "2d" | "3d" };
@@ -92,7 +93,7 @@ function ExampleList({ examples }: { examples: Example[] }) {
   );
 }
 
-function ProjectList({ list, onNew }: { list: Listing; onNew: () => void }) {
+function ProjectList({ list, onNew, onGitHub }: { list: Listing; onNew: () => void; onGitHub: () => void }) {
   const [path, setPath] = useState("");
   const others = list.projects.filter((p) => !list.recent.some((r) => r.path === p.path));
   const row = (p: Entry) => (
@@ -109,6 +110,7 @@ function ProjectList({ list, onNew }: { list: Listing; onNew: () => void }) {
       <div className="pm-head">
         <h1>🕸 Spinneret <span className="pm-sub">Projects</span></h1>
         <div className="spacer" />
+        <button onClick={onGitHub}>Open from GitHub</button>
         <button className="play" onClick={onNew}>
           ＋ New project
         </button>
@@ -136,6 +138,7 @@ function ProjectList({ list, onNew }: { list: Listing; onNew: () => void }) {
 export function ProjectManager() {
   const [list, setList] = useState<Listing | null>(null);
   const [creating, setCreating] = useState(false);
+  const [gitHub, setGitHub] = useState(false);
   useEffect(() => {
     fetch("/__projects")
       .then((r) => r.json())
@@ -151,13 +154,20 @@ export function ProjectManager() {
           <NewProject firstRun={firstRun} onCancel={firstRun ? undefined : () => setCreating(false)} />
           {firstRun && (
             <div className="pm-list">
+              <p className="pm-path">
+                Already have a game on GitHub?{" "}
+                <button className="pm-link" onClick={() => setGitHub(true)}>
+                  Open from GitHub
+                </button>
+              </p>
               <ExampleList examples={list.examples ?? []} />
             </div>
           )}
         </>
       ) : (
-        <ProjectList list={list} onNew={() => setCreating(true)} />
+        <ProjectList list={list} onNew={() => setCreating(true)} onGitHub={() => setGitHub(true)} />
       )}
+      {gitHub && <OpenFromGitHub onClose={() => setGitHub(false)} />}
     </div>
   );
 }

@@ -409,3 +409,35 @@ button.brand { background: none; border: 0; padding: 0 4px; font-size: 16px; }
 .update-progress span { display: block; margin-top: 6px; }
 .update-bar { height: 6px; border-radius: 3px; background: var(--accent); transition: width 0.2s; }
 .update-error { color: #ff9c8a; font-size: 13px; }
+
+/* Version control (GitHub) */
+.vc-panel { padding: 10px 14px; overflow: auto; height: 100%; box-sizing: border-box; }
+.vc-panel h3, .vc-signin h3 { margin: 4px 0 8px; font-size: 14px; }
+.vc-panel h4 { margin: 14px 0 6px; font-size: 12px; text-transform: uppercase; opacity: 0.6; letter-spacing: 0.04em; }
+.vc-dim { opacity: 0.7; font-size: 12px; }
+.vc-row { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+.vc-row input:not([type="checkbox"]) { flex: 1; min-width: 0; }
+.vc-check { display: flex; gap: 4px; align-items: center; font-size: 13px; }
+.vc-top { display: flex; align-items: center; gap: 8px; }
+.vc-changes { margin: 8px 0; max-height: 140px; overflow: auto; font: 12px ui-monospace, monospace; }
+.vc-change { padding: 2px 0; }
+.vc-tag { display: inline-block; min-width: 56px; font: 11px system-ui, sans-serif; opacity: 0.85; }
+.vc-change.added .vc-tag { color: #7fd88b; }
+.vc-change.changed .vc-tag { color: #f2c94c; }
+.vc-change.deleted .vc-tag { color: #ff8f7a; }
+.vc-conflicts { border: 1px solid #b4793a; background: rgba(242, 160, 76, 0.08); border-radius: 8px; padding: 8px 10px; margin: 8px 0; }
+.vc-conflict { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.vc-history { font-size: 12px; }
+.vc-entry { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; border-bottom: 1px solid var(--panel-2); }
+.vc-note { color: #8fd8a0; font-size: 13px; }
+.vc-error { color: #ff9c8a; font-size: 13px; }
+.vc-code { font: 600 26px ui-monospace, monospace; letter-spacing: 0.12em; margin: 6px 0; user-select: text; }
+.vc-or { font-size: 12px; opacity: 0.6; margin: 10px 0 4px; }
+.vc-signin ol { padding-left: 18px; }
+.vc-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); display: flex; align-items: center; justify-content: center; z-index: 9000; }
+.vc-dialog { width: min(560px, 92vw); max-height: 82vh; overflow: auto; background: var(--panel); border: 1px solid var(--panel-2); border-radius: 12px; padding: 14px 18px; box-shadow: 0 16px 50px rgba(0, 0, 0, 0.5); }
+.vc-dialog-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.vc-x { background: none; border: 0; color: var(--text); cursor: pointer; font-size: 16px; }
+.vc-filter { width: 100%; box-sizing: border-box; margin-bottom: 8px; }
+.vc-repos { max-height: 50vh; overflow: auto; }
+.vc-signin a, .vc-panel a, .vc-dialog a { color: var(--accent); }

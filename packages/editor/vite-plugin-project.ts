@@ -4,6 +4,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin } from "vite";
 import { templateFiles, type ProjectType } from "./src/projects/templates";
 import { rewriteRefs } from "./src/files/refs";
+import { createGitRoutes } from "./server/gitRoutes";
 import { fileURLToPath } from "node:url";
 
 /** This file's folder (works in ESM, where __dirname doesn't exist). */
@@ -288,12 +289,16 @@ export function createProjectsHandler(opts: { projectsDir: string; initialProjec
     return path.join(dir, candidate);
   };
 
+  // Version control (GitHub): /__git/*
+  const git = createGitRoutes({ projectsDir: dir, current: () => current, open, freeFolder });
+
   return async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
     const url = new URL(req.url ?? "/", "http://x");
     const send = (status: number, body: unknown) => {
       res.writeHead(status, { "Content-Type": "application/json" });
       res.end(JSON.stringify(body));
     };
+    if (await git(req, res)) return;
     if (url.pathname.startsWith("/__projects")) {
       try {
         if (url.pathname === "/__projects" && req.method === "GET") {
