@@ -64,6 +64,24 @@ jobs:
       - name: Gather the app's files and Node
         run: node desktop/stage.mjs
 
+      - name: Check the editor's server starts (as the app runs it)
+        shell: bash
+        working-directory: desktop/app
+        env:
+          ENGINE_PROJECTS_DIR: ${{ runner.temp }}/projects
+          SPINNERET_CACHE: ${{ runner.temp }}/cache
+        run: |
+          mkdir -p "$ENGINE_PROJECTS_DIR"
+          (sleep 300 | node desktop/server.mjs 5391 > "$RUNNER_TEMP/server.log" 2>&1) &
+          ok=""
+          for i in $(seq 1 90); do
+            if curl -sf http://127.0.0.1:5391/__projects > /dev/null && curl -sf http://127.0.0.1:5391/src/main.tsx > /dev/null; then ok=1; break; fi
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/server.log"
+          if [ -z "$ok" ]; then echo "::error::The editor's server didn't start"; exit 1; fi
+          echo "Server started fine"
+
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

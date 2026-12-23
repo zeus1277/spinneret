@@ -4,9 +4,9 @@
 //! `npm run dev` runs (desktop/server.mjs), waits for it, and opens the editor in the window.
 //! The server stops whenever the app closes, and before an update installs.
 
-use std::io::{BufRead, BufReader};
+use std::fs::File;
 use std::net::{TcpListener, TcpStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -49,18 +49,36 @@ fn node_path() -> PathBuf {
     dir.join(name)
 }
 
-fn start_server(app: &tauri::App, port: u16) -> Result<Child, String> {
-    let files = app.path().resource_dir().map_err(|e| e.to_string())?.join("app");
+/// Windows hands out paths like `\\?\C:\Users\…`, which Node and Vite don't understand: drop the `\\?\`.
+fn plain(p: &Path) -> PathBuf {
+    let s = p.to_string_lossy();
+    match s.strip_prefix(r"\\?\") {
+        Some(rest) if !rest.starts_with("UNC\\") => PathBuf::from(rest),
+        _ => p.to_path_buf(),
+    }
+}
+
+/// Where the server's messages go, so a start-up problem can be read afterwards.
+fn log_path(app: &tauri::App) -> PathBuf {
+    let dir = app.path().app_log_dir().unwrap_or_else(|_| std::env::temp_dir());
+    let _ = std::fs::create_dir_all(&dir);
+    plain(&dir.join("server.log"))
+}
+
+fn start_server(app: &tauri::App, port: u16, log: &Path) -> Result<Child, String> {
+    let files = plain(&app.path().resource_dir().map_err(|e| e.to_string())?.join("app"));
     // Documents/Spinneret Projects (the home folder's Documents if the system doesn't name one).
     let documents = app
         .path()
         .document_dir()
         .or_else(|_| app.path().home_dir().map(|h| h.join("Documents")))
         .map_err(|e| e.to_string())?;
-    let projects = documents.join("Spinneret Projects");
-    let cache = app.path().app_cache_dir().map_err(|e| e.to_string())?;
+    let projects = plain(&documents.join("Spinneret Projects"));
+    let cache = plain(&app.path().app_cache_dir().map_err(|e| e.to_string())?);
     std::fs::create_dir_all(&projects).map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&cache).map_err(|e| e.to_string())?;
+    let out = File::create(log).map_err(|e| format!("couldn't write {}: {e}", log.display()))?;
+    let err = out.try_clone().map_err(|e| e.to_string())?;
     let mut cmd = Command::new(node_path());
     cmd.arg(files.join("desktop").join("server.mjs"))
         .arg(port.to_string())
@@ -68,34 +86,40 @@ fn start_server(app: &tauri::App, port: u16) -> Result<Child, String> {
         .env("ENGINE_PROJECTS_DIR", &projects)
         .env("SPINNERET_CACHE", &cache)
         .stdin(Stdio::piped()) // the server quits when this closes, so it never outlives the app
-        .stdout(Stdio::piped())
-        .stderr(Stdio::inherit());
+        .stdout(Stdio::from(out))
+        .stderr(Stdio::from(err));
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000); // no console window
     }
-    let mut child = cmd.spawn().map_err(|e| format!("couldn't start the editor's server: {e}"))?;
-    // Pass the server's messages on (useful when the app is started from a terminal).
-    if let Some(out) = child.stdout.take() {
-        std::thread::spawn(move || {
-            for line in BufReader::new(out).lines().map_while(Result::ok) {
-                println!("[server] {line}");
-            }
-        });
-    }
-    Ok(child)
+    cmd.spawn().map_err(|e| format!("couldn't start the editor's server: {e}"))
 }
 
-fn wait_for(port: u16, limit: Duration) -> bool {
+/// Waits until the server answers. Gives up early if it stopped (it crashed), or after `limit`.
+fn wait_for(app: &tauri::AppHandle, port: u16, limit: Duration) -> Result<(), String> {
     let start = Instant::now();
     while start.elapsed() < limit {
         if TcpStream::connect(("127.0.0.1", port)).is_ok() {
-            return true;
+            return Ok(());
+        }
+        if let Some(server) = app.try_state::<Server>() {
+            if let Some(child) = server.0.lock().unwrap().as_mut() {
+                if let Ok(Some(status)) = child.try_wait() {
+                    return Err(format!("the editor's server stopped ({status})"));
+                }
+            }
         }
         std::thread::sleep(Duration::from_millis(150));
     }
-    false
+    Err(format!("the editor's server didn't answer in {} seconds", limit.as_secs()))
+}
+
+/// The last lines of the log, for the error screen.
+fn tail(log: &Path, lines: usize) -> String {
+    let text = std::fs::read_to_string(log).unwrap_or_default();
+    let all: Vec<&str> = text.lines().collect();
+    all[all.len().saturating_sub(lines)..].join("\n")
 }
 
 pub fn run() {
@@ -105,7 +129,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![stop_server, app_version])
         .setup(|app| {
             let port = free_port();
-            let child = start_server(app, port)?;
+            let log = log_path(app);
+            let child = start_server(app, port, &log)?;
             app.manage(Server(Mutex::new(Some(child))));
             let handle = app.handle().clone();
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
@@ -134,12 +159,20 @@ pub fn run() {
                     }
                 })
                 .build()?;
-            std::thread::spawn(move || {
-                if wait_for(port, Duration::from_secs(90)) {
+            let app_handle = app.handle().clone();
+            std::thread::spawn(move || match wait_for(&app_handle, port, Duration::from_secs(180)) {
+                Ok(()) => {
                     let url = format!("http://127.0.0.1:{port}/").parse().expect("a good address");
                     let _ = window.navigate(url);
-                } else {
-                    let _ = window.eval("document.body.classList.add('failed')");
+                }
+                Err(why) => {
+                    // Show why, the end of the log and where the log is, so it can be sent to Claude.
+                    let details = serde_json::json!({
+                        "why": why,
+                        "log": tail(&log, 25),
+                        "path": log.display().to_string(),
+                    });
+                    let _ = window.eval(&format!("window.showFailure({details})"));
                 }
             });
             Ok(())

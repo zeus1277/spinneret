@@ -8,7 +8,10 @@
   body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
   .spin { width: 34px; height: 34px; border: 3px solid #3a4a60; border-top-color: #9dd8ff; border-radius: 50%; animation: s 0.9s linear infinite; }
   @keyframes s { to { transform: rotate(360deg); } }
-  .bad { display: none; max-width: 420px; text-align: center; color: #ffb4a0; }
+  .bad { display: none; max-width: 760px; text-align: center; color: #ffb4a0; }
+  .bad pre { text-align: left; color: #c9d3e0; background: #11161f; border-radius: 8px; padding: 10px; max-height: 320px; overflow: auto; font: 12px ui-monospace, monospace; white-space: pre-wrap; user-select: text; }
+  .bad .why { color: #ffd2c6; }
+  .bad .where { color: #9aa8bb; font-size: 13px; user-select: text; }
   body.failed .spin, body.failed .wait { display: none; }
   body.failed .bad { display: block; }
 </style>
@@ -16,6 +19,19 @@
 <body>
   <div class="spin"></div>
   <div class="wait">Starting Spinneret…</div>
-  <div class="bad">The editor didn't start. Close Spinneret and open it again. If it keeps happening, reinstall it from the GitHub Releases page.</div>
+  <div class="bad">
+    <p>The editor didn't start. Close Spinneret and open it again. If it keeps happening, send Claude what's below.</p>
+    <p class="why"></p>
+    <pre class="log"></pre>
+    <p class="where"></p>
+  </div>
+  <script>
+    window.showFailure = (d) => {
+      document.querySelector(".why").textContent = d.why ? "Why: " + d.why : "";
+      document.querySelector(".log").textContent = d.log || "(the log is empty)";
+      document.querySelector(".where").textContent = d.path ? "Full log: " + d.path : "";
+      document.body.classList.add("failed");
+    };
+  </script>
 </body>
 </html>
