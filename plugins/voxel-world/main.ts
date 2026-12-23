@@ -69,6 +69,8 @@ import { Simulation } from "./sim";
 import { DEFAULT_LOOKS, looksShader, normalizeLook, packLooks, type Look } from "./looks";
 import { ATLAS_H, ATLAS_W, buildAtlas } from "./textures";
 import { waterShader } from "./water";
+import { farLand } from "./lod";
+import { TREE_TOP } from "./trees";
 import { paintTexture } from "./textures";
 import { HeldItem } from "./held";
 export { HeldItem } from "./held";
@@ -90,6 +92,8 @@ export class VoxelWorld extends Node3D {
     { name: "heightChunks", kind: "number" },
     { name: "blockArt", kind: "boolean" },
     { name: "chunksPerFrame", kind: "number" },
+    { name: "farDistance", kind: "number" },
+    { name: "buildTime", kind: "number" },
     { name: "standardWorld", kind: "boolean" },
     { name: "livingWorld", kind: "boolean" },
     { name: "ticksPerSecond", kind: "number" },
@@ -102,13 +106,20 @@ export class VoxelWorld extends Node3D {
   /** The node the world is drawn around (usually the player), as a path from here. Nothing is built inside it. */
   follow = "../Player";
   /** How many chunks (8 m) around it are drawn, each way. */
-  viewDistance = 3;
+  viewDistance = 6;
   /** How many chunks tall the world is (5 = 40 m, from bedrock up). */
   heightChunks = 12;
   /** Draw each block's 16 × 16 picture (off: plain colours with patterns). */
   blockArt = true;
   /** How many chunks to build each frame (more loads faster, fewer keeps the game smooth). */
   chunksPerFrame = 2;
+  /**
+   * How far (metres) the far land reaches: past the chunks drawn in full, the land is drawn simply out to here, so
+   * there's a horizon (0 = none). Fog in the WorldEnvironment ending near it hides the edge.
+   */
+  farDistance = 320;
+  /** Milliseconds per frame spent drawing new chunks (more fills the view faster, but can stutter). */
+  buildTime = 7;
   /** The standard world (hills, forests, deserts, snowy mountains, caves). Off: flat ground at 10 m, or set_generator. */
   standardWorld = true;
   /** Sand and gravel fall, water flows, fire spreads. Off: everything stays where it is. */
@@ -201,6 +212,8 @@ export class VoxelWorld extends Node3D {
   }
 
   override _engineStart(): void {
+    this.ceilings.clear();
+    this.farAt = "";
     this.grid = new VoxelGrid({
       generator: this.standardWorld ? standardGenerator(this.seed, this.heightChunks * CHUNK, this.extras) : flatGenerator(40),
       height: this.heightChunks * CHUNK,
@@ -286,21 +299,87 @@ export class VoxelWorld extends Node3D {
       const [kx, , kz] = key.split(",").map(Number);
       if (Math.abs(kx - cx) > r + 1 || Math.abs(kz - cz) > r + 1) this.drop(key, s);
     }
+    // What's missing, nearest first, the way you're looking before behind you, the ground before the sky.
     const missing: { key: string; d: number }[] = [];
-    for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) for (let cy = 0; cy < this.grid.chunksHigh; cy++) {
-      const key = `${cx + dx},${cy},${cz + dz}`;
-      if (!this.shown.has(key)) missing.push({ key, d: Math.hypot(dx, dz) });
-    }
+    const look = f ? f.object3d.getWorldDirection(new THREE.Vector3()) : new THREE.Vector3(0, 0, -1);
+    if (f && !(f.object3d as THREE.Camera).isCamera) look.multiplyScalar(-1);
+    const cam = this.followedCamera();
+    if (cam) cam.object3d.getWorldDirection(look);
+    for (let dz = -r; dz <= r; dz++)
+      for (let dx = -r; dx <= r; dx++) {
+        const d = Math.hypot(dx, dz);
+        const facing = d > 1.5 ? ((look.x * dx + look.z * dz) / (d * Math.hypot(look.x, look.z) || 1)) * 1.6 : 0;
+        // Sky above the land: nothing there, so it's marked drawn without making it (unless someone built there).
+        const ceiling = this.ceilingOf(cx + dx, cz + dz);
+        const groundCy = Math.floor(Math.min(ceiling - TREE_TOP - 16, this.grid.height - 1) / CHUNK);
+        for (let cy = 0; cy < this.grid.chunksHigh; cy++) {
+          const key = `${cx + dx},${cy},${cz + dz}`;
+          if (this.shown.has(key)) continue;
+          if (cy * CHUNK > ceiling && !this.grid.isEdited(key)) {
+            this.shown.set(key, { mesh: null, collider: null });
+            continue;
+          }
+          missing.push({ key, d: d - facing + Math.abs(cy - groundCy) * 0.6 });
+        }
+      }
     missing.sort((a, b) => a.d - b.d);
     let budget = Math.max(1, this.chunksPerFrame);
     let built = 0;
+    const t0 = typeof performance !== "undefined" ? performance.now() : 0;
     for (const m of missing) {
-      if (m.d > startRadius * 1.5 && budget-- <= 0) break;
+      const urgent = m.d <= startRadius * 1.5;
+      if (!urgent && budget <= 0 && (typeof performance === "undefined" || performance.now() - t0 > this.buildTime)) break;
+      budget--;
       this.build(m.key);
       built++;
     }
+    this.updateFar(cx, cz, r);
     if (built) this.sim.resume();
     this.grid.unloadExcept(new Set(this.shown.keys()));
+  }
+
+  private ceilings = new Map<string, number>();
+  /** The highest voxel the standard world can have in this chunk column (land + trees), or Infinity if unknown. */
+  private ceilingOf(kx: number, kz: number): number {
+    const key = `${kx},${kz}`;
+    let c = this.ceilings.get(key);
+    if (c !== undefined) return c;
+    const gen = this.grid.generator as Partial<{ columnAt(x: number, z: number): { top: number; biome: number } }>;
+    if (!gen.columnAt) return Infinity;
+    let top = 0;
+    for (let sz = 0; sz <= CHUNK; sz += 8) for (let sx = 0; sx <= CHUNK; sx += 8) top = Math.max(top, gen.columnAt(kx * CHUNK + sx, kz * CHUNK + sz).top);
+    c = Math.max(top, WATER_LEVEL) + TREE_TOP + 16;
+    if (this.ceilings.size > 20000) this.ceilings.clear();
+    this.ceilings.set(key, c);
+    return c;
+  }
+  private farMesh: THREE.Mesh | null = null;
+  private farAt = "";
+  private farMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  /** Redraw the far land when the centre moves (it leaves out the square drawn in full). */
+  private updateFar(cx: number, cz: number, r: number) {
+    const gen = this.grid.generator as Partial<{ columnAt(x: number, z: number): { top: number; biome: number } }>;
+    const want = this.farDistance > 0 && gen.columnAt && this.standardWorld ? `${cx},${cz},${r},${this.farDistance}` : "";
+    if (want === this.farAt) return;
+    this.farAt = want;
+    if (this.farMesh) {
+      this.object3d.remove(this.farMesh);
+      this.farMesh.geometry.dispose();
+      this.farMesh = null;
+    }
+    if (!want) return;
+    const size = CHUNK * VOXEL;
+    const centre = { x: (cx + 0.5) * size, z: (cz + 0.5) * size };
+    const geo = farLand(gen as { columnAt(x: number, z: number): { top: number; biome: number } }, centre, (r + 0.5) * size - 2, this.farDistance, 4, this.colors, MATERIALS);
+    this.farMesh = new THREE.Mesh(geo, this.farMat);
+    this.farMesh.position.y = -0.35; // just under the real ground where they meet
+    this.object3d.add(this.farMesh);
+  }
+  private followedCamera(): Node3D | null {
+    const f = this.followed();
+    if (!f) return null;
+    for (const c of f.children) if (c instanceof Node3D && (c.object3d as THREE.Camera).isCamera) return c;
+    return null;
   }
 
   /** How many chunks are drawn now (the view, plus up to one chunk beyond it on its way out). */

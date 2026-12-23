@@ -134,6 +134,11 @@ export class VoxelGrid {
   }
 
   /** Can this voxel be changed? (Not bedrock, inside the world.) */
+  /** Is the chunk made already (or changed)? */
+  isMade(key: string): boolean {
+    return this.chunks.has(key);
+  }
+
   canChange(x: number, y: number, z: number): boolean {
     return y > this.bedrockLevel && y < this.height && this.get(x, y, z) !== MATERIALS.bedrock;
   }

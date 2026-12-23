@@ -486,7 +486,7 @@ export class InventoryScreen extends Control {
 
 /** The settings the pause menu keeps (saved with SaveData under "settings"). */
 export type GameSettings = { volume: number; sensitivity: number; viewDistance: number };
-const DEFAULT_SETTINGS: GameSettings = { volume: 1, sensitivity: 1, viewDistance: 4 };
+const DEFAULT_SETTINGS: GameSettings = { volume: 1, sensitivity: 1, viewDistance: 8 };
 
 /**
  * A pause menu: Escape (or the `pause` action) pauses the game and shows Resume, Save, Settings and Quit. It also
@@ -556,12 +556,12 @@ export class PauseMenu extends Control {
     if (this._open) this.close();
     else this.open();
   }
-  /** Change settings (any of volume 0–1, sensitivity 0.2–3, viewDistance 2–12); they're applied, saved and announced. */
+  /** Change settings (any of volume 0–1, sensitivity 0.2–3, viewDistance 2–16); they're applied, saved and announced. */
   setSettings(change: Partial<GameSettings>): void {
     const s = { ...this.settings, ...change };
     s.volume = Math.max(0, Math.min(1, Number(s.volume) || 0));
     s.sensitivity = Math.max(0.2, Math.min(3, Number(s.sensitivity) || 1));
-    s.viewDistance = Math.max(2, Math.min(12, Math.round(Number(s.viewDistance) || 4)));
+    s.viewDistance = Math.max(2, Math.min(16, Math.round(Number(s.viewDistance) || 8)));
     this.settings = s;
     Audio.setBusVolume("master", s.volume);
     SaveData.set("settings", s);
@@ -654,7 +654,7 @@ export class PauseMenu extends Control {
       this.page === "main"
         ? `${btn("resume", "Resume")}${this.showSave ? btn("save", "Save game") : ""}${btn("settings", "Settings")}${btn("quit", "Quit")}
            <div style="height:18px;margin-top:6px;font:13px ${FONT};color:#8fd8a0">${esc(this.note)}</div>`
-        : `${slider("volume", "Volume", 0, 1, 0.05)}${slider("sensitivity", "Mouse sensitivity", 0.2, 3, 0.1)}${slider("viewDistance", "View distance", 2, 12, 1)}${btn("back", "Done")}`;
+        : `${slider("volume", "Volume", 0, 1, 0.05)}${slider("sensitivity", "Mouse sensitivity", 0.2, 3, 0.1)}${slider("viewDistance", "View distance", 2, 16, 1)}${btn("back", "Done")}`;
     el.innerHTML = `<div style="position:absolute;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;user-select:none">
       <div style="text-align:center;padding:26px 34px;border-radius:14px;background:#151a24f2;border:1px solid #ffffff1f">
         <div style="font:700 26px ${FONT};color:#fff;margin-bottom:16px">${esc(this.page === "main" ? this.title : "Settings")}</div>

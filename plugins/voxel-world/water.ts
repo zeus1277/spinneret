@@ -1,5 +1,5 @@
 /**
- * How water looks: the surface ripples and drifts, catching the light like little waves, and the sides of falling
+ * How water looks: the surface ripples and drifts (drawn, never moved, so tiles never crack apart), catching the light like little waves, and the sides of falling
  * water stream downward. All in the shader (from the time and the position), so it costs nothing to keep moving.
  */
 import * as THREE from "three";
@@ -14,8 +14,9 @@ export function waterShader(material: THREE.MeshStandardMaterial, time: { value:
         `#include <begin_vertex>
         vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
         vWN = normal;
-        // the surface bobs a little
-        if (normal.y > 0.5) transformed.y += (sin(vWPos.x * 1.7 + waterTime * 1.6) + sin(vWPos.z * 1.3 - waterTime * 1.2)) * 0.012 - 0.03;`,
+        // The surface sits a touch below the block's top. Every corner moves by the same amount: moving corners by
+        // different amounts opens cracks where small water faces meet the edge of a big one (the waves are drawn instead).
+        if (normal.y > 0.5) transformed.y -= 0.03;`,
       )
       .replace("#include <common>\nvarying vec3 vWPos;", "#include <common>\nuniform float waterTime;\nvarying vec3 vWPos;");
     s.fragmentShader = s.fragmentShader
