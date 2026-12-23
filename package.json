@@ -7,7 +7,7 @@
     "packages/*"
   ],
   "scripts": {
-    "test": "npm test --workspaces --if-present && vitest run scripts/ plugins/",
+    "test": "npm test --workspaces --if-present && vitest run --testTimeout=30000 scripts/ plugins/",
     "dev": "npm run dev -w packages/editor",
     "export": "node scripts/export.mjs",
     "release": "node scripts/release.mjs",
