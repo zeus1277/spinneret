@@ -4,9 +4,12 @@
  * Put it under the Camera3D. `swing()` swings it once; `mining = true` keeps swinging (while you hold the button).
  */
 import * as THREE from "three";
-import { Node3D, Items, type PropDef } from "@engine/runtime";
+import { ItemModels, Node3D, Items, modelBounds, type PropDef } from "@engine/runtime";
 import { MATERIALS } from "./grid";
 import { TEX } from "./textures";
+
+/** Items with models are drawn with their models' corner colours. */
+const HELD_MODEL_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 });
 
 /** Pixel pictures of tools: H = head (the item's colour), S = stick (wood), D = a darker edge of the head. */
 const SHAPES: Record<string, string[]> = {
@@ -138,6 +141,7 @@ export class HeldItem extends Node3D {
   /** How much the item bobs as you walk and lags behind as you turn (0 = held still). */
   sway = 1;
   private lastPos: THREE.Vector3 | null = null;
+  private modelsSeen = -1;
   private lastQuat = new THREE.Quaternion();
   private walk = 0;
   private bob = 0;
@@ -145,7 +149,8 @@ export class HeldItem extends Node3D {
   private change = 0;
 
   override _engineProcess(delta: number): void {
-    if (this.shown !== this.item) {
+    if (this.shown !== this.item || this.modelsSeen !== ItemModels.version) {
+      this.modelsSeen = ItemModels.version;
       this.rebuild();
       this.change = 1; // a new item comes up from below
     }
@@ -206,6 +211,26 @@ export class HeldItem extends Node3D {
       arm.position.set(0.05, -0.05, 0.1);
       arm.rotation.set(0.35, -0.25, 0.1);
       group.add(arm);
+      return group;
+    }
+    // an item with a model of its own (made in Loom): held like a tool (flat ones) or a block (chunky ones)
+    const geo = ItemModels.geometry(item);
+    const model = ItemModels.get(item);
+    if (geo && model) {
+      const { size } = modelBounds(model);
+      const metres = size.map((n) => n * model.size);
+      const flat = size[2] <= Math.max(2, Math.min(size[0], size[1]) / 4);
+      const k = (flat ? 0.5 : 0.28) / Math.max(...metres, 0.01);
+      const mesh = new THREE.Mesh(geo, HELD_MODEL_MAT);
+      mesh.scale.setScalar(k);
+      if (flat) {
+        mesh.rotation.set(0, -1.25, 0.55); // side on, head up and forward, like a block game's
+        mesh.position.set(0, -0.12, 0);
+      } else {
+        mesh.rotation.set(0.2, 0.7, 0);
+        mesh.position.set(0, -0.13, 0);
+      }
+      group.add(mesh);
       return group;
     }
     // a block of a material: a small cube with the block's pictures

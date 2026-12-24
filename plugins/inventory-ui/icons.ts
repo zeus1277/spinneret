@@ -1,5 +1,5 @@
 /** Little pictures for items in the hotbar and inventory screen. */
-import { Items } from "@engine/runtime";
+import { ItemModels, Items } from "@engine/runtime";
 
 /** Make a colour lighter (k > 0) or darker (k < 0). */
 export function shade(hex: string, k: number): string {
@@ -18,10 +18,12 @@ function colorFor(id: string): string {
 }
 
 /**
- * The picture for an item, as HTML: its `icon` image if it has one; a small cube in its colour for blocks
- * (`model: "block"`); otherwise its first letter on a coloured tile.
+ * The picture for an item, as HTML: a picture of its model if it has one (ItemModels, made in Loom); its `icon`
+ * image; a small cube in its colour for blocks (`model: "block"`); otherwise its first letter on a coloured tile.
  */
 export function iconHTML(id: string): string {
+  const pic = ItemModels.icon(id, 64);
+  if (pic) return `<img src="${pic}" alt="" draggable="false" style="width:100%;height:100%;object-fit:contain;image-rendering:pixelated">`;
   const d = Items.get(id);
   if (typeof d.icon === "string" && d.icon) return `<img src="${encodeURI(d.icon)}" alt="" draggable="false" style="width:100%;height:100%;object-fit:contain;image-rendering:pixelated">`;
   const color = typeof d.color === "string" ? d.color : "";

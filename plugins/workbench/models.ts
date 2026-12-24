@@ -6,7 +6,7 @@
  * (`handle` sets its colour). Give `voxels` to draw your own: a list of {x, y, z, color} on a 0–7 grid.
  */
 import * as THREE from "three";
-import type { ItemDef } from "@engine/runtime";
+import { ItemModels, modelBounds, type ItemDef } from "@engine/runtime";
 
 export type ModelVoxel = { x: number; y: number; z: number; color: string };
 /** Size of one model voxel in metres (an 8-voxel tool is 0.32 m). */
@@ -49,6 +49,16 @@ const cache = new Map<string, THREE.BufferGeometry>();
 
 /** A mesh of an item's model, centred on its base, `MODEL_VOXEL` per voxel. Geometry is shared per item. */
 export function itemMesh(def: ItemDef): THREE.Mesh {
+  // an item with a model of its own (made in Loom): that, about 0.35 m across
+  const own = ItemModels.geometry(def.id);
+  const model = ItemModels.get(def.id);
+  if (own && model) {
+    const { size } = modelBounds(model);
+    const mesh = new THREE.Mesh(own, material);
+    mesh.scale.setScalar(0.35 / Math.max(...size.map((n) => n * model.size), 0.01));
+    mesh.name = def.id;
+    return mesh;
+  }
   let geo = cache.get(def.id);
   if (!geo) {
     geo = buildGeometry(modelVoxels(def));

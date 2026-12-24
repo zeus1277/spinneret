@@ -8,7 +8,7 @@
  * This file is yours once the plugin is in your project: change it however you like.
  */
 import * as THREE from "three";
-import { Inventory, Items, Node3D, PhysicsWorld, Signal, definePlugin, loadJSON, type PropDef } from "@engine/runtime";
+import { Inventory, ItemModels, Items, Node3D, PhysicsWorld, Signal, definePlugin, loadJSON, type PropDef, type VoxelModel } from "@engine/runtime";
 import { TREE_SHAPES, type TreeShape } from "./trees";
 import { findFelled, strandedLeaves } from "./fell";
 import { BIOMES, CHUNK, COLORS, DIG, MATERIALS, hardnessOf, VOXEL, WATER_LEVEL, VoxelGrid, emptyExtras, flatGenerator, materialId, materialName, standardGenerator, type ChunkGenerator, type Voxel, type WorldExtras } from "./grid";
@@ -24,7 +24,7 @@ export { VoxelPath } from "./path";
  * A "block" is a 1 m block (4 × 4 × 4) with an item you place and mine whole; a "blueprint" is any size.
  */
 /** A material of your own (see defineMaterial). */
-export type MaterialDef = { name: string; color: string; look?: Partial<Look>; tool?: string; tier?: number; drop?: string; item?: string; clear?: boolean; glow?: boolean; hardness?: number };
+export type MaterialDef = { name: string; color: string; look?: Partial<Look>; tool?: string; tier?: number; drop?: string; item?: string; clear?: boolean; glow?: boolean; hardness?: number; model?: string };
 /** The game's content file (blocks.json): Loom's blocks, plus materials, ores, rocks and trees. */
 export type ContentFile = {
   version?: number;
@@ -37,6 +37,8 @@ export type ContentFile = {
   structures?: { kind: string; biomes?: string[]; chance?: number; style?: Record<string, string> }[];
   /** What's in the structures' chests, by table ("village", "tower", "ruin", "dungeon"). */
   loot?: Record<string, LootEntry[]>;
+  /** Items drawn by Loom models: item id → .loom file (in the hand, on the ground and in the inventory). */
+  models?: Record<string, string>;
 };
 /** One thing a chest may hold: `chance` 0–1 that it's there, and between `min` and `max` of it. */
 export type LootEntry = { item: string; min?: number; max?: number; chance?: number };
@@ -90,6 +92,20 @@ export { PATTERNS, type Look } from "./looks";
 
 type V3 = { x: number; y: number; z: number };
 type Shown = { mesh: THREE.Mesh | null; collider: { remove(): void } | null };
+
+/** Solid 1 m boxes for blocks drawn by models ([bx, by, bz, material, …] voxel corners), for the physics. */
+function boxTriangles(blocks: Int32Array, first: number): { pos: Float32Array; idx: Uint32Array } {
+  const n = blocks.length / 4;
+  const pos = new Float32Array(n * 8 * 3), idx = new Uint32Array(n * 36);
+  const F = [0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6, 0, 4, 5, 0, 5, 1, 1, 5, 6, 1, 6, 2, 2, 6, 7, 2, 7, 3, 3, 7, 4, 3, 4, 0];
+  for (let b = 0; b < n; b++) {
+    const x = blocks[b * 4] * VOXEL, y = blocks[b * 4 + 1] * VOXEL, z = blocks[b * 4 + 2] * VOXEL, s = 4 * VOXEL;
+    const c = [[x, y, z], [x + s, y, z], [x + s, y, z + s], [x, y, z + s], [x, y + s, z], [x + s, y + s, z], [x + s, y + s, z + s], [x, y + s, z + s]];
+    c.forEach((p, i) => pos.set(p, (b * 8 + i) * 3));
+    for (let i = 0; i < 36; i++) idx[b * 36 + i] = first + b * 8 + F[i];
+  }
+  return { pos, idx };
+}
 export type Aim = { cell: V3; place: V3; normal: V3; position: V3; material: string; distance: number };
 
 const SHAPES = ["box", "wall", "cylinder", "cone", "roof", "sphere", "cube"];
@@ -346,7 +362,12 @@ export class VoxelWorld extends Node3D {
         this.update(1);
       };
       loadJSON<ContentFile>(this.blocks).then(
-        (d) => (this.addContent(d), go()),
+        (d) => {
+          this.addContent(d);
+          // and the models it names, so model blocks are drawn from the start (never as plain cubes first)
+          const wait = this.modelLoads.splice(0);
+          Promise.all(wait).then(go, go);
+        },
         go, // no blocks.json: nothing of your own yet
       );
     } else this.update(1);
@@ -449,7 +470,8 @@ export class VoxelWorld extends Node3D {
           const facing = d > 1.5 ? ((look.x * dx + look.z * dz) / (d * Math.hypot(look.x, look.z) || 1)) * 1.6 : 0;
           // Sky above the land: nothing there, so it's marked drawn without making it (unless someone built there).
           const ceiling = this.ceilingOf(cx + dx, cz + dz);
-          const groundCy = Math.floor(Math.min(ceiling - TREE_TOP - 16, this.grid.height - 1) / CHUNK);
+          // where the ground is: known for the standard world; otherwise, where the player is
+          const groundCy = Number.isFinite(ceiling) ? Math.floor(Math.min(ceiling - TREE_TOP - 16, this.grid.height - 1) / CHUNK) : Math.max(0, Math.min(this.grid.chunksHigh - 1, Math.floor(at.y / size)));
           for (let cy = 0; cy < this.grid.chunksHigh; cy++) {
             const key = `${cx + dx},${cy},${cz + dz}`;
             if (this.shown.has(key)) continue;
@@ -637,6 +659,22 @@ export class VoxelWorld extends Node3D {
     return null;
   }
 
+  /**
+   * Has the world around a point (metres) been built, so there's ground to stand on? (The chunk it's in and the one
+   * below.) Hold a player still until it has, so they don't fall through land that isn't there yet.
+   */
+  isReadyAt(position: V3): boolean {
+    if (!this.started || this.waitingForContent) return false;
+    const local = this.object3d.worldToLocal(new THREE.Vector3(position.x, position.y, position.z));
+    const size = CHUNK * VOXEL;
+    const cx = Math.floor(local.x / size), cy = Math.floor(local.y / size), cz = Math.floor(local.z / size);
+    for (const y of [cy, cy - 1]) {
+      if (y < 0 || y >= this.grid.chunksHigh) continue;
+      if (!this.shown.has(`${cx},${y},${cz}`)) return false;
+    }
+    return true;
+  }
+
   /** How many chunks are drawn now (the view, plus up to one chunk beyond it on its way out). */
   get chunkCount(): number {
     return this.shown.size;
@@ -655,7 +693,7 @@ export class VoxelWorld extends Node3D {
     const old = this.shown.get(key);
     old?.collider?.remove();
     let mesh = old?.mesh ?? null;
-    if (!m.positions.length) {
+    if (!m.positions.length && !m.blocks.length) {
       if (mesh) {
         mesh.geometry.dispose();
         this.object3d.remove(mesh);
@@ -698,14 +736,83 @@ export class VoxelWorld extends Node3D {
       plantMesh.geometry = geo;
       plantMesh.visible = true;
     } else if (plantMesh) plantMesh.visible = false;
+    this.placeModelBlocks(mesh, m.blocks);
     const physics = PhysicsWorld.current;
     const solid = m.parts[0] + m.parts[1]; // water and fire aren't solid
-    const collider = physics && solid ? physics.addMeshCollider(this, m.positions, m.index.slice(0, solid)) : null;
+    let pos = m.positions, idx = m.index.slice(0, solid);
+    // blocks drawn by models are solid 1 m boxes to walk on and bump into
+    if (m.blocks.length) {
+      const boxes = boxTriangles(m.blocks, pos.length / 3);
+      const p2 = new Float32Array(pos.length + boxes.pos.length);
+      p2.set(pos);
+      p2.set(boxes.pos, pos.length);
+      const i2 = new Uint32Array(idx.length + boxes.idx.length);
+      i2.set(idx);
+      i2.set(boxes.idx, idx.length);
+      pos = p2;
+      idx = i2;
+    }
+    const collider = physics && idx.length ? physics.addMeshCollider(this, pos, idx) : null;
     this.shown.set(key, { mesh, collider });
+  }
+
+  /** Blocks drawn by a model of their own: one shared copy of each model per chunk, placed at every such block. */
+  private placeModelBlocks(chunk: THREE.Mesh, blocks: Int32Array): void {
+    for (const c of [...chunk.children]) if (c.name.startsWith("models ")) chunk.remove(c), (c as THREE.InstancedMesh).dispose();
+    if (!blocks.length) return;
+    const by = new Map<number, number[]>();
+    for (let i = 0; i < blocks.length; i += 4) {
+      const list = by.get(blocks[i + 3]) ?? [];
+      list.push(blocks[i], blocks[i + 1], blocks[i + 2]);
+      by.set(blocks[i + 3], list);
+    }
+    const mx = new THREE.Matrix4();
+    for (const [id, list] of by) {
+      const look = this.blockModels.get(id);
+      if (!look) continue;
+      const inst = new THREE.InstancedMesh(look.geo, look.mat, list.length / 3);
+      inst.name = `models ${materialName(id)}`;
+      inst.castShadow = !look.glow;
+      inst.receiveShadow = true;
+      for (let i = 0; i < list.length; i += 3) {
+        // the model stands on the block's floor, in its middle
+        mx.makeTranslation((list[i] + 2) * VOXEL, list[i + 1] * VOXEL, (list[i + 2] + 2) * VOXEL);
+        inst.setMatrixAt(i / 3, mx);
+      }
+      inst.computeBoundingSphere();
+      chunk.add(inst);
+    }
+  }
+  /** Materials drawn by a Loom model (crafting tables, chests, lanterns): their shape and material. */
+  private blockModels = new Map<number, { geo: THREE.BufferGeometry; mat: THREE.Material; glow: boolean }>();
+  private blockModelMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
+  private glowModelMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  /** Models still to load from blocks.json (the world waits for them before building). */
+  private modelLoads: Promise<unknown>[] = [];
+
+  /**
+   * Draw a material's blocks with a Loom model (.loom) instead of a cube: { a crafting table with legs, a chest with a
+   * lid }. The block is still a whole 1 m block to walk on, mine and place. Its item shows the model too.
+   */
+  async setBlockModel(material: string, model: string | VoxelModel): Promise<boolean> {
+    const id = materialId(material);
+    const glow = this.kinds[id] === KIND.glow || this.blockModels.get(id)?.glow === true;
+    if (typeof model === "string") {
+      const m = await ItemModels.load(materialName(id), model).catch(() => null);
+      if (!m) return false;
+    } else ItemModels.set(materialName(id), model);
+    this.blockModels.set(id, { geo: ItemModels.geometry(materialName(id))!, mat: glow ? this.glowModelMat : this.blockModelMat, glow });
+    this.kinds[id] = KIND.model;
+    this.palette = this.paletteNow();
+    this.jobsStale = true;
+    // chunks already showing it are drawn again
+    if (this.started) for (const k of this.shown.keys()) this.pendingRedraw.add(k);
+    return true;
   }
 
   private drop(key: string, s: Shown) {
     if (s.mesh) {
+      for (const c of s.mesh.children) if (c.name.startsWith("models ")) (c as THREE.InstancedMesh).dispose();
       s.mesh.geometry.dispose();
       this.object3d.remove(s.mesh);
     }
@@ -998,6 +1105,7 @@ export class VoxelWorld extends Node3D {
       this.palette = this.paletteNow();
       this.jobsStale = true;
     }
+    if (def.model) this.modelLoads.push(this.setBlockModel(def.name, def.model));
     DIG[def.name] = { tool: def.tool ?? "any", tier: def.tier ?? 0, ...(def.drop !== undefined ? { drop: def.drop } : {}), ...(def.hardness !== undefined ? { hardness: def.hardness } : {}) };
     Items.define({ id: def.name, name: def.item ?? def.name.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()), maxStack: 9999, model: "block", color: def.color, craftUnit: 64 });
     return id;
@@ -1138,6 +1246,7 @@ export class VoxelWorld extends Node3D {
     for (const t of d.trees ?? []) this.addTree(t.wood, t.leaves, t);
     for (const st of d.structures ?? []) this.addStructure(st.kind, st);
     for (const [table, entries] of Object.entries(d.loot ?? {})) this.defineLoot(table, entries);
+    for (const [item, path] of Object.entries(d.models ?? {})) this.modelLoads.push(ItemModels.load(item, path).catch(() => null));
     if ((d.ores?.length || d.rocks?.length || d.trees?.length || d.structures?.length) && this.shown.size) this.regenerate();
   }
 

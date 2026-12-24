@@ -5,7 +5,7 @@
  * - InventoryScreen: E opens the whole bag; click, right-click and shift-click move stacks like Minecraft; in creative,
  *   a searchable list of every item.
  */
-import { Audio, Control, Game, Inventory, Items, Input, Recipes, SaveData, Signal, definePlugin, type PropDef, type Slot } from "@engine/runtime";
+import { Audio, Control, Game, Inventory, ItemModels, Items, Input, Recipes, SaveData, Signal, definePlugin, type PropDef, type Slot } from "@engine/runtime";
 import { click, gridCells, putBack, stepSelection, takeResult, type Held, type How } from "./slots";
 import { iconHTML } from "./icons";
 import { bookEntries, fillGrid, layout, type BookEntry } from "./book";
@@ -138,10 +138,16 @@ export class Hotbar extends Control {
     }
     this.draw();
   }
+  private modelsSeen = -1;
   override _engineProcess(delta: number): void {
     if (this.toastTimer > 0) {
       this.toastTimer -= delta;
       if (this.toastTimer <= 0) this.draw();
+    }
+    // item models arrived or changed: redraw the pictures
+    if (ItemModels.version !== this.modelsSeen) {
+      this.modelsSeen = ItemModels.version;
+      this.draw();
     }
   }
   override detachTree(): void {

@@ -63,3 +63,19 @@ describe("new-world settings", () => {
     void before;
   });
 });
+
+describe("is_ready_at", () => {
+  it("says when the ground at a point has been built", () => {
+    const root = new Node3D();
+    const w = new VoxelWorld();
+    w.blocks = "";
+    w.viewDistance = 1;
+    w.farDistance = 0;
+    w.standardWorld = false;
+    root.addChild(w);
+    expect(w.isReadyAt({ x: 1, y: 12, z: 1 })).toBe(false); // not started
+    (w as unknown as { _engineStart(): void })._engineStart();
+    expect(w.isReadyAt({ x: 1, y: 12, z: 1 })).toBe(true); // right by the start: built at once
+    expect(w.isReadyAt({ x: 500, y: 12, z: 500 })).toBe(false); // far off: not built
+  });
+});

@@ -29,6 +29,8 @@ export type ChunkMesh = {
   glowIndices: number[];
   /** Triangles of little plants (grass tufts, flowers) on top of grassy blocks: decoration, not solid. */
   plantIndices?: number[];
+  /** Blocks drawn by a model of their own: [bx, by, bz, material, …] (voxel coordinates of each 1 m block's corner). */
+  modelBlocks?: number[];
 };
 
 /** Plants on top of grassy blocks, by their material id in the mesh: tall grass and four flowers. */
@@ -40,8 +42,8 @@ const PLANT_COLORS: Record<number, [number, number, number]> = {
   [PLANT.white]: [0.85, 0.85, 0.8],
 };
 
-/** How a material is drawn: 0 solid, 1 see-through (glass), 2 liquid (water), 3 glowing (fire). */
-export const KIND = { solid: 0, clear: 1, liquid: 2, glow: 3 } as const;
+/** How a material is drawn: 0 solid, 1 see-through (glass), 2 liquid (water), 3 glowing (fire), 4 by a model of its own (each 1 m block of it). */
+export const KIND = { solid: 0, clear: 1, liquid: 2, glow: 3, model: 4 } as const;
 /** plants[m]: how thickly little plants grow on top of material m (0–255; grass by default). */
 export type Palette = { rgb: Float32Array; clear: Uint8Array; kind: Uint8Array; plants?: Uint8Array };
 
@@ -160,7 +162,7 @@ export function meshChunk(g: VoxelGrid, cx: number, cy: number, cz: number, pale
           for (let a = 0; a < CHUNK; a++, o += su) {
             const m = pad[o];
             let key = 0;
-            if (m) {
+            if (m && kind[m] !== KIND.model) {
               const q = o + step; // the cell the face looks into
               const n = pad[q];
               if (n === 0 || (clear[n] && n !== m)) {
@@ -197,6 +199,7 @@ export function meshChunk(g: VoxelGrid, cx: number, cy: number, cz: number, pale
     }
   }
   if (palette.plants) plantsOn(out, pad, palette.plants, rgb, x0, y0, z0);
+  modelBlocksIn(out, pad, kind, x0, y0, z0);
   return out;
 }
 
@@ -231,6 +234,22 @@ function emit(out: ChunkMesh, d: number, u: number, v: number, s: number, i: num
   // Split the rectangle along the diagonal that keeps the shading smooth.
   if (A0 + A2 >= A1 + A3) list.push(base, base + 1, base + 2, base, base + 2, base + 3);
   else list.push(base + 1, base + 2, base + 3, base + 1, base + 3, base);
+}
+
+/** Where the blocks drawn by a model of their own are (each whole 1 m block, at its corner voxel). */
+function modelBlocksIn(out: ChunkMesh, pad: Uint8Array, kind: Uint8Array, x0: number, y0: number, z0: number): void {
+  const PP = P * P;
+  for (let y = 0; y < CHUNK; y++) {
+    if (((y0 + y) % 4 + 4) % 4) continue;
+    for (let z = 0; z < CHUNK; z++) {
+      if (((z0 + z) % 4 + 4) % 4) continue;
+      for (let x = 0; x < CHUNK; x++) {
+        if (((x0 + x) % 4 + 4) % 4) continue;
+        const m = pad[x + 1 + (z + 1) * P + (y + 1) * PP];
+        if (m && kind[m] === KIND.model) (out.modelBlocks ??= []).push(x0 + x, y0 + y, z0 + z, m);
+      }
+    }
+  }
 }
 
 /** A whole-number hash of a block column, 0–1 (the same for a world every time). */
@@ -321,6 +340,8 @@ export type PackedMesh = {
   index: Uint32Array;
   /** How many indices each of those five parts has. */
   parts: [number, number, number, number, number];
+  /** Blocks drawn by a model of their own: [bx, by, bz, material, …]. */
+  blocks: Int32Array;
 };
 
 export function packMesh(m: ChunkMesh): PackedMesh {
@@ -338,10 +359,11 @@ export function packMesh(m: ChunkMesh): PackedMesh {
     materials: new Float32Array(m.materials),
     index,
     parts: [m.indices.length, m.clearIndices.length, m.liquidIndices.length, m.glowIndices.length, (m.plantIndices ?? []).length],
+    blocks: new Int32Array(m.modelBlocks ?? []),
   };
 }
 
 /** The buffers to hand over when sending a packed mesh to another thread. */
 export function meshBuffers(m: PackedMesh): ArrayBuffer[] {
-  return [m.positions.buffer, m.normals.buffer, m.colors.buffer, m.materials.buffer, m.index.buffer] as ArrayBuffer[];
+  return [m.positions.buffer, m.normals.buffer, m.colors.buffer, m.materials.buffer, m.index.buffer, m.blocks.buffer] as ArrayBuffer[];
 }

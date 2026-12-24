@@ -1,6 +1,6 @@
 # Voxel World
 
-<!-- keywords: sky, day, night, day night cycle, time of day, sunset, sunrise, moon, stars, clouds, shadows, wind, leaves sway, grass, flowers, plants, effects, particles, break particles, place pop, held item sway, bob, world settings, amplified, world type, biome size, caves amount, apply settings, village, villages, structures, buildings, windmill, watchtower, well, ruin, ruins, dungeon, dungeons, loot, chest, chests, generated buildings, glow, lantern, loading, slow loading, terrain loads slow, workers, background threads, view distance, render distance, far land, horizon, lod, level of detail, chunks loading, pop in, fog, look, looks, texture, pattern, speckle, grain, cracks, bricks, tiles, planks, ores, rocks, granite, marble, tree kinds, new materials, define material, own blocks, custom blocks, blocks.json, define block, loom blocks, send to game, path, paths, curve, curved wall, row, lay in a row, bend, track, rails, road, fence, sweep, survival, creative, tool tier, pickaxe, shovel, ore, iron, coal, inventory, voxel world, tiny voxels, water, lakes, bucket, fire, sand, gravel, falling sand, living world, flowing water, micro voxels, lay of the land, minecraft, dig, build, blueprint, prefab, chisel, shape tools, cylinder, cone, roof, wall, blocks, biomes, world generation, seed, ocean, continents, mountains, rivers, caves, taiga, jungle, savanna, swamp, birch, spruce, dark oak, acacia, tree shapes, cut down tree, fell, chop, logs, sticks, leaves fade, leaf decay, spawn, land near, block art, textures, pixel art, 16x16, mining, break time, hardness, hits, cracks, held item, hand, first person tool, pickaxe model, axe, shovel, punch -->
+<!-- keywords: item models, item model, loom items, tool models, held item model, item icons, model block, shaped block, crafting table model, chest model, is ready at, spawn falls, sky, day, night, day night cycle, time of day, sunset, sunrise, moon, stars, clouds, shadows, wind, leaves sway, grass, flowers, plants, effects, particles, break particles, place pop, held item sway, bob, world settings, amplified, world type, biome size, caves amount, apply settings, village, villages, structures, buildings, windmill, watchtower, well, ruin, ruins, dungeon, dungeons, loot, chest, chests, generated buildings, glow, lantern, loading, slow loading, terrain loads slow, workers, background threads, view distance, render distance, far land, horizon, lod, level of detail, chunks loading, pop in, fog, look, looks, texture, pattern, speckle, grain, cracks, bricks, tiles, planks, ores, rocks, granite, marble, tree kinds, new materials, define material, own blocks, custom blocks, blocks.json, define block, loom blocks, send to game, path, paths, curve, curved wall, row, lay in a row, bend, track, rails, road, fence, sweep, survival, creative, tool tier, pickaxe, shovel, ore, iron, coal, inventory, voxel world, tiny voxels, water, lakes, bucket, fire, sand, gravel, falling sand, living world, flowing water, micro voxels, lay of the land, minecraft, dig, build, blueprint, prefab, chisel, shape tools, cylinder, cone, roof, wall, blocks, biomes, world generation, seed, ocean, continents, mountains, rivers, caves, taiga, jungle, savanna, swamp, birch, spruce, dark oak, acacia, tree shapes, cut down tree, fell, chop, logs, sticks, leaves fade, leaf decay, spawn, land near, block art, textures, pixel art, 16x16, mining, break time, hardness, hits, cracks, held item, hand, first person tool, pickaxe model, axe, shovel, punch -->
 
 A world made of tiny voxels, 0.25 m cubes, so a 1 m block is 4 × 4 × 4. The ground and everything you build are made of the same voxels, like *Lay of the Land*. The world comes from a seed and has:
 
@@ -260,6 +260,28 @@ every frame:
 ```
 
 **HeldItem** shows what's in your hand, bottom right in first person: your hand, a pixel-style tool (items with `model` or `tool` "pick", "axe", "shovel" or "stick", in the item's `color`), or a little block of the material with its block art. Put it under the Camera3D, set **World** to the VoxelWorld, and set its `item` each frame. `swing()` swings it once; `mining = True` keeps swinging.
+
+## Items and blocks made in Loom
+
+Make what items look like in **Loom** (voxel models, 1/16 m cubes) and list them in blocks.json:
+
+```json
+"models": { "iron_pick": "models/items/iron_pick.loom", "bucket": "models/items/bucket.loom" },
+"materials": [
+  { "name": "crafting_table", "color": "#b88a55", "model": "models/blocks/crafting_table.loom", "tool": "axe" }
+]
+```
+
+- **models**: an item's model is shown in the player's hand (HeldItem), lying on the ground (ItemDrops) and as its
+  picture in the hotbar and bag. Flat models (tools, 2 cubes thick) are held side on, like a block game's.
+- A material with a **model** is still a whole 1 m block to walk on, mine and place, but it's drawn with the model
+  (a crafting table with legs, a chest with a lid, a lantern). Make it 16 × 16 × 16 cubes to fill the block. Add
+  `"glow": true` for one that shines.
+- The game reads the `.loom` files themselves: change a model in Loom, save, and press Play to see it.
+- From a script: `$World.set_block_model("lantern", "models/blocks/lantern.loom")`, and for items see **ItemModels**.
+
+Hold a player still until `$World.is_ready_at(position)` is true, so they don't fall through ground that's still
+being built (a new world's spawn point can be far from where the scene put them).
 
 ## Day and night (Sky)
 

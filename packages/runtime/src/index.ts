@@ -74,6 +74,8 @@ export type { FbmOptions, NoiseMapOptions } from "./procgen/Noise";
 export { solveWfc, wfcRulesFromSockets, wfcRulesFromExample } from "./procgen/wfc";
 export type { WfcRules, WfcTile, WfcOptions } from "./procgen/wfc";
 export { Items } from "./survival/items";
+export { ItemModels, modelFromLoom, modelGeometry, modelIcon, modelBounds } from "./survival/itemModels";
+export type { VoxelModel } from "./survival/itemModels";
 export type { ItemDef } from "./survival/items";
 export { Inventory } from "./survival/Inventory";
 export type { Slot } from "./survival/Inventory";
