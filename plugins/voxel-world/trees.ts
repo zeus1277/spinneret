@@ -86,11 +86,22 @@ export function treeShape(shape: TreeShape, rnd: (i: number) => number, wood: nu
     }
   };
   /** Vines: strands of leaves hanging down from a canopy. */
+  /**
+   * Vines: strands of leaves hanging from the underside of the crown's outer edge (found by looking in from outside,
+   * at `count` places around the tree), 1–4 m long, swaying with the leaves.
+   */
   const vines = (cy: number, r: number, count: number) => {
     for (let i = 0; i < count; i++) {
-      const a = range(0, Math.PI * 2), d = r * range(0.6, 1);
-      const x = Math.round(Math.cos(a) * d), z = Math.round(Math.sin(a) * d);
-      for (let k = 0, len = Math.round(range(4, 14)); k < len; k++) putLeaf(x, Math.round(cy) - k, z);
+      const a = range(0, Math.PI * 2);
+      for (let d = Math.round(r * 1.6); d >= Math.round(r * 0.3); d--) {
+        const x = Math.round(Math.cos(a) * d), z = Math.round(Math.sin(a) * d);
+        let low = Infinity;
+        for (let y = Math.round(cy) - 10; y <= Math.round(cy) + 14; y++) if (cells.get(key(x, y, z)) === leaves) { low = y; break; }
+        if (low === Infinity) continue;
+        const len = Math.round(range(4, 16));
+        for (let k = 1; k <= len && !cells.has(key(x, low - k, z)); k++) putLeaf(x, low - k, z);
+        break;
+      }
     }
   };
 
@@ -129,6 +140,7 @@ export function treeShape(shape: TreeShape, rnd: (i: number) => number, wood: nu
       }
       crown(h, 5, range(9, 12), 3, range(6.5, 8), 0.55);
       clump(0, h + 2, 0, 9, 4.5, 0.9);
+      vines(h, 10, 6); // a few, in the dark forest
       break;
     }
     case "spruce":
@@ -179,7 +191,7 @@ export function treeShape(shape: TreeShape, rnd: (i: number) => number, wood: nu
         const [ex, ey, ez] = branch(0, y, 0, Math.cos(b) * 8, y + 3, Math.sin(b) * 8);
         clump(ex, ey + 1, ez, 4, 3);
       }
-      vines(h, 9, 14);
+      vines(h, 9, 22);
       for (let y = 6; y < h - 6; y += 2) if (next() < 0.35) putLeaf(next() < 0.5 ? -4 : 4, y, Math.round(range(-3, 3)));
       break;
     }
@@ -193,7 +205,7 @@ export function treeShape(shape: TreeShape, rnd: (i: number) => number, wood: nu
       trunk(0, 0, 0, h, 1.8, 1.2);
       crown(h, 4, range(7, 10), 2.5, range(6, 7.5), 0.5);
       clump(0, h + 1, 0, 8, 3, 0.88);
-      vines(h, 8, 12);
+      vines(h, 8, 18);
       break;
     }
   }

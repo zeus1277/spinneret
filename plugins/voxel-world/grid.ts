@@ -120,6 +120,13 @@ export class VoxelGrid {
     return this.chunk(Math.floor(x / CHUNK), Math.floor(y / CHUNK), Math.floor(z / CHUNK))[idx(mod(x), mod(y), mod(z))];
   }
 
+  /** Like `get`, but never makes a chunk: 0 where the chunk hasn't been made yet. */
+  peek(x: number, y: number, z: number): number {
+    if (y < 0 || y >= this.height) return 0;
+    const c = this.chunks.get(`${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)},${Math.floor(z / CHUNK)}`);
+    return c ? c[idx(mod(x), mod(y), mod(z))] : 0;
+  }
+
   /** Change one voxel. Returns the chunks to redraw ([] if nothing changed or it isn't allowed). */
   set(x: number, y: number, z: number, material: number): string[] {
     if (!this.write(x, y, z, material)) return [];

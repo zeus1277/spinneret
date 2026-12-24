@@ -34,12 +34,14 @@ export type ChunkMesh = {
 };
 
 /** Plants on top of grassy blocks, by their material id in the mesh: tall grass and four flowers. */
-export const PLANT = { grass: 240, red: 241, yellow: 242, blue: 243, white: 244 } as const;
+export const PLANT = { grass: 240, red: 241, yellow: 242, blue: 243, white: 244, tall: 245, fern: 246, redMushroom: 247, brownMushroom: 248 } as const;
 const PLANT_COLORS: Record<number, [number, number, number]> = {
   [PLANT.red]: [0.75, 0.06, 0.05],
   [PLANT.yellow]: [0.9, 0.7, 0.05],
   [PLANT.blue]: [0.15, 0.3, 0.85],
   [PLANT.white]: [0.85, 0.85, 0.8],
+  [PLANT.redMushroom]: [0.78, 0.1, 0.08],
+  [PLANT.brownMushroom]: [0.55, 0.38, 0.24],
 };
 
 /** How a material is drawn: 0 solid, 1 see-through (glass), 2 liquid (water), 3 glowing (fire), 4 by a model of its own (each 1 m block of it). */
@@ -278,13 +280,21 @@ function plantsOn(out: ChunkMesh, pad: Uint8Array, plants: Uint8Array, rgb: Floa
         // open sky just above (two voxels checked: a corner and the middle)
         if (pad[x + 1 + (z + 1) * P + (y + 2) * PP] || pad[x + 3 + (z + 3) * P + (y + 2) * PP]) continue;
         const r = plantHash(bx >> 2, bz >> 2, 7);
-        if (r > 0.34 * (dense / 255)) continue;
+        if (r > 0.42 * (dense / 255)) continue;
         const f = plantHash(bx >> 2, bz >> 2, 8);
-        const id = f < 0.78 ? PLANT.grass : f < 0.85 ? PLANT.red : f < 0.92 ? PLANT.yellow : f < 0.96 ? PLANT.blue : PLANT.white;
-        const tall = id === PLANT.grass ? 2.2 + plantHash(bx, bz, 9) * 1.6 : 2.6;
+        // mostly grass; some of it tall, some ferns; flowers; now and then a mushroom
+        const id =
+          f < 0.6 ? PLANT.grass : f < 0.7 ? PLANT.tall : f < 0.77 ? PLANT.fern : f < 0.83 ? PLANT.red : f < 0.89 ? PLANT.yellow :
+          f < 0.93 ? PLANT.blue : f < 0.97 ? PLANT.white : f < 0.985 ? PLANT.redMushroom : PLANT.brownMushroom;
+        const grassy = id === PLANT.grass || id === PLANT.tall || id === PLANT.fern;
+        const mushroom = id === PLANT.redMushroom || id === PLANT.brownMushroom;
+        const tall =
+          id === PLANT.grass ? 2.2 + plantHash(bx, bz, 9) * 1.6 : id === PLANT.tall ? 6.2 + plantHash(bx, bz, 9) * 1.4 :
+          id === PLANT.fern ? 3.2 + plantHash(bx, bz, 9) * 0.8 : mushroom ? 1.7 : 2.6;
         const cx = bx + 2 + (plantHash(bx, bz, 10) - 0.5) * 1.2, cz = bz + 2 + (plantHash(bx, bz, 11) - 0.5) * 1.2, base = y0 + y + 1;
-        const w = 1.5;
-        const col = id === PLANT.grass ? [rgb[m * 3] * 1.05, rgb[m * 3 + 1] * 1.05, rgb[m * 3 + 2] * 1.05] : PLANT_COLORS[id];
+        const w = id === PLANT.tall ? 1.9 : id === PLANT.fern ? 2.0 : mushroom ? 1.0 : 1.5;
+        const g = id === PLANT.fern ? 0.88 : 1.05; // ferns a little darker than the grass
+        const col = grassy ? [rgb[m * 3] * g, rgb[m * 3 + 1] * g, rgb[m * 3 + 2] * g] : PLANT_COLORS[id];
         for (const [dx, dz] of [[1, 1], [1, -1]]) {
           const b = out.positions.length / 3;
           const corners: [number, number, number, number][] = [

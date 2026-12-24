@@ -48,7 +48,7 @@ export function plantShader(material: THREE.MeshStandardMaterial, time: { value:
         float seed = floor(vPlantPos.x * 4.0) * 13.0 + floor(vPlantPos.z * 4.0) * 7.0;
         bool keep = false;
         vec3 col = diffuseColor.rgb;
-        if (vPlantKind < ${PLANT.grass}.5) {
+        if (vPlantKind < ${PLANT.grass}.5 || abs(vPlantKind - ${PLANT.tall}.0) < 0.5) {
           // blades: a few tapering spikes of different heights, leaning a little
           for (int k = 0; k < 5; k++) {
             float fk = float(k);
@@ -60,6 +60,27 @@ export function plantShader(material: THREE.MeshStandardMaterial, time: { value:
           }
           col *= 0.62 + 0.5 * px.y; // darker at the roots
           col *= 0.92 + pHash(seed + floor(px.y * 16.0)) * 0.16;
+        } else if (abs(vPlantKind - ${PLANT.fern}.0) < 0.5) {
+          // a fern: fronds arching out from the middle, each with little leaflets along it
+          for (int k = 0; k < 5; k++) {
+            float fk = float(k) - 2.0;
+            float reach = 0.55 + pHash(seed + fk * 2.3) * 0.4;
+            float x = 0.5 + fk * 0.16 * px.y / reach * 1.4 - fk * 0.05 * px.y * px.y;
+            float leaflet = 0.025 + 0.06 * (1.0 - px.y / reach) * step(0.5, fract(px.y * 9.0 + fk * 0.3));
+            if (px.y < reach && abs(px.x - x) < leaflet + 0.025) keep = true;
+          }
+          col *= 0.7 + 0.4 * px.y;
+          col *= 0.92 + pHash(seed + floor(px.x * 16.0)) * 0.14;
+        } else if (vPlantKind > ${PLANT.redMushroom}.0 - 0.5) {
+          // a mushroom: a pale stem under a round cap (red ones have white spots)
+          vec3 stem = vec3(0.86, 0.8, 0.68);
+          if (abs(px.x - 0.5) < 0.09 && px.y < 0.55) { keep = true; col = stem * (0.85 + 0.15 * px.y); }
+          vec2 cap = (px - vec2(0.5, 0.5)) / vec2(0.42, 0.3);
+          if (px.y > 0.42 && dot(cap, cap) < 1.0) {
+            keep = true;
+            col = diffuseColor.rgb * (0.8 + 0.3 * px.y);
+            if (vPlantKind < ${PLANT.redMushroom}.5 && pHash(floor(px.x * 16.0) * 17.0 + floor(px.y * 16.0) + seed) > 0.78) col = vec3(0.95, 0.93, 0.88);
+          }
         } else {
           // a flower: a stem with two leaves and a head of petals
           vec3 stem = vec3(0.09, 0.32, 0.05);

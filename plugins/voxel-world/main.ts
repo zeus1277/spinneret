@@ -83,6 +83,7 @@ import { STRUCTURE_KINDS, type LootSpot, type Plan, type Prop, type StructureKin
 import { windmillSails } from "./props";
 import { Sky } from "./sky";
 import { plantShader } from "./plants";
+import { FallingLeaves } from "./falling";
 import { Effects } from "./effects";
 import { TREE_TOP } from "./trees";
 import { paintTexture } from "./textures";
@@ -128,6 +129,7 @@ export class VoxelWorld extends Node3D {
     { name: "wind", kind: "number" },
     { name: "plants", kind: "boolean" },
     { name: "effects", kind: "boolean" },
+    { name: "fallingLeaves", kind: "number" },
     { name: "standardWorld", kind: "boolean" },
     { name: "worldType", kind: "enum", options: ["standard", "amplified", "flat"] },
     { name: "biomeSize", kind: "number" },
@@ -387,6 +389,18 @@ export class VoxelWorld extends Node3D {
     this.windNow.value = Math.max(0, this.wind);
     if (this.fx.group.parent !== this.object3d) this.object3d.add(this.fx.group);
     this.fx.update(delta);
+    if (this.leafFall.group.parent !== this.object3d) this.object3d.add(this.leafFall.group);
+    const f = this.followed();
+    if (f && !this.preloading) {
+      const sway = this.swayTable.image.data as Uint8Array;
+      const at = this.object3d.worldToLocal(f.object3d.getWorldPosition(new THREE.Vector3()));
+      this.leafFall.update(delta, at, {
+        voxel: VOXEL,
+        get: (x, y, z) => this.grid.peek(x, y, z),
+        isLeaf: (m) => sway[m * 4] === 255,
+        colorOf: (m) => this.colorOf(m),
+      }, Math.max(0, this.fallingLeaves), Math.max(0, this.wind));
+    }
     this.chipWait -= delta;
     for (const o of this.props.values()) o.spinner.rotation.z -= delta * this.windSpeed * Math.PI * 2;
     if (this.fading.length) {
@@ -565,6 +579,13 @@ export class VoxelWorld extends Node3D {
   plants = true;
   /** Chips fly while you mine, blocks burst into pieces when they break and pop when they're placed. */
   effects = true;
+  /** Leaves drifting down from the trees near the player (0 = none, 1 = normal, 2 = lots). */
+  fallingLeaves = 1;
+  private leafFall = new FallingLeaves();
+  /** How many falling leaves there are right now (for checking). */
+  get fallingLeafCount(): number {
+    return this.leafFall.count;
+  }
   private fx = new Effects();
   private chipWait = 0;
   /** The colour of a material (for its pieces). */
@@ -1323,6 +1344,7 @@ export class VoxelWorld extends Node3D {
     this.grid.unloadExcept(new Set());
     this.ceilings.clear();
     this.floors.clear();
+    this.leafFall.clear();
     this.farAt = "";
     this.queueDirty = true; // everything is missing again
     this.jobsStale = true; // the workers' copy of the world may be out of date too
