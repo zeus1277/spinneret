@@ -8,6 +8,7 @@
 import { Audio, Control, Game, Inventory, Items, Input, Recipes, SaveData, Signal, definePlugin, type PropDef, type Slot } from "@engine/runtime";
 import { click, gridCells, putBack, stepSelection, takeResult, type Held, type How } from "./slots";
 import { iconHTML } from "./icons";
+import { bookEntries, fillGrid, layout, type BookEntry } from "./book";
 
 const FONT = "system-ui, sans-serif";
 const maxOf = (id: string) => Items.get(id).maxStack;
@@ -174,6 +175,7 @@ export class InventoryScreen extends Control {
     { name: "creative", kind: "boolean" },
     { name: "columns", kind: "number" },
     { name: "craftGrid", kind: "number" },
+    { name: "recipeBook", kind: "boolean" },
   ];
 
   /** Path to the Inventory it shows. */
@@ -188,6 +190,11 @@ export class InventoryScreen extends Control {
   columns = 9;
   /** The crafting grid in the inventory, cells across (2 = 2 × 2 like Minecraft; 0 = none). A crafting table opens a 3 × 3 one with openCrafting(3). */
   craftGrid = 2;
+  /** A recipe book button next to the crafting grid: every recipe, what you can make first, one click fills the grid. */
+  recipeBook = true;
+  private bookOpen = false;
+  private bookQuery = "";
+  private bookPick = "";
   /** What's in the crafting grid (row by row). It goes back into the inventory when the screen closes. */
   craft: Slot[] = [];
   /** Something was crafted: the item and how many. */
@@ -209,6 +216,7 @@ export class InventoryScreen extends Control {
   constructor() {
     super();
     this.anchor = "full";
+    this.applyDisplay(); // closed until opened: never an invisible layer over the game catching clicks
   }
 
   /** Whether the screen is open. While it is, the game should ignore clicks (they're for the inventory). */
@@ -333,6 +341,41 @@ export class InventoryScreen extends Control {
     }
     this.draw();
   }
+  /** Whether the recipe book is showing (it stays open or shut between visits, like Minecraft's). */
+  get recipeBookOpen(): boolean {
+    return this.bookOpen;
+  }
+  /** Show or hide the recipe book. */
+  toggleRecipeBook(): void {
+    this.bookOpen = !this.bookOpen;
+    this.draw();
+  }
+  /**
+   * The recipe book's list for what you have now (filtered by `query`): what you can craft first. Each entry:
+   * { id, item, count, kind ("grid" or "station"), station, size, needs, missing, fits, craftable }.
+   */
+  recipeList(query = ""): BookEntry[] {
+    return bookEntries(Recipes.all(), this.bag()?.slots ?? [], this.craft, this._open ? this.gridSize : Math.max(0, Math.floor(this.craftGrid)), query, unitOf, (id) => Items.get(id).name);
+  }
+  /**
+   * Lay a recipe into the open crafting grid from the inventory (what was in the grid goes back first).
+   * `all`: as many as you have. False if it isn't a grid recipe, doesn't fit the grid, or you're short of something.
+   */
+  fillRecipe(id: string, all = false): boolean {
+    this.bookPick = id;
+    const r = Recipes.get(id), bag = this.bag();
+    if (!this._open || !r?.grid || !bag || !this.gridSize) {
+      this.draw();
+      return false;
+    }
+    const res = fillGrid(r, bag.slots, this.craft, this.gridSize, all, unitOf, maxOf);
+    if (res) {
+      this.write(bag, res.slots);
+      this.craft = res.craft;
+    }
+    this.draw();
+    return !!res;
+  }
   /** Throw away the stack on the mouse (emits `dropped`). */
   dropHeld(): void {
     if (!this.held) return;
@@ -372,7 +415,12 @@ export class InventoryScreen extends Control {
       const item = t.closest<HTMLElement>("[data-item]");
       const craftCell = t.closest<HTMLElement>("[data-craft]");
       const result = t.closest<HTMLElement>("[data-result]");
-      if (craftCell) this.clickCraft(Number(craftCell.dataset.craft), e.shiftKey ? "shift" : e.button === 2 ? "right" : "left");
+      const bookBtn = t.closest<HTMLElement>("[data-book]");
+      const recipe = t.closest<HTMLElement>("[data-recipe]");
+      if (t.closest(".book-search, .search")) return; // clicking into a search box: let it take the typing
+      if (bookBtn) this.toggleRecipeBook();
+      else if (recipe) this.fillRecipe(recipe.dataset.recipe!, e.shiftKey);
+      else if (craftCell) this.clickCraft(Number(craftCell.dataset.craft), e.shiftKey ? "shift" : e.button === 2 ? "right" : "left");
       else if (result) this.takeCraft(e.shiftKey);
       else if (slot) this.click(Number(slot.dataset.slot), e.shiftKey ? "shift" : e.button === 2 ? "right" : "left");
       else if (item) this.pick(item.dataset.item!);
@@ -399,6 +447,11 @@ export class InventoryScreen extends Control {
     };
     const onInput = (e: Event) => {
       const t = e.target as HTMLInputElement;
+      if (t.classList.contains("book-search")) {
+        this.bookQuery = t.value;
+        this.draw(".book-search");
+        return;
+      }
       if (!t.classList.contains("search")) return;
       this.search = t.value;
       this.draw(true);
@@ -420,7 +473,8 @@ export class InventoryScreen extends Control {
     const known = this.toggleAction && this.toggleAction in Input.getActions();
     const down = known ? Input.isActionPressed(this.toggleAction) : Input.isKeyPressed("KeyE");
     // (typing E in the creative search box doesn't close it)
-    const typing = this._open && typeof document !== "undefined" && !!this.element && this.element.querySelector(".search") === document.activeElement;
+    const active = typeof document !== "undefined" ? document.activeElement : null;
+    const typing = this._open && !!this.element && !!active && !!(active as HTMLElement).closest?.(".search, .book-search");
     if (down && !this.wasDown && !typing) this.toggle();
     this.wasDown = down;
   }
@@ -430,8 +484,65 @@ export class InventoryScreen extends Control {
     super.detachTree();
   }
 
+  private bookHTML(title: (t: string) => string): string {
+    const list = this.recipeList(this.bookQuery);
+    const nameOf = (id: string) => esc(Items.get(id).name);
+    const place = (st: string) => esc(st.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()));
+    // Amounts in blocks for materials counted in voxels (a block's worth = craftUnit), like the player thinks of them.
+    const amount = (id: string, n: number) => (unitOf(id) > 1 && n % unitOf(id) === 0 ? n / unitOf(id) : n);
+    const times = (e: BookEntry) => (amount(e.item, e.count) > 1 ? ` ×${amount(e.item, e.count)}` : "");
+    // several recipes for the same thing (a table from each kind of planks): say what each is made from
+    const made = new Map<string, number>();
+    for (const e of list) made.set(e.item, (made.get(e.item) ?? 0) + 1);
+    const from = (e: BookEntry) => {
+      if ((made.get(e.item) ?? 0) < 2) return "";
+      const main = Object.entries(e.needs).sort((a, b) => amount(b[0], b[1]) - amount(a[0], a[1]))[0];
+      return main ? ` <span style="font-weight:400;color:#ffffff90">· ${nameOf(main[0])}</span>` : "";
+    };
+    const icon = (id: string, px: number) => `<div style="width:${px}px;height:${px}px;flex:none">${iconHTML(id)}</div>`;
+    const needText = (e: BookEntry) =>
+      Object.entries(e.needs)
+        .map(([it, n]) => `<span style="color:${e.missing[it] ? "#ff8a80" : "#ffffffa0"}">${amount(it, n)} ${nameOf(it)}</span>`)
+        .join(", ");
+    const why = (e: BookEntry) => (e.kind === "station" ? `at the ${place(e.station)}` : !e.fits ? "needs a crafting table" : e.craftable ? "click to fill the grid" : "missing items");
+    const rows = list
+      .map((e) => {
+        const on = e.id === this.bookPick;
+        return `<div data-recipe="${esc(e.id)}" data-name="${nameOf(e.item)}" style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;cursor:pointer;opacity:${e.craftable ? 1 : 0.55};background:${on ? "#ffd35a26" : e.craftable ? "#ffffff0d" : "transparent"};border:1px solid ${on ? "#ffd35a" : "transparent"}">
+          ${icon(e.item, 28)}
+          <div style="min-width:0"><div style="font:600 13px ${FONT};color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${nameOf(e.item)}${times(e)}${from(e)}</div>
+          <div style="font:11px ${FONT};color:${e.craftable ? "#9be29b" : "#ffffff80"}">${why(e)}</div></div>
+        </div>`;
+      })
+      .join("");
+    // the chosen recipe: its shape (or what it takes at a station)
+    let detail = "";
+    const pick = list.find((e) => e.id === this.bookPick) ?? null;
+    const r = pick ? Recipes.get(pick.id) : null;
+    if (pick && r) {
+      const cells = r.grid ? layout(r, 3) : null;
+      const shape = cells
+        ? `<div style="display:grid;grid-template-columns:repeat(3,30px);gap:3px">${cells.map((c) => `<div style="width:30px;height:30px;box-sizing:border-box;padding:3px;border-radius:4px;background:#0c0f16b3;border:1px solid #ffffff1f">${c ? iconHTML(c) : ""}</div>`).join("")}</div>`
+        : "";
+      detail = `<div style="display:flex;gap:10px;align-items:center;padding:8px;margin-bottom:8px;border-radius:8px;background:#0c0f1699">
+        ${shape}
+        <div style="font:12px ${FONT};color:#fff;min-width:0">
+          <div style="display:flex;align-items:center;gap:6px;font-weight:600">${icon(pick.item, 22)}${nameOf(pick.item)}${times(pick)}</div>
+          <div style="margin-top:4px;line-height:1.4">${needText(pick)}</div>
+          <div style="margin-top:4px;color:#ffffff80">${pick.kind === "station" ? `Made at the ${place(pick.station)}` : !pick.fits ? "Needs a crafting table (3 × 3)" : pick.craftable ? "Shift-click: as many as you can" : "You're missing the red items"}</div>
+        </div>
+      </div>`;
+    }
+    return `<div class="panel" style="width:270px;padding:14px;border-radius:12px;background:#151a24f2;border:1px solid #ffffff1f;max-height:76vh;display:flex;flex-direction:column">
+      ${title("RECIPE BOOK")}
+      <input class="book-search" placeholder="Search recipes…" value="${esc(this.bookQuery)}" style="margin-bottom:8px;padding:6px 8px;border-radius:6px;border:1px solid #ffffff30;background:#0c0f16;color:#fff;font:13px ${FONT}">
+      ${detail}
+      <div style="overflow-y:auto;display:flex;flex-direction:column;gap:2px">${rows || `<div style="font:13px ${FONT};color:#fff8">No recipes match.</div>`}</div>
+    </div>`;
+  }
+
   /** Redraw (happens by itself after each click). */
-  draw(keepSearchFocus = false): void {
+  draw(keepSearchFocus: boolean | string = false): void {
     const el = this.element;
     if (!el || !this._open) return;
     const slots = this.bag()?.slots ?? [];
@@ -458,18 +569,21 @@ export class InventoryScreen extends Control {
       const g = this.gridSize;
       const out = this.craftResult();
       const cellC = (k: number) => slotHTML(this.craft[k] ?? null, size, `data-craft="${k}" ${this.craft[k] ? `data-name="${esc(Items.get(this.craft[k]!.item).name)}"` : ""}`);
+      const bookBtn = this.recipeBook ? `<button data-book="1" title="Recipe book" style="margin-left:10px;padding:6px 10px;border-radius:6px;border:1px solid ${this.bookOpen ? "#ffd35a" : "#ffffff30"};background:${this.bookOpen ? "#ffd35a22" : "#0c0f16"};color:#fff;font:600 12px ${FONT};cursor:pointer">📖 Recipes</button>` : "";
       crafting = `<div style="margin-bottom:14px">
         ${title(g === 3 ? "CRAFTING TABLE" : "CRAFTING")}
         <div style="display:flex;align-items:center;gap:14px">
           <div style="display:grid;grid-template-columns:repeat(${g},${size}px);gap:4px">${Array.from({ length: g * g }, (_, k) => cellC(k)).join("")}</div>
           <div style="font:700 22px ${FONT};color:#ffffff80">→</div>
           ${slotHTML(out, size + 8, `data-result="1" ${out ? `data-name="${esc(Items.get(out.item).name)}"` : ""}`)}
+          ${bookBtn}
         </div>
       </div>`;
     }
+    const book = this.gridSize && this.recipeBook && this.bookOpen ? this.bookHTML(title) : "";
     const held = this.held ? `<div class="held" style="position:fixed;pointer-events:none;left:${this.mouse.x - 22}px;top:${this.mouse.y - 22}px">${slotHTML(this.held, 44).replace("border:2px solid #ffffff26", "border:none").replace("background:#0c0f16b3", "background:none")}</div>` : "";
     el.innerHTML = `<div style="position:absolute;inset:0;background:#0008;display:flex;align-items:center;justify-content:center;gap:16px;font-family:${FONT};user-select:none">
-      ${creative}
+      ${book}${creative}
       <div class="panel" style="padding:14px;border-radius:12px;background:#151a24f2;border:1px solid #ffffff1f">
         ${crafting}${title("INVENTORY")}${grid(hb, slots.length)}
         ${hb ? `<div style="height:12px"></div>${title("HOTBAR")}${grid(0, hb)}` : ""}
@@ -477,7 +591,7 @@ export class InventoryScreen extends Control {
       </div>
     </div>${held}<div class="tip" style="position:fixed;display:none;pointer-events:none;padding:4px 8px;border-radius:5px;background:#000d;color:#fff;font:13px ${FONT}"></div>`;
     if (keepSearchFocus) {
-      const s = el.querySelector<HTMLInputElement>(".search");
+      const s = el.querySelector<HTMLInputElement>(typeof keepSearchFocus === "string" ? keepSearchFocus : ".search");
       s?.focus();
       s?.setSelectionRange(s.value.length, s.value.length);
     }
@@ -521,6 +635,7 @@ export class PauseMenu extends Control {
   constructor() {
     super();
     this.anchor = "full";
+    this.applyDisplay(); // closed until opened: never an invisible layer over the game catching clicks
     this.processMode = "always"; // it runs while the game is paused
   }
   get isOpen(): boolean {

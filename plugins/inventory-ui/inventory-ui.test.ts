@@ -160,6 +160,39 @@ describe("crafting grid in the inventory screen", () => {
     expect(bag.count("table")).toBe(1);
   });
 
+  it("the recipe book lists what you can make first and fills the grid in one click", async () => {
+    const { Recipes } = await import("@engine/runtime");
+    const { bag, screen } = setup();
+    Items.define({ id: "planks", name: "Planks", maxStack: 64 });
+    Items.define({ id: "stick", name: "Stick", maxStack: 64 });
+    Items.define({ id: "pick", name: "Wooden pick", maxStack: 1 });
+    Recipes.clear();
+    Recipes.addShaped({ id: "sticks", shape: ["#", "#"], key: { "#": "planks" }, output: { item: "stick", count: 4 } });
+    Recipes.addShaped({ id: "pick", shape: ["###", " | ", " | "], key: { "#": "planks", "|": "stick" }, output: { item: "pick" } });
+    Recipes.add({ id: "fence", inputs: { planks: 4 }, outputs: { wood: 1 }, station: "workbench" });
+    bag.setSlot(0, { item: "planks", count: 5 });
+    expect(screen.recipeBookOpen).toBe(false);
+    screen.toggleRecipeBook();
+    expect(screen.recipeBookOpen).toBe(true);
+    screen.open();
+    expect(screen.recipeList().map((e) => [e.id, e.craftable])).toEqual([["sticks", true], ["pick", false], ["fence", false]]);
+    expect(screen.recipeList()[1].fits).toBe(false); // the pick needs the crafting table
+    expect(screen.fillRecipe("pick")).toBe(false);
+    expect(screen.fillRecipe("sticks")).toBe(true);
+    expect(screen.craft).toEqual([{ item: "planks", count: 1 }, null, { item: "planks", count: 1 }, null]);
+    expect(bag.count("planks")).toBe(3);
+    screen.takeCraft(true);
+    expect(bag.count("stick")).toBe(4);
+    screen.close();
+    // at a crafting table the pick can be filled too
+    bag.add("planks", 3);
+    screen.openCrafting(3);
+    expect(screen.recipeList("pick")[0]).toMatchObject({ id: "pick", craftable: true });
+    expect(screen.fillRecipe("pick")).toBe(true);
+    expect(screen.craftResult()).toEqual({ item: "pick", count: 1 });
+    screen.close();
+  });
+
   it("a crafting table opens a 3 × 3 grid", () => {
     const { screen } = setup();
     screen.openCrafting(3);

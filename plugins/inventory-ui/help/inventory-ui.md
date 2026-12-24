@@ -1,6 +1,6 @@
 # Inventory UI
 
-<!-- keywords: pause menu, pause, escape, settings, volume, mouse sensitivity, view distance, quit, resume, crafting grid, crafting table, 2x2, 3x3, shaped recipe, minecraft crafting, craft, hotbar, inventory screen, inventory ui, bag, backpack, slots, creative, item list, held item, selected slot, number keys, mouse wheel, drag items, stack, split stack, e key, open inventory -->
+<!-- keywords: recipe book, recipes, what can i craft, recipe list, see recipes, fill grid, pause menu, pause, escape, settings, volume, mouse sensitivity, view distance, quit, resume, crafting grid, crafting table, 2x2, 3x3, shaped recipe, minecraft crafting, craft, hotbar, inventory screen, inventory ui, bag, backpack, slots, creative, item list, held item, selected slot, number keys, mouse wheel, drag items, stack, split stack, e key, open inventory -->
 
 A ready-made **hotbar** and **inventory screen** for any game. They show an **Inventory** node (the engine's bag of items) and use the engine's **Items** for names, stack sizes and pictures.
 
@@ -77,6 +77,27 @@ on start:
     # a pickaxe: three planks across the top, two sticks down the middle
     Recipes.add_shaped({id: "wood_pick", shape: ["###", " | ", " | "], key: {"#": "planks", "|": "stick"}, output: {item: "wood_pick", count: 1}})
     Recipes.add_shapeless({id: "planks", items: ["wood"], output: {item: "planks", count: 4}})
+```
+
+## Recipe book
+
+Next to the crafting grid there's a **📖 Recipes** button (turn it off with the InventoryScreen's **Recipe Book**). It
+opens a list of every recipe in your game:
+
+- What you can make right now comes first, then the rest, dimmed. Ingredients you're short of show in red.
+- Click a recipe to see its shape, and to lay it into the grid from your inventory (what was in the grid goes back
+  first). **Shift-click** lays in as many as you have.
+- Recipes that need the 3 × 3 grid say "needs a crafting table" in the 2 × 2 inventory grid.
+- Recipes made at a station (`Recipes.add` with a `station`, like the workbench, a mill or a press) are listed too,
+  with where they're made and what they take.
+- The search box finds recipes by what they make.
+
+It reads the engine's Recipes, so every recipe your game adds shows up with nothing more to do. From a script:
+
+```silk
+$InventoryScreen.toggle_recipe_book()
+var list = $InventoryScreen.recipe_list("pick")   # [{id, item, count, kind, station, needs, missing, fits, craftable}]
+$InventoryScreen.fill_recipe("grid_wood_pick")     # true if it went into the grid
 ```
 
 ## Pause menu
