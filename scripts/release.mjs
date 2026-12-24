@@ -26,7 +26,11 @@ fs.writeFileSync(conf, JSON.stringify(json, null, 2) + "\n");
 const cargo = path.join(repo, "desktop/src-tauri/Cargo.toml");
 fs.writeFileSync(cargo, fs.readFileSync(cargo, "utf8").replace(/^version = ".*"$/m, `version = "${version}"`));
 
+// the engine knows its own version too (games can ask for a newer one in project.json: "engine": "0.8.0")
+const ver = path.join(repo, "packages/runtime/src/version.ts");
+fs.writeFileSync(ver, fs.readFileSync(ver, "utf8").replace(/export const ENGINE_VERSION = ".*";/, `export const ENGINE_VERSION = "${version}";`));
+
 const git = (...a) => execFileSync("git", a, { cwd: repo, stdio: "inherit" });
-git("add", conf, cargo);
+git("add", conf, cargo, ver);
 git("commit", "-m", `Spinneret ${version}`, "-m", notes || `Spinneret ${version}`);
 console.log(`Spinneret ${was} → ${version}. Push it to main to build the release.`);

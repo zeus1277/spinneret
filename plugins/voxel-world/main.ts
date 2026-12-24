@@ -441,6 +441,13 @@ export class VoxelWorld extends Node3D {
     const cam = this.followedCamera();
     if (cam) cam.object3d.getWorldDirection(look);
     const heading = Math.atan2(look.x, look.z);
+    if (this.jobs?.dead) {
+      // the background workers can't run here: make chunks on the main thread (slower, but the world still loads)
+      console.warn("Voxel World: background chunk loading isn't working here, so chunks load on the main thread.");
+      this.jobs.dispose();
+      this.jobs = null;
+      this.queueDirty = true;
+    }
     if (this.jobs && this.jobsStale) {
       this.jobsStale = false;
       this.extras.settings = this.settingsNow();

@@ -18,6 +18,7 @@ import {
   Sprite2D,
   AnimatedSprite2D,
   TileMapLayer,
+  engineTooOld,
 } from "@engine/runtime";
 import type { EditorStore } from "./state/editorStore";
 import type { Tabs } from "./state/tabs";
@@ -98,6 +99,8 @@ export async function openProject(
   const refresh = () => onChange(actions());
   let plugins: PluginList | null = null;
   const reloadPlugins = async () => {
+    const tooOld = engineTooOld((info as { project?: { engine?: unknown } }).project?.engine);
+    if (tooOld) console.error(tooOld);
     const r = await loadEnabledPlugins(scriptLoader(info.root));
     plugins = r.list;
     // Plugins can also add tools to the editor (games never load these).

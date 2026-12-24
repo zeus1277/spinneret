@@ -73,6 +73,7 @@ export { Noise, noiseMap } from "./procgen/Noise";
 export type { FbmOptions, NoiseMapOptions } from "./procgen/Noise";
 export { solveWfc, wfcRulesFromSockets, wfcRulesFromExample } from "./procgen/wfc";
 export type { WfcRules, WfcTile, WfcOptions } from "./procgen/wfc";
+export { ENGINE_VERSION, engineTooOld, isOlderVersion } from "./version";
 export { Items } from "./survival/items";
 export { ItemModels, modelFromLoom, modelGeometry, modelIcon, modelBounds } from "./survival/itemModels";
 export type { VoxelModel } from "./survival/itemModels";

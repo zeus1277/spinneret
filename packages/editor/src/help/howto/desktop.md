@@ -27,3 +27,17 @@ git push
 ```
 
 GitHub then builds the Windows and Mac installers and adds them to a new release. Every desktop app that opens after that offers the update. The words after `--` are what the update pop-up shows.
+
+## Make a game ask for a newer Spinneret
+<!-- keywords: engine version, needs newer spinneret, update spinneret, does not provide an export, plugin couldn't load, version mismatch -->
+
+When a game uses things only a newer Spinneret has, add the version it needs to its **project.json**:
+
+```json
+"engine": "0.8.0"
+```
+
+Anyone opening it on an older Spinneret is told to update (close Spinneret and open it again: it offers the update)
+instead of seeing the game fail with errors. A plugin that can't load because it was made for a newer Spinneret says
+the same. Pull a game from GitHub after updating Spinneret, not before.
+

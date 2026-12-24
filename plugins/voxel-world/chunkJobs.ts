@@ -56,6 +56,9 @@ export class ChunkJobs {
   private busy: number[] = [];
   private version = 1;
   private inFlight = new Map<string, number>(); // key → worker
+  private broken: boolean[] = [];
+  private firstAsked: number[] = []; // when each worker was first given work (ms), until it answers once
+  private answered: boolean[] = [];
   readonly done: JobDone[] = [];
   /** How many chunks each worker may have queued at once. */
   perWorker = 4;
@@ -80,21 +83,36 @@ export class ChunkJobs {
       const n = this.workers.length;
       w.onmessage = (e: MessageEvent<JobDone & { type: string }>) => {
         if (e.data.type !== "done") return;
+        this.answered[n] = true;
         this.busy[n] = Math.max(0, this.busy[n] - 1);
         if (this.inFlight.get(e.data.key) === n) this.inFlight.delete(e.data.key);
         if (e.data.version === this.version) this.done.push(e.data);
         this.fill();
       };
-      w.onerror = () => {
+      w.onerror = (e) => {
         this.busy[n] = Infinity; // stop using a broken worker; the main thread does its work
+        this.broken[n] = true;
+        console.warn("Voxel World: a background chunk worker failed, so its chunks are made on the main thread.", (e as ErrorEvent)?.message ?? "");
       };
       this.workers.push(w);
       this.busy.push(0);
+      this.broken.push(false);
+      this.answered.push(false);
+      this.firstAsked.push(0);
     }
   }
 
   get size(): number {
     return this.workers.length;
+  }
+
+  /**
+   * No worker can do anything: each failed, or never answered within 10 s of its first job (it couldn't start,
+   * for example). The world then makes its chunks on the main thread instead.
+   */
+  get dead(): boolean {
+    const now = Date.now();
+    return this.workers.every((_, i) => this.broken[i] || (!this.answered[i] && this.firstAsked[i] > 0 && now - this.firstAsked[i] > 10000));
   }
 
   /** A new world (seed, content): everything asked for before is forgotten. */
@@ -129,6 +147,7 @@ export class ChunkJobs {
     for (let i = 0; i < this.workers.length; i++) if (this.busy[i] < this.perWorker && (best < 0 || this.busy[i] < this.busy[best])) best = i;
     if (best < 0) return false;
     this.busy[best]++;
+    if (!this.firstAsked[best]) this.firstAsked[best] = Date.now();
     this.inFlight.set(key, best);
     this.workers[best].postMessage({ type: "make", keys: [key], version: this.version });
     return true;

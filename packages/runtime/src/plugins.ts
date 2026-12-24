@@ -1,3 +1,4 @@
+import { ENGINE_VERSION } from "./version";
 /**
  * Plugins: folders in a project (`plugins/<id>/`) that add node types, scripts and Help pages. Each has a
  * plugin.json manifest. The game loads the plugins that are turned on before its first scene, so their node
@@ -75,7 +76,15 @@ export async function loadPlugins(
       }
       loaded.push(p.id);
     } catch (error) {
-      console.error(`Plugin "${p.name}" couldn't load: ${error instanceof Error ? error.message : String(error)}`, error);
+      const why = error instanceof Error ? error.message : String(error);
+      // A plugin made for a newer Spinneret asks for things this one doesn't have yet: say so plainly.
+      const newer = /does not provide an export named|is not exported by|has no exported member/i.test(why);
+      console.error(
+        newer
+          ? `Plugin "${p.name}" needs a newer Spinneret than this one (${ENGINE_VERSION}). Update Spinneret (close it and open it again: it offers the update), then press Play. (${why})`
+          : `Plugin "${p.name}" couldn't load: ${why}`,
+        error,
+      );
       failed.push({ id: p.id, error });
     }
   }

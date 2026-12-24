@@ -23,3 +23,41 @@ describe("background chunk workers", () => {
     }
   });
 });
+
+import { ChunkJobs } from "./chunkJobs";
+
+describe("when workers can't run", () => {
+  it("a pool whose workers all failed or never answered says it's dead (so the world loads on the main thread)", () => {
+    const g = globalThis as unknown as { Worker?: unknown; window?: unknown };
+    const hadWorker = g.Worker, hadWindow = g.window;
+    const made: { onerror?: (e: unknown) => void; postMessage(): void; terminate(): void }[] = [];
+    g.Worker = class {
+      onerror?: (e: unknown) => void;
+      onmessage?: unknown;
+      constructor() {
+        made.push(this as never);
+      }
+      postMessage() {}
+      terminate() {}
+    };
+    try {
+      const jobs = new ChunkJobs(2);
+      expect(jobs.size).toBe(2);
+      expect(jobs.dead).toBe(false);
+      made[0].onerror?.({ message: "boom" });
+      expect(jobs.dead).toBe(false); // one left
+      // the other is given work and never answers: after 10 s it counts as dead too
+      jobs.request("0,0,0");
+      const now = Date.now;
+      Date.now = () => now() + 11000;
+      try {
+        expect(jobs.dead).toBe(true);
+      } finally {
+        Date.now = now;
+      }
+    } finally {
+      g.Worker = hadWorker;
+      g.window = hadWindow;
+    }
+  });
+});

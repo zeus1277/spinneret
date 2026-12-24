@@ -1,4 +1,4 @@
-import { runPlayer, DEBUG_CHANNEL, type DebugPort } from "@engine/runtime";
+import { runPlayer, DEBUG_CHANNEL, engineTooOld, type DebugPort } from "@engine/runtime";
 import { fileUrl, scriptLoader, useDevServerResources } from "./project";
 import { loadEnabledPlugins } from "./plugins/plugins";
 import { OUTPUT_CHANNEL, formatArgs, type LogLevel, type OutputMessage } from "./bottom/output";
@@ -29,6 +29,14 @@ async function main() {
   document.title = `Playing ${scene}`;
   send("log", `▶ Started ${scene}`);
   const info = await (await fetch("/__project/info")).json();
+  // A game made for a newer Spinneret: one clear message instead of a page of errors.
+  const tooOld = engineTooOld(info.project?.engine);
+  if (tooOld) {
+    console.error(tooOld);
+    errorsBox.style.cssText += ";font-size:18px;padding:18px;background:#2a1418;";
+    showError("⚠ " + tooOld);
+    return;
+  }
   // Plugins that are on, before the first scene (it may use their node types).
   await loadEnabledPlugins(scriptLoader(info.root));
   const player = await runPlayer({
