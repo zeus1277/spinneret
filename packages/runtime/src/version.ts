@@ -1,5 +1,5 @@
 /** This Spinneret's version (set by `npm run release`). */
-export const ENGINE_VERSION = "0.9.0";
+export const ENGINE_VERSION = "0.10.0";
 
 /** Is version `a` older than `b`? ("0.7.0" < "0.8.0" < "0.10.0") */
 export function isOlderVersion(a: string, b: string): boolean {
