@@ -9,7 +9,8 @@
     "help/voxel-world.md"
   ],
   "icons": {
-    "VoxelWorld": "\ud83e\uddca",
-    "HeldItem": "\u270b"
+    "VoxelWorld": "🧊",
+    "HeldItem": "✋",
+    "Sky": "🌅"
   }
 }

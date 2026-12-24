@@ -176,6 +176,29 @@ describe("ItemDrops", () => {
     expect(drops.pickUpNear({ x: 50, y: 0, z: 50 }, 2, bag)).toBe(0);
   });
 
+  it("drops a little way off fly in to be picked up", async () => {
+    const { drops, bag, run } = await setup();
+    drops.spawn("wood", 3, { x: 3, y: 2, z: 0 });
+    run(2); // lands
+    const at = { x: 3, y: 0.5, z: 2.6 }; // 2.6 m away: too far to pick up at 1 m, close enough to pull in
+    expect(drops.pickUpNear(at, 1, bag)).toBe(0);
+    let got = 0;
+    for (let i = 0; i < 60 && !got; i++) {
+      got = drops.pickUpNear(at, 1, bag);
+      (drops as unknown as { _engineProcess(d: number): void })._engineProcess(1 / 30);
+    }
+    expect(got).toBe(3);
+    // out of pull range: stays put
+    drops.spawn("wood", 1, { x: 20, y: 2, z: 0 });
+    run(2);
+    const before = drops.list()[0].position;
+    for (let i = 0; i < 30; i++) {
+      drops.pickUpNear(at, 1, bag);
+      (drops as unknown as { _engineProcess(d: number): void })._engineProcess(1 / 30);
+    }
+    expect(drops.list()[0].position.x).toBeCloseTo(before.x, 3);
+  });
+
   it("saves and loads what's lying around", async () => {
     const { drops, run } = await setup();
     drops.spawn("coal", 3, { x: 1, y: 1, z: 1 });

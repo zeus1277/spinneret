@@ -112,7 +112,7 @@ export interface BlockArtSource {
 
 export class HeldItem extends Node3D {
   static override readonly typeName: string = "HeldItem";
-  static override props: PropDef[] = [...Node3D.props, { name: "item", kind: "string" }, { name: "world", kind: "string" }, { name: "skin", kind: "color" }];
+  static override props: PropDef[] = [...Node3D.props, { name: "item", kind: "string" }, { name: "world", kind: "string" }, { name: "skin", kind: "color" }, { name: "sway", kind: "number" }];
   /** The item in your hand ("" = your empty hand). */
   item = "";
   /** The VoxelWorld (for drawing blocks with their art). */
@@ -135,15 +135,55 @@ export class HeldItem extends Node3D {
     this.object3d.position.set(0.42, -0.38, -0.62);
   }
 
+  /** How much the item bobs as you walk and lags behind as you turn (0 = held still). */
+  sway = 1;
+  private lastPos: THREE.Vector3 | null = null;
+  private lastQuat = new THREE.Quaternion();
+  private walk = 0;
+  private bob = 0;
+  private lag = new THREE.Vector2();
+  private change = 0;
+
   override _engineProcess(delta: number): void {
-    if (this.shown !== this.item) this.rebuild();
+    if (this.shown !== this.item) {
+      this.rebuild();
+      this.change = 1; // a new item comes up from below
+    }
     if (this.mining && this.swingT >= 1) this.swingT = 0;
     this.swingT = Math.min(1, this.swingT + delta / 0.28);
+    // walking: how fast the camera moves over the ground; turning: how much it turned since last frame
+    const cam = this.object3d.parent;
+    let speed = 0;
+    if (cam && delta > 0) {
+      const p = cam.getWorldPosition(new THREE.Vector3());
+      const q = cam.getWorldQuaternion(new THREE.Quaternion());
+      if (this.lastPos) {
+        speed = Math.hypot(p.x - this.lastPos.x, p.z - this.lastPos.z) / delta;
+        // the turn, seen from the camera: left/right and up/down
+        const dq = this.lastQuat.clone().invert().multiply(q);
+        const e = new THREE.Euler().setFromQuaternion(dq, "YXZ");
+        this.lag.x += (-e.y * 2.2 - this.lag.x) * Math.min(1, delta * 10);
+        this.lag.y += (-e.x * 2.2 - this.lag.y) * Math.min(1, delta * 10);
+      }
+      this.lastPos = p;
+      this.lastQuat.copy(q);
+    }
+    const moving = Math.min(1, speed / 4.5);
+    this.bob += (moving - this.bob) * Math.min(1, delta * 8);
+    this.walk += delta * (6 + speed * 1.2) * (this.bob > 0.02 ? 1 : 0);
+    this.lag.multiplyScalar(Math.max(0, 1 - delta * 6));
+    this.change = Math.max(0, this.change - delta / 0.22);
     if (this.model) {
       // a swing: forward and down, then back
       const s = Math.sin(this.swingT * Math.PI);
-      this.model.rotation.x = -s * 0.9;
-      this.model.position.y = -s * 0.08;
+      const k = this.sway;
+      const bx = Math.sin(this.walk) * 0.035 * this.bob * k;
+      const by = -Math.abs(Math.cos(this.walk)) * 0.03 * this.bob * k;
+      this.model.rotation.x = -s * 0.9 + this.lag.y * 0.5 * k;
+      this.model.rotation.y = this.lag.x * 0.6 * k;
+      this.model.rotation.z = bx * 1.5;
+      this.model.position.x = bx + this.lag.x * 0.05 * k;
+      this.model.position.y = -s * 0.08 + by - this.change * this.change * 0.35 + this.lag.y * 0.04 * k;
       this.model.position.z = -s * 0.1;
     }
   }

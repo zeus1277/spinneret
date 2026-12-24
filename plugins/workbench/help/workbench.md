@@ -59,3 +59,5 @@ extends CharacterBody3D
 every frame:
     $"../Drops".pick_up_near(global_position, 1.2, $Inventory)
 ```
+
+Drops a little way off fly toward you before they're picked up, like a block game's (**Pull Range** on the ItemDrops, in metres past the pick-up radius).

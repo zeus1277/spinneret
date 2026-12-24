@@ -4,9 +4,13 @@
  */
 import * as THREE from "three";
 
+/** The sky's colour near the horizon (the Sky node sets it through the day): water reflects it. */
+export const WATER_SKY = { value: new THREE.Color("#cfe6f7") };
+
 export function waterShader(material: THREE.MeshStandardMaterial, time: { value: number }): void {
   material.onBeforeCompile = (s) => {
     s.uniforms.waterTime = time;
+    s.uniforms.waterSky = WATER_SKY;
     s.vertexShader = s.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWN;")
       .replace(
@@ -24,6 +28,7 @@ export function waterShader(material: THREE.MeshStandardMaterial, time: { value:
         "#include <common>",
         `#include <common>
         uniform float waterTime;
+        uniform vec3 waterSky;
         varying vec3 vWPos;
         varying vec3 vWN;
         float wHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -48,6 +53,11 @@ export function waterShader(material: THREE.MeshStandardMaterial, time: { value:
           wk = (r - 0.5) * 0.5;
           diffuseColor.rgb *= 0.92 + wk;
           diffuseColor.rgb += vec3(0.08, 0.1, 0.12) * smoothstep(0.72, 0.9, r); // glints of light
+          // looking across the water (not down into it) it mirrors the sky, more the flatter you look
+          vec3 toEye = normalize(cameraPosition - vWPos);
+          float fres = pow(1.0 - clamp(toEye.y, 0.0, 1.0), 4.0);
+          diffuseColor.rgb = mix(diffuseColor.rgb, waterSky * (0.85 + wk * 0.4), clamp(fres * 0.75, 0.0, 0.75));
+          diffuseColor.a = mix(diffuseColor.a, 1.0, fres * 0.6);
         } else if (vWN.y < -0.5) {
           diffuseColor.rgb *= 0.8;
         } else {

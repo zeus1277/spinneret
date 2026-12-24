@@ -278,11 +278,13 @@ export class Workbench extends Node3D {
 
 /** One item lying in the world. */
 export type Drop = { item: string; count: number; position: V3; resting: boolean };
-type LiveDrop = { item: string; count: number; pos: THREE.Vector3; vel: THREE.Vector3; resting: boolean; mesh: THREE.Mesh; phase: number };
+type LiveDrop = {
+  /** Being pulled in toward someone picking it up (a point, in this node's space). */
+  pull?: THREE.Vector3; item: string; count: number; pos: THREE.Vector3; vel: THREE.Vector3; resting: boolean; mesh: THREE.Mesh; phase: number };
 
 export class ItemDrops extends Node3D {
   static override readonly typeName: string = "ItemDrops";
-  static override props: PropDef[] = [...Node3D.props];
+  static override props: PropDef[] = [...Node3D.props, { name: "pullRange", kind: "number" }];
 
   /** Something was picked up: the item and how many. */
   readonly pickedUp = new Signal<[item: string, count: number]>();
@@ -312,6 +314,19 @@ export class ItemDrops extends Node3D {
   override _engineProcess(delta: number): void {
     const world = this.object3d.matrixWorld;
     for (const d of this.drops) {
+      if (d.pull) {
+        // flying in to be picked up: straight toward the point, faster as it gets close
+        const to = d.pull.clone().sub(d.pos);
+        const dist = to.length();
+        d.pos.addScaledVector(to.normalize(), Math.min(dist, (4 + 10 / Math.max(0.3, dist)) * delta));
+        d.resting = false;
+        d.vel.set(0, 0, 0);
+        d.pull = undefined; // it's set again each frame while someone keeps picking up
+        d.phase += delta * 3;
+        d.mesh.position.copy(d.pos);
+        d.mesh.rotation.y = d.phase * 1.2;
+        continue;
+      }
       if (!d.resting) {
         d.vel.y -= 9.8 * delta;
         const step = d.vel.clone().multiplyScalar(delta);
@@ -339,12 +354,23 @@ export class ItemDrops extends Node3D {
     this.drops = this.drops.filter((d) => d.count > 0);
   }
 
-  /** Pick up drops within `radius` metres of a point into an inventory (only what fits). Returns how many items. */
+  /** How far away (metres, past the pick-up radius) drops start flying toward whoever picks them up. */
+  pullRange = 2.2;
+
+  /**
+   * Pick up drops within `radius` metres of a point into an inventory (only what fits). Returns how many items.
+   * Drops a little farther away (Pull Range) that would fit fly toward the point, like a block game's.
+   */
   pickUpNear(at: V3, radius: number, into: Inventory): number {
     let taken = 0;
     const p = new THREE.Vector3(at.x, at.y, at.z);
     for (const d of this.drops) {
-      if (d.pos.distanceTo(p) > radius) continue;
+      const dist = d.pos.distanceTo(p);
+      if (dist > radius) {
+        // close enough to pull in, and there's room for at least one
+        if (dist <= radius + this.pullRange && (!into.isFull() || into.has(d.item))) d.pull = p.clone();
+        continue;
+      }
       const left = into.add(d.item, d.count);
       const n = d.count - left;
       if (n > 0) {

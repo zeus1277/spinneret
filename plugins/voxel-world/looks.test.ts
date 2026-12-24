@@ -31,6 +31,23 @@ describe("looks", () => {
     const g = new VoxelGrid({ generator: flatGenerator(4), height: 64 });
     const m = meshChunk(g, 0, 0, 0, makePalette());
     expect(m.materials.length).toBe(m.positions.length / 3);
-    expect(new Set(m.materials)).toEqual(new Set([MATERIALS.grass]));
+    // block faces are grass; the rest are the little plants growing on it
+    expect(new Set(m.materials.filter((x) => x < 240))).toEqual(new Set([MATERIALS.grass]));
+  });
+
+  it("little plants grow on open grass only: none under a block, none on stone, none when turned off", () => {
+    const plantsIn = (g: VoxelGrid, p = makePalette()) => (meshChunk(g, 0, 0, 0, p).plantIndices ?? []).length / 12;
+    const g = new VoxelGrid({ generator: flatGenerator(4), height: 64 });
+    const open = plantsIn(g);
+    expect(open).toBeGreaterThan(5); // about a third of the 64 blocks
+    expect(open).toBeLessThan(40);
+    // cover the whole top with a layer of glass blocks: no sky, no plants
+    for (let x = 0; x < 32; x++) for (let z = 0; z < 32; z++) for (let y = 4; y < 8; y++) g.set(x, y, z, MATERIALS.glass);
+    expect(plantsIn(g)).toBe(0);
+    const stone = new VoxelGrid({ generator: (cx, cy, cz, out) => { if (cy === 0) for (let i = 0; i < 32 * 32 * 4; i++) out[i] = MATERIALS.stone; }, height: 64 });
+    expect(plantsIn(stone)).toBe(0);
+    const off = makePalette();
+    off.plants!.fill(0);
+    expect(plantsIn(new VoxelGrid({ generator: flatGenerator(4), height: 64 }), off)).toBe(0);
   });
 });

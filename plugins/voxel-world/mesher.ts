@@ -27,11 +27,23 @@ export type ChunkMesh = {
   liquidIndices: number[];
   /** Triangles of glowing voxels (fire): bright and not solid. */
   glowIndices: number[];
+  /** Triangles of little plants (grass tufts, flowers) on top of grassy blocks: decoration, not solid. */
+  plantIndices?: number[];
+};
+
+/** Plants on top of grassy blocks, by their material id in the mesh: tall grass and four flowers. */
+export const PLANT = { grass: 240, red: 241, yellow: 242, blue: 243, white: 244 } as const;
+const PLANT_COLORS: Record<number, [number, number, number]> = {
+  [PLANT.red]: [0.75, 0.06, 0.05],
+  [PLANT.yellow]: [0.9, 0.7, 0.05],
+  [PLANT.blue]: [0.15, 0.3, 0.85],
+  [PLANT.white]: [0.85, 0.85, 0.8],
 };
 
 /** How a material is drawn: 0 solid, 1 see-through (glass), 2 liquid (water), 3 glowing (fire). */
 export const KIND = { solid: 0, clear: 1, liquid: 2, glow: 3 } as const;
-export type Palette = { rgb: Float32Array; clear: Uint8Array; kind: Uint8Array };
+/** plants[m]: how thickly little plants grow on top of material m (0–255; grass by default). */
+export type Palette = { rgb: Float32Array; clear: Uint8Array; kind: Uint8Array; plants?: Uint8Array };
 
 const toLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
 
@@ -49,7 +61,9 @@ export function makePalette(colors: string[] = COLORS, kinds: Record<number, num
     kind[Number(id)] = k;
     c[Number(id)] = k ? 1 : 0;
   }
-  return { rgb, clear: c, kind };
+  const plants = new Uint8Array(256);
+  plants[MATERIALS.grass] = 255;
+  return { rgb, clear: c, kind, plants };
 }
 
 /** How bright a corner is with 0, 1, 2 or 3 open sides around it. */
@@ -124,7 +138,7 @@ function padded(g: VoxelGrid, cx: number, cy: number, cz: number, clear: Uint8Ar
 
 export function meshChunk(g: VoxelGrid, cx: number, cy: number, cz: number, palette: Palette): ChunkMesh {
   const x0 = cx * CHUNK, y0 = cy * CHUNK, z0 = cz * CHUNK;
-  const out: ChunkMesh = { positions: [], normals: [], colors: [], materials: [], indices: [], clearIndices: [], liquidIndices: [], glowIndices: [] };
+  const out: ChunkMesh = { positions: [], normals: [], colors: [], materials: [], indices: [], clearIndices: [], liquidIndices: [], glowIndices: [], plantIndices: [] };
   const { rgb, clear, kind } = palette;
   const { pad, any, buried } = padded(g, cx, cy, cz, clear);
   if (!any || buried) return out; // all air, or solid all through with nothing open around it
@@ -182,6 +196,7 @@ export function meshChunk(g: VoxelGrid, cx: number, cy: number, cz: number, pale
       }
     }
   }
+  if (palette.plants) plantsOn(out, pad, palette.plants, rgb, x0, y0, z0);
   return out;
 }
 
@@ -218,6 +233,59 @@ function emit(out: ChunkMesh, d: number, u: number, v: number, s: number, i: num
   else list.push(base + 1, base + 2, base + 3, base + 1, base + 3, base);
 }
 
+/** A whole-number hash of a block column, 0–1 (the same for a world every time). */
+function plantHash(x: number, z: number, s: number): number {
+  let h = Math.imul(x, 374761393) + Math.imul(z, 668265263) + Math.imul(s, 1442695041);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/**
+ * Little plants on top of grassy blocks (1 m = 4 voxels): two crossed planes each, drawn by the plant material. The
+ * plane's "normal" carries where on the plant a corner is (across, up), since plants are lit from above anyway.
+ */
+function plantsOn(out: ChunkMesh, pad: Uint8Array, plants: Uint8Array, rgb: Float32Array, x0: number, y0: number, z0: number): void {
+  const list = (out.plantIndices ??= []);
+  const PP = P * P;
+  for (let y = 0; y < CHUNK; y++) {
+    if ((y0 + y) % 4 !== 3) continue; // the top voxel of a block
+    for (let z = 0; z < CHUNK; z += 4)
+      for (let x = 0; x < CHUNK; x += 4) {
+        const bx = x0 + x, bz = z0 + z;
+        if (((bx % 4) + 4) % 4 || ((bz % 4) + 4) % 4) continue;
+        const m = pad[x + 1 + (z + 1) * P + (y + 1) * PP];
+        const dense = plants[m];
+        if (!dense) continue;
+        // open sky just above (two voxels checked: a corner and the middle)
+        if (pad[x + 1 + (z + 1) * P + (y + 2) * PP] || pad[x + 3 + (z + 3) * P + (y + 2) * PP]) continue;
+        const r = plantHash(bx >> 2, bz >> 2, 7);
+        if (r > 0.34 * (dense / 255)) continue;
+        const f = plantHash(bx >> 2, bz >> 2, 8);
+        const id = f < 0.78 ? PLANT.grass : f < 0.85 ? PLANT.red : f < 0.92 ? PLANT.yellow : f < 0.96 ? PLANT.blue : PLANT.white;
+        const tall = id === PLANT.grass ? 2.2 + plantHash(bx, bz, 9) * 1.6 : 2.6;
+        const cx = bx + 2 + (plantHash(bx, bz, 10) - 0.5) * 1.2, cz = bz + 2 + (plantHash(bx, bz, 11) - 0.5) * 1.2, base = y0 + y + 1;
+        const w = 1.5;
+        const col = id === PLANT.grass ? [rgb[m * 3] * 1.05, rgb[m * 3 + 1] * 1.05, rgb[m * 3 + 2] * 1.05] : PLANT_COLORS[id];
+        for (const [dx, dz] of [[1, 1], [1, -1]]) {
+          const b = out.positions.length / 3;
+          const corners: [number, number, number, number][] = [
+            [-1, 0, 0, 0],
+            [1, 0, 1, 0],
+            [1, 1, 1, 1],
+            [-1, 1, 0, 1],
+          ];
+          for (const [side, up, u, v] of corners) {
+            out.positions.push((cx + side * w * dx * 0.7071) * VOXEL, (base + up * tall) * VOXEL, (cz + side * w * dz * 0.7071) * VOXEL);
+            out.normals.push(u, v, 0);
+            out.colors.push(col[0], col[1], col[2]);
+            out.materials.push(id);
+          }
+          list.push(b, b + 1, b + 2, b, b + 2, b + 3);
+        }
+      }
+  }
+}
+
 /** Faces of a loose list of voxels (no merging), for see-through previews of shapes and blueprints. */
 export function meshVoxels(list: { x: number; y: number; z: number }[]): { positions: number[]; normals: number[]; indices: number[] } {
   const set = new Set(list.map((v) => `${v.x},${v.y},${v.z}`));
@@ -249,14 +317,14 @@ export type PackedMesh = {
   normals: Float32Array;
   colors: Float32Array;
   materials: Float32Array;
-  /** All triangles: solid, then see-through, then liquid, then glowing. */
+  /** All triangles: solid, then see-through, then liquid, then glowing, then plants. */
   index: Uint32Array;
-  /** How many indices each of those four parts has. */
-  parts: [number, number, number, number];
+  /** How many indices each of those five parts has. */
+  parts: [number, number, number, number, number];
 };
 
 export function packMesh(m: ChunkMesh): PackedMesh {
-  const parts = [m.indices, m.clearIndices, m.liquidIndices, m.glowIndices];
+  const parts = [m.indices, m.clearIndices, m.liquidIndices, m.glowIndices, m.plantIndices ?? []];
   const index = new Uint32Array(parts.reduce((n, p) => n + p.length, 0));
   let o = 0;
   for (const p of parts) {
@@ -269,7 +337,7 @@ export function packMesh(m: ChunkMesh): PackedMesh {
     colors: new Float32Array(m.colors),
     materials: new Float32Array(m.materials),
     index,
-    parts: [m.indices.length, m.clearIndices.length, m.liquidIndices.length, m.glowIndices.length],
+    parts: [m.indices.length, m.clearIndices.length, m.liquidIndices.length, m.glowIndices.length, (m.plantIndices ?? []).length],
   };
 }
 

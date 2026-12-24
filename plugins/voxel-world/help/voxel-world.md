@@ -1,6 +1,6 @@
 # Voxel World
 
-<!-- keywords: world settings, amplified, world type, biome size, caves amount, apply settings, village, villages, structures, buildings, windmill, watchtower, well, ruin, ruins, dungeon, dungeons, loot, chest, chests, generated buildings, glow, lantern, loading, slow loading, terrain loads slow, workers, background threads, view distance, render distance, far land, horizon, lod, level of detail, chunks loading, pop in, fog, look, looks, texture, pattern, speckle, grain, cracks, bricks, tiles, planks, ores, rocks, granite, marble, tree kinds, new materials, define material, own blocks, custom blocks, blocks.json, define block, loom blocks, send to game, path, paths, curve, curved wall, row, lay in a row, bend, track, rails, road, fence, sweep, survival, creative, tool tier, pickaxe, shovel, ore, iron, coal, inventory, voxel world, tiny voxels, water, lakes, bucket, fire, sand, gravel, falling sand, living world, flowing water, micro voxels, lay of the land, minecraft, dig, build, blueprint, prefab, chisel, shape tools, cylinder, cone, roof, wall, blocks, biomes, world generation, seed, ocean, continents, mountains, rivers, caves, taiga, jungle, savanna, swamp, birch, spruce, dark oak, acacia, tree shapes, cut down tree, fell, chop, logs, sticks, leaves fade, leaf decay, spawn, land near, block art, textures, pixel art, 16x16, mining, break time, hardness, hits, cracks, held item, hand, first person tool, pickaxe model, axe, shovel, punch -->
+<!-- keywords: sky, day, night, day night cycle, time of day, sunset, sunrise, moon, stars, clouds, shadows, wind, leaves sway, grass, flowers, plants, effects, particles, break particles, place pop, held item sway, bob, world settings, amplified, world type, biome size, caves amount, apply settings, village, villages, structures, buildings, windmill, watchtower, well, ruin, ruins, dungeon, dungeons, loot, chest, chests, generated buildings, glow, lantern, loading, slow loading, terrain loads slow, workers, background threads, view distance, render distance, far land, horizon, lod, level of detail, chunks loading, pop in, fog, look, looks, texture, pattern, speckle, grain, cracks, bricks, tiles, planks, ores, rocks, granite, marble, tree kinds, new materials, define material, own blocks, custom blocks, blocks.json, define block, loom blocks, send to game, path, paths, curve, curved wall, row, lay in a row, bend, track, rails, road, fence, sweep, survival, creative, tool tier, pickaxe, shovel, ore, iron, coal, inventory, voxel world, tiny voxels, water, lakes, bucket, fire, sand, gravel, falling sand, living world, flowing water, micro voxels, lay of the land, minecraft, dig, build, blueprint, prefab, chisel, shape tools, cylinder, cone, roof, wall, blocks, biomes, world generation, seed, ocean, continents, mountains, rivers, caves, taiga, jungle, savanna, swamp, birch, spruce, dark oak, acacia, tree shapes, cut down tree, fell, chop, logs, sticks, leaves fade, leaf decay, spawn, land near, block art, textures, pixel art, 16x16, mining, break time, hardness, hits, cracks, held item, hand, first person tool, pickaxe model, axe, shovel, punch -->
 
 A world made of tiny voxels, 0.25 m cubes, so a 1 m block is 4 × 4 × 4. The ground and everything you build are made of the same voxels, like *Lay of the Land*. The world comes from a seed and has:
 
@@ -260,6 +260,40 @@ every frame:
 ```
 
 **HeldItem** shows what's in your hand, bottom right in first person: your hand, a pixel-style tool (items with `model` or `tool` "pick", "axe", "shovel" or "stick", in the item's `color`), or a little block of the material with its block art. Put it under the Camera3D, set **World** to the VoxelWorld, and set its `item` each frame. `swing()` swings it once; `mining = True` keeps swinging.
+
+## Day and night (Sky)
+
+Add a **Sky** (🌅) next to your WorldEnvironment and DirectionalLight3D (named Sun). It draws a sky with a square sun,
+a moon and stars, and blocky clouds drifting overhead, and runs a day: blue noon, orange sunrises and sunsets, dark
+starry nights lit by the moon. It moves, tints and dims the sun light (with shadows near the camera) and sets the
+WorldEnvironment's ambient light, sky and fog colours as the time passes. Water mirrors the sky's colour.
+
+- **Time** is the hour (0–24): 6 sunrise, 12 noon, 18 sunset. **Day Minutes** is how long a day lasts (20, like a
+  block game). Turn **Running** off to stop the clock.
+- **Clouds**, **Cloud Height** and **Cloud Cover** (0–1); **Shadows** and **Shadow Distance** (metres).
+
+```silk
+$Sky.set_time(18)                  # sunset
+if $Sky.is_night:
+    spawn_monsters()
+when $Sky.new_day (day):
+    print("Day " + str(day))
+var data = $Sky.save()             # and $Sky.load(data): the time and day count, for your save
+```
+
+## Wind, leaves and plants
+
+- Leaves sway in the wind, and little **grass tufts and flowers** grow on top of grassy blocks (turn them off with
+  **Plants**). They're decoration: they go away by themselves when you build on or dig the block.
+- **Wind** sets how strongly leaves and plants move (0 = still, 1 = a breeze, 2 = windy).
+
+## Effects
+
+With **Effects** on, chips fly while you mine, a block bursts into pieces when it breaks, and it pops when it's placed.
+Make your own with `$World.burst(position, "stone", 20)`.
+
+The **HeldItem** bobs as you walk, lags behind as you turn and comes up from below when you switch items (**Sway**,
+0 = held still).
 
 ## New-world settings
 

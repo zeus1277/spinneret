@@ -63,6 +63,16 @@ export function packLooks(looks: Record<number, Look>): Uint8Array {
   return t;
 }
 
+/** Wind for the shader: which materials sway (a 256 × 1 table, 255 = fully), the time, and how strong the wind is (0–1+). */
+export type WindUniforms = { sway: THREE.DataTexture; time: { value: number }; strength: { value: number } };
+
+/** A fresh sway table (no material sways). */
+export function makeSwayTable(): THREE.DataTexture {
+  const t = new THREE.DataTexture(new Uint8Array(256 * 4), 256, 1, THREE.RGBAFormat);
+  t.needsUpdate = true;
+  return t;
+}
+
 /** The block art (textures.ts) for the shader: the atlas, each material's base colour, and whether it's on. */
 export type ArtUniforms = { atlas: THREE.DataTexture; base: THREE.DataTexture; on: { value: number } };
 
@@ -70,15 +80,34 @@ export type ArtUniforms = { atlas: THREE.DataTexture; base: THREE.DataTexture; o
  * The shader part. With block art on: each face shows its piece of the material's 16 × 16 picture (keeping
  * the mesher's corner shading). Otherwise: every voxel its own shade, then the material's pattern.
  */
-export function looksShader(material: THREE.Material, table: THREE.DataTexture, art?: ArtUniforms): void {
+export function looksShader(material: THREE.Material, table: THREE.DataTexture, art?: ArtUniforms, wind?: WindUniforms): void {
   material.onBeforeCompile = (s) => {
+    s.uniforms.voxSway = { value: wind?.sway ?? table };
+    s.uniforms.voxTime = wind?.time ?? { value: 0 };
+    s.uniforms.voxWind = wind?.strength ?? { value: 0 };
     s.uniforms.voxLooks = { value: table };
     s.uniforms.voxAtlas = { value: art?.atlas ?? table };
     s.uniforms.voxBase = { value: art?.base ?? table };
     s.uniforms.voxArt = art?.on ?? { value: 0 };
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute float voxMat;\nvarying vec3 vVoxPos;\nvarying vec3 vVoxN;\nflat varying float vVoxMat;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvVoxPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvVoxN = normal;\nvVoxMat = voxMat;");
+      .replace("#include <common>", "#include <common>\nattribute float voxMat;\nuniform sampler2D voxSway;\nuniform float voxTime;\nuniform float voxWind;\nvarying vec3 vVoxPos;\nvarying vec3 vVoxN;\nflat varying float vVoxMat;")
+      .replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+        vVoxPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        vVoxN = normal;
+        vVoxMat = voxMat;
+        // Leaves sway in the wind. The push depends only on where a corner is in the world, so corners that touch
+        // move together and the leaves never crack apart (the picture stays put: it uses the place before moving).
+        float sway = texture2D(voxSway, vec2((voxMat + 0.5) / 256.0, 0.5)).r * voxWind;
+        if (sway > 0.0) {
+          vec3 wp = vVoxPos;
+          float gust = 0.6 + 0.4 * sin(voxTime * 0.35 + wp.x * 0.05 + wp.z * 0.04);
+          transformed.x += (sin(wp.x * 1.3 + wp.y * 0.8 + voxTime * 1.9) * 0.045 + sin(voxTime * 0.9 + wp.z * 0.37) * 0.03) * sway * gust;
+          transformed.z += cos(wp.z * 1.2 + wp.y * 0.7 + voxTime * 1.6) * 0.045 * sway * gust;
+          transformed.y += sin(wp.x * 0.9 + wp.z * 1.1 + voxTime * 2.3) * 0.015 * sway;
+        }`,
+      );
     s.fragmentShader = s.fragmentShader
       .replace(
         "#include <common>",

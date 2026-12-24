@@ -72,13 +72,16 @@ function crackStages(): THREE.DataTexture[] {
 /** Options for paths: how wide and tall a ribbon of a material is (a blueprint brings its own size). */
 export type PathOptions = { width?: number; height?: number };
 import { Simulation } from "./sim";
-import { DEFAULT_LOOKS, looksShader, normalizeLook, packLooks, type Look } from "./looks";
+import { DEFAULT_LOOKS, looksShader, makeSwayTable, normalizeLook, packLooks, type Look } from "./looks";
 import { ATLAS_H, ATLAS_W, buildAtlas } from "./textures";
 import { waterShader } from "./water";
 import { farLand } from "./lod";
 import { ChunkJobs } from "./chunkJobs";
 import { STRUCTURE_KINDS, type LootSpot, type Plan, type Prop, type StructureKind, type StructureStyle, type StylePart } from "./structures";
 import { windmillSails } from "./props";
+import { Sky } from "./sky";
+import { plantShader } from "./plants";
+import { Effects } from "./effects";
 import { TREE_TOP } from "./trees";
 import { paintTexture } from "./textures";
 import { HeldItem } from "./held";
@@ -105,6 +108,9 @@ export class VoxelWorld extends Node3D {
     { name: "buildTime", kind: "number" },
     { name: "useWorkers", kind: "boolean" },
     { name: "windSpeed", kind: "number" },
+    { name: "wind", kind: "number" },
+    { name: "plants", kind: "boolean" },
+    { name: "effects", kind: "boolean" },
     { name: "standardWorld", kind: "boolean" },
     { name: "worldType", kind: "enum", options: ["standard", "amplified", "flat"] },
     { name: "biomeSize", kind: "number" },
@@ -198,6 +204,10 @@ export class VoxelWorld extends Node3D {
   /** How each material is drawn besides solid (see-through, liquid, glowing): kept when colours change. */
   private kinds: Record<number, number> = { [MATERIALS.glass]: KIND.clear, [MATERIALS.water]: KIND.liquid, [MATERIALS.fire]: KIND.glow };
   private palette: Palette = makePalette(this.colors, this.kinds);
+  /** Which materials sway in the wind (leaves). */
+  private swayTable = makeSwayTable();
+  private windNow = { value: 1 };
+  private plantMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, side: THREE.DoubleSide });
   // Block art: the 16 × 16 pictures of every material (textures.ts), and each material's base colour.
   private atlas = new THREE.DataTexture(new Uint8Array(ATLAS_W * ATLAS_H * 4), ATLAS_W, ATLAS_H, THREE.RGBAFormat);
   private baseColors = new THREE.DataTexture(new Float32Array(256 * 4), 256, 1, THREE.RGBAFormat, THREE.FloatType);
@@ -218,7 +228,8 @@ export class VoxelWorld extends Node3D {
     super();
     this.atlas.magFilter = this.atlas.minFilter = THREE.NearestFilter;
     this.atlas.generateMipmaps = false;
-    looksShader(this.solidMat, this.lookTable, { atlas: this.atlas, base: this.baseColors, on: this.artOn });
+    looksShader(this.solidMat, this.lookTable, { atlas: this.atlas, base: this.baseColors, on: this.artOn }, { sway: this.swayTable, time: this.waterTime, strength: this.windNow });
+    plantShader(this.plantMat, this.waterTime, this.windNow);
     waterShader(this.liquidMat, this.waterTime);
   }
 
@@ -242,6 +253,22 @@ export class VoxelWorld extends Node3D {
     const base = this.baseColors.image.data as Float32Array;
     for (let i = 0; i < 256; i++) base.set([this.palette.rgb[i * 3] ?? 0, this.palette.rgb[i * 3 + 1] ?? 0, this.palette.rgb[i * 3 + 2] ?? 0, 1], i * 4);
     this.baseColors.needsUpdate = true;
+  }
+
+  /** The mesher's palette from the colours and kinds (and whether plants grow on grass). */
+  private paletteNow(): Palette {
+    const p = makePalette(this.colors, this.kinds);
+    if (!this.plants && p.plants) p.plants.fill(0);
+    return p;
+  }
+  /** Mark every leaves material as swaying. */
+  private refreshSway(): void {
+    const d = this.swayTable.image.data as Uint8Array;
+    d.fill(0);
+    const set = (id: number) => (d[id * 4] = 255);
+    set(MATERIALS.leaves);
+    for (const t of this.extras.trees) set(t.leaves);
+    this.swayTable.needsUpdate = true;
   }
 
   /** Is this the standard world (or amplified), made by the built-in generator? */
@@ -305,6 +332,8 @@ export class VoxelWorld extends Node3D {
       jobs.next = () => this.nextJob();
     }
     this.makeGrid();
+    this.refreshSway();
+    this.palette = this.paletteNow();
     this.defineItems();
     this.lookTable.needsUpdate = true;
     this.started = true;
@@ -330,6 +359,10 @@ export class VoxelWorld extends Node3D {
     this.update(0);
     this.clock += delta;
     this.waterTime.value = this.clock;
+    this.windNow.value = Math.max(0, this.wind);
+    if (this.fx.group.parent !== this.object3d) this.object3d.add(this.fx.group);
+    this.fx.update(delta);
+    this.chipWait -= delta;
     for (const o of this.props.values()) o.spinner.rotation.z -= delta * this.windSpeed * Math.PI * 2;
     if (this.fading.length) {
       // Leaves of felled trees fade, a few at a time.
@@ -484,6 +517,29 @@ export class VoxelWorld extends Node3D {
   private propMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
   /** How fast windmill sails turn (turns per second). */
   windSpeed = 0.12;
+  /** How strong the wind is: leaves and plants sway with it (0 = still, 1 = a breeze, 2 = windy). */
+  wind = 1;
+  /** Little grass tufts and flowers on grassy blocks. */
+  plants = true;
+  /** Chips fly while you mine, blocks burst into pieces when they break and pop when they're placed. */
+  effects = true;
+  private fx = new Effects();
+  private chipWait = 0;
+  /** The colour of a material (for its pieces). */
+  private colorOf(id: number): THREE.Color {
+    const p = this.palette.rgb;
+    return new THREE.Color(p[id * 3] ?? 0.5, p[id * 3 + 1] ?? 0.5, p[id * 3 + 2] ?? 0.5);
+  }
+  /** The middle of the 1 m block a voxel is in (metres, in the world's space). */
+  private blockMiddle(cell: V3): THREE.Vector3 {
+    const b = (v: number) => (Math.floor(Math.floor(v) / 4) * 4 + 2) * VOXEL;
+    return new THREE.Vector3(b(cell.x), b(cell.y), b(cell.z));
+  }
+  /** Pieces of a material flying from a point (metres): for your own effects. */
+  burst(at: V3, material: string | number, count = 16): void {
+    if (!this.effects) return;
+    this.fx.burst(new THREE.Vector3(at.x, at.y, at.z), this.colorOf(materialId(material)), count);
+  }
   private refreshProps(cx: number, cz: number, r: number) {
     const gen = this.grid.generator as Partial<{ structuresNear(bx: number, bz: number, blocks: number): Plan[] }>;
     const want = new Map<string, Prop>();
@@ -623,12 +679,25 @@ export class VoxelWorld extends Node3D {
       mesh.geometry.dispose();
       mesh.geometry = geo;
     } else {
-      mesh = new THREE.Mesh(geo, [this.solidMat, this.clearMat, this.liquidMat, this.glowMat]);
+      // (index 4, plants, is drawn by a child below: it mustn't cast square shadows)
+      mesh = new THREE.Mesh(geo, [this.solidMat, this.clearMat, this.liquidMat, this.glowMat, undefined as unknown as THREE.Material]);
       mesh.name = `chunk ${key}`;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       this.object3d.add(mesh);
     }
+    let plantMesh = mesh.children[0] as THREE.Mesh | undefined;
+    if (m.parts[4]) {
+      if (!plantMesh) {
+        const none = undefined as unknown as THREE.Material;
+        plantMesh = new THREE.Mesh(geo, [none, none, none, none, this.plantMat]);
+        plantMesh.name = "plants";
+        plantMesh.receiveShadow = true;
+        mesh.add(plantMesh);
+      }
+      plantMesh.geometry = geo;
+      plantMesh.visible = true;
+    } else if (plantMesh) plantMesh.visible = false;
     const physics = PhysicsWorld.current;
     const solid = m.parts[0] + m.parts[1]; // water and fire aren't solid
     const collider = physics && solid ? physics.addMeshCollider(this, m.positions, m.index.slice(0, solid)) : null;
@@ -904,7 +973,13 @@ export class VoxelWorld extends Node3D {
     if (list.some((v) => inside(v))) return 0;
     const bag = this.bag();
     if (bag && bag.count(materialName(materialId(material))) < list.filter((v) => this.isEmpty(this.grid.get(v.x, v.y, v.z))).length) return 0; // survival: the whole block or nothing
-    return this.buildList(list, materialId(material), "block", cell);
+    const n = this.buildList(list, materialId(material), "block", cell);
+    if (n > 0 && this.effects) {
+      const mid = this.blockMiddle(cell);
+      this.fx.pop(mid, 4 * VOXEL, this.colorOf(materialId(material)).lerp(new THREE.Color(1, 1, 1), 0.35));
+      this.fx.burst(mid.clone().add(new THREE.Vector3(0, -0.45, 0)), this.colorOf(materialId(material)), 6, 1.2, 0.06, 0.9);
+    }
+    return n;
   }
   // ---- your own materials and world ----
 
@@ -920,7 +995,7 @@ export class VoxelWorld extends Node3D {
     if (def.clear || def.glow) {
       // see-through like glass, or glowing like a lantern (glowing blocks shine but don't burn or spread)
       this.kinds[id] = def.glow ? KIND.glow : KIND.clear;
-      this.palette = makePalette(this.colors, this.kinds);
+      this.palette = this.paletteNow();
       this.jobsStale = true;
     }
     DIG[def.name] = { tool: def.tool ?? "any", tier: def.tier ?? 0, ...(def.drop !== undefined ? { drop: def.drop } : {}), ...(def.hardness !== undefined ? { hardness: def.hardness } : {}) };
@@ -940,6 +1015,7 @@ export class VoxelWorld extends Node3D {
   /** A kind of tree: its wood and leaves, the biomes it grows in (plains, forest, desert, mountains), how common it is. */
   addTree(wood: string | number, leaves: string | number, o: { biomes?: string[]; weight?: number; height?: number; shape?: string } = {}): void {
     this.jobsStale = true;
+    queueMicrotask(() => this.refreshSway());
     if (o.shape !== undefined && !(TREE_SHAPES as readonly string[]).includes(o.shape))
       throw new Error(`There's no tree shape "${o.shape}". Shapes: ${TREE_SHAPES.join(", ")}.`);
     const biomes = (o.biomes ?? ["forest", "plains"]).map((b) => {
@@ -1169,7 +1245,10 @@ export class VoxelWorld extends Node3D {
     const t = this.toolOf(item);
     const tiers: Record<string, number> = { any: 0, [t.tool]: t.tier };
     this.crack(null);
-    return this.removeList(this.blockCells(cell), "mine", cell, { tiers, breakAll: true });
+    const was = this.grid.get(Math.floor(cell.x), Math.floor(cell.y), Math.floor(cell.z));
+    const n = this.removeList(this.blockCells(cell), "mine", cell, { tiers, breakAll: true });
+    if (n > 0 && this.effects && was) this.fx.burst(this.blockMiddle(cell), this.colorOf(was), 22, 3.2, 0.1, 0.7);
+    return n;
   }
 
   private crackMesh: THREE.Mesh | null = null;
@@ -1191,6 +1270,12 @@ export class VoxelWorld extends Node3D {
       this.object3d.add(this.crackMesh);
     }
     const b = { x: Math.floor(Math.floor(cell.x) / 4) * 4, y: Math.floor(Math.floor(cell.y) / 4) * 4, z: Math.floor(Math.floor(cell.z) / 4) * 4 };
+    // chips fly off the block while it's being mined
+    if (this.effects && progress > 0 && this.chipWait <= 0) {
+      this.chipWait = 0.12;
+      const m = this.grid.get(Math.floor(cell.x), Math.floor(cell.y), Math.floor(cell.z));
+      if (m) this.fx.burst(this.blockMiddle(cell), this.colorOf(m), 2, 2, 0.07, 1.0);
+    }
     this.crackMesh.position.set((b.x + 2) * VOXEL, (b.y + 2) * VOXEL, (b.z + 2) * VOXEL);
     const stage = Math.max(0, Math.min(this.crackTextures.length - 1, Math.floor(progress * this.crackTextures.length)));
     (this.crackMesh.material as THREE.MeshBasicMaterial).map = this.crackTextures[stage];
@@ -1504,7 +1589,7 @@ export class VoxelWorld extends Node3D {
   /** Give a material a colour ("#rrggbb"). */
   setColor(material: string | number, color: string): void {
     this.colors[materialId(material)] = color;
-    this.palette = makePalette(this.colors, this.kinds);
+    this.palette = this.paletteNow();
     this.artDirty = true;
     this.jobsStale = true;
     for (const k of [...this.shown.keys()]) this.build(k);
@@ -1559,4 +1644,4 @@ export class VoxelWorld extends Node3D {
   }
 }
 
-export default definePlugin({ nodes: [VoxelWorld, HeldItem] });
+export default definePlugin({ nodes: [VoxelWorld, HeldItem, Sky] });
