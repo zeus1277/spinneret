@@ -1,6 +1,6 @@
 [package]
 name = "spinneret"
-version = "0.4.2"
+version = "0.4.3"
 description = "Spinneret game engine"
 edition = "2021"
 
