@@ -9,7 +9,7 @@
 import { Noise } from "@engine/runtime";
 import { CHUNK, MATERIALS, type ChunkGenerator } from "./grid";
 import { treeShape, TREE_REACH, TREE_SHAPES, TREE_TOP, type TreeShape } from "./trees";
-import { planRegion, REGION, type Plan, type StructureRule } from "./structures";
+import { planRegion, REGION, type Design, type Plan, type StructureRule } from "./structures";
 
 /** One block is this many voxels across. */
 export const B = 4;
@@ -42,6 +42,8 @@ export type WorldExtras = {
   trees: { wood: number; leaves: number; biomes: number[]; weight: number; height?: number; shape?: TreeShape }[];
   /** Villages, windmills, towers, wells, ruins and dungeons the game wants (none unless it asks). */
   structures?: StructureRule[];
+  /** The game's own building designs: village houses ("village") and buildings on their own ("alone"). */
+  buildings?: Design[];
   /** How the world is shaped (from the player's new-world settings). */
   settings?: WorldSettings;
 };
@@ -278,12 +280,13 @@ export function minecraftGenerator(
   for (let i = 0; i < seed.length; i++) seedNum = (Math.imul(seedNum, 31) + seed.charCodeAt(i)) | 0;
   const seeded = (x: number, z: number, s: number) => hash(x, z, s + (seedNum & 0xffff) * 977);
   // read when used (the game's structures can arrive after the generator is made), scaled by the settings
-  let rulesFrom: StructureRule[] | undefined, rulesLen = -1, rulesCache: StructureRule[] = [];
+  let rulesFrom: StructureRule[] | undefined, rulesLen = -1, rulesCache: StructureRule[] = [], designsFrom: Design[] | undefined;
   const rulesNow = (): StructureRule[] => {
     const src = extras.structures;
-    if (src !== rulesFrom || (src?.length ?? 0) !== rulesLen) {
+    if (src !== rulesFrom || (src?.length ?? 0) !== rulesLen || extras.buildings !== designsFrom) {
       rulesFrom = src;
       rulesLen = src?.length ?? 0;
+      designsFrom = extras.buildings; // (a new list each time one is added or replaced)
       rulesCache = structureAmount ? (src ?? []).map((r) => ({ ...r, chance: Math.min(1, r.chance * structureAmount) })) : [];
       regions.clear();
     }
@@ -297,7 +300,7 @@ export function minecraftGenerator(
     const key = (rx + 1048576) * 2097152 + (rz + 1048576);
     let p = regions.get(key);
     if (!p) {
-      p = planRegion(rx, rz, rules, land, seeded, SEA);
+      p = planRegion(rx, rz, rules, land, seeded, SEA, extras.buildings ?? []);
       if (regions.size > 400) regions.clear();
       regions.set(key, p);
     }
@@ -407,6 +410,10 @@ export function minecraftGenerator(
               out.fill(m, row, row + B);
             }
         }
+        // then the voxels of the game's own building designs
+        const vox = plan.voxels?.get(`${cx},${cy},${cz}`);
+        if (vox)
+          for (let i = 0; i < vox.length; i += 4) out[vox[i] - bx0 * B + (vox[i + 2] - bz0 * B) * CHUNK + (vox[i + 1] - by0 * B) * CHUNK * CHUNK] = vox[i + 3];
       }
   }) as ChunkGenerator & { columnAt(x: number, z: number): { top: number; biome: number } } & { structuresNear(bx: number, bz: number, blocks: number): Plan[] };
 

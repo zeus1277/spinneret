@@ -18,7 +18,8 @@ function encode(values: ArrayLike<number>): number[] {
   }
   return runs;
 }
-function decode(bp: Blueprint): Uint8Array {
+/** Every voxel of a blueprint (x fastest, then z, then y). */
+export function decode(bp: Blueprint): Uint8Array {
   const [w, h, d] = bp.size, out = new Uint8Array(w * h * d);
   let i = 0;
   for (let r = 0; r + 1 < bp.data.length; r += 2) {

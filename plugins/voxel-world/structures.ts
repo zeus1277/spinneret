@@ -8,8 +8,10 @@
  * the game decides what's in them.
  */
 
-/** The kinds the engine can build. */
-export const STRUCTURE_KINDS = ["village", "windmill", "watchtower", "well", "ruin", "dungeon"] as const;
+import { decode, rotate } from "./blueprint";
+
+/** The kinds the engine can build. "building" is one of the game's own building designs, standing on its own. */
+export const STRUCTURE_KINDS = ["village", "windmill", "watchtower", "well", "ruin", "dungeon", "building"] as const;
 export type StructureKind = (typeof STRUCTURE_KINDS)[number];
 
 /**
@@ -20,7 +22,14 @@ export type StructureStyle = Partial<Record<StylePart, number>>;
 export type StylePart = "wall" | "frame" | "roof" | "floor" | "foundation" | "path" | "glass" | "fence" | "light" | "chest" | "farmland" | "crop" | "water" | "cloth";
 
 /** One kind of structure a game wants: where it appears, how often (0–1 per region) and what it's made of. */
-export type StructureRule = { kind: StructureKind; biomes: number[]; chance: number; style: StructureStyle };
+export type StructureRule = { kind: StructureKind; biomes: number[]; chance: number; style: StructureStyle; design?: string };
+
+/**
+ * A building the game designed voxel by voxel (a blueprint of material ids, x fastest, then z, then y). Its front is
+ * the -z side (the door goes there); its bottom metre is its floor, set into the ground. `use`: "village" ones are
+ * villages' houses (instead of the plain built-in ones); "alone" ones stand by themselves (a "building" rule).
+ */
+export type Design = { name: string; size: [number, number, number]; data: number[]; use: "village" | "alone"; weight: number; biomes?: number[] };
 
 /** The land at a column (block units): its top block's height and biome. */
 export type LandAt = (bx: number, bz: number) => { height: number; biome: number; river: boolean };
@@ -37,6 +46,8 @@ export type Plan = {
   z: number;
   /** Blocks by chunk ("cx,cy,cz" of 32-voxel chunks, 8 blocks each): [bx, by, bz, material, …]; material 0 = air. */
   byChunk: Map<string, number[]>;
+  /** Single voxels by chunk (the game's own designs), after the blocks: [x, y, z, material, …] in voxels. */
+  voxels: Map<string, number[]>;
   /** Columns where trees must not grow (blocks): [x0, z0, x1, z1] boxes. */
   keepout: [number, number, number, number][];
   props: Prop[];
@@ -66,6 +77,8 @@ const DEFAULTS: Required<StructureStyle> = {
 
 class Builder {
   readonly byChunk = new Map<string, number[]>();
+  readonly voxels = new Map<string, number[]>();
+  designs: Design[] = [];
   readonly keepout: [number, number, number, number][] = [];
   readonly props: Prop[] = [];
   readonly loot: LootSpot[] = [];
@@ -90,6 +103,15 @@ class Builder {
         for (let y = base + 1; y <= Math.max(top, h); y++) this.set(x, y, z, 0);
       }
     this.keepout.push([x0 - 2, z0 - 2, x1 + 2, z1 + 2]);
+  }
+  /** One voxel (voxel units: 4 to a block). */
+  vox(x: number, y: number, z: number, m: number): void {
+    if (y < 4) return;
+    const C = BPC * 4;
+    const k = `${Math.floor(x / C)},${Math.floor(y / C)},${Math.floor(z / C)}`;
+    let a = this.voxels.get(k);
+    if (!a) this.voxels.set(k, (a = []));
+    a.push(x, y, z, m);
   }
   chest(x: number, y: number, z: number, table: string): void {
     this.set(x, y, z, this.style.chest);
@@ -197,6 +219,76 @@ function farm(b: Builder, x0: number, z0: number, w: number, d: number, base: nu
   for (let z = z0; z < z0 + d; z++) for (let x = x0; x < x0 + w; x++) if (x !== mid) b.set(x, base + 1, z, s.crop);
 }
 
+/** A design picked by weight (from those with this use), or null if the game has none. */
+function pickDesign(b: Builder, use: Design["use"], rnd: () => number, name?: string, biome?: number): Design | null {
+  // village houses can be for some biomes only (a desert village gets desert houses)
+  const list = b.designs.filter((d) => d.use === use && (!name || d.name === name) && (biome === undefined || !d.biomes || d.biomes.includes(biome)));
+  if (!list.length) return null;
+  let pick = rnd() * list.reduce((n, d) => n + d.weight, 0);
+  return list.find((d) => (pick -= d.weight) <= 0) ?? list[0];
+}
+/** How many blocks a design covers (x, z), turned to face `facing`. */
+function footprint(d: Design, facing: number): [number, number] {
+  const w = Math.ceil(d.size[0] / 4), dd = Math.ceil(d.size[2] / 4);
+  return facing % 2 ? [dd, w] : [w, dd];
+}
+const turned = new Map<string, { size: [number, number, number]; cells: Uint8Array }>();
+/**
+ * Build a design with its middle at block (cx, cz), its floor at `base`, its front (and door) facing `facing`.
+ * The ground under it is filled, the space it stands in cleared. Its chests become loot spots. Returns the door
+ * (the block just outside the middle of the front).
+ */
+function placeDesign(b: Builder, d: Design, cx: number, cz: number, base: number, facing: number, table: string): { x: number; z: number } {
+  const key = `${d.name}:${d.size.join(",")}:${d.data.length}:${facing}`;
+  let r = turned.get(key);
+  if (!r) {
+    const t = rotate({ name: d.name, size: d.size, data: d.data }, facing);
+    r = { size: t.size, cells: decode(t) };
+    if (turned.size > 64) turned.clear();
+    turned.set(key, r);
+  }
+  const [w, h, dep] = r.size;
+  const [fw, fd] = footprint(d, facing);
+  const x0 = cx - Math.floor(fw / 2), z0 = cz - Math.floor(fd / 2), x1 = x0 + fw - 1, z1 = z0 + fd - 1;
+  b.level(x0, z0, x1, z1, base, base + Math.ceil(h / 4) + 1);
+  // the voxels, centred in the blocks it covers
+  const ox = x0 * 4 + Math.floor((fw * 4 - w) / 2), oy = base * 4, oz = z0 * 4 + Math.floor((fd * 4 - dep) / 2);
+  const chests = new Set<string>();
+  let i = 0;
+  for (let y = 0; y < h; y++)
+    for (let z = 0; z < dep; z++)
+      for (let x = 0; x < w; x++, i++) {
+        const m = r.cells[i];
+        if (!m || m === 1) continue; // air, and never bedrock (material 1)
+        b.vox(ox + x, oy + y, oz + z, m);
+        if (m === b.style.chest) {
+          const bx = Math.floor((ox + x) / 4), by = Math.floor((oy + y) / 4), bz = Math.floor((oz + z) / 4);
+          const k = `${bx},${by},${bz}`;
+          if (!chests.has(k)) {
+            chests.add(k);
+            b.loot.push({ x: bx, y: by, z: bz, table });
+          }
+        }
+      }
+  const [fx, fz] = FRONT[facing];
+  const midX = Math.floor((x0 + x1) / 2), midZ = Math.floor((z0 + z1) / 2);
+  const doorX = fx ? (fx > 0 ? x1 : x0) : midX, doorZ = fz ? (fz > 0 ? z1 : z0) : midZ;
+  return { x: doorX + fx, z: doorZ + fz };
+}
+
+/** One of the game's own designs, standing on its own ("building" rules). */
+function building(b: Builder, cx: number, cz: number, rnd: () => number, sea: number, name?: string): boolean {
+  const facing = Math.floor(rnd() * 4);
+  const d = pickDesign(b, "alone", rnd, name);
+  if (!d) return false;
+  const [fw, fd] = footprint(d, facing);
+  const x0 = cx - Math.floor(fw / 2), z0 = cz - Math.floor(fd / 2);
+  const s = site(b.land, x0, z0, x0 + fw - 1, z0 + fd - 1, sea, 3);
+  if (!s.ok) return false;
+  placeDesign(b, d, cx, cz, s.base, facing, "building");
+  return true;
+}
+
 function village(b: Builder, cx: number, cz: number, rnd: () => number, sea: number): boolean {
   const land = b.land;
   const mid = site(land, cx - 3, cz - 3, cx + 3, cz + 3, sea, 3);
@@ -211,16 +303,18 @@ function village(b: Builder, cx: number, cz: number, rnd: () => number, sea: num
   for (let i = 0, tries = 0; i < houses && tries < 40; tries++) {
     const ang = rnd() * Math.PI * 2, dist = 10 + rnd() * 14;
     const hx = Math.round(cx + Math.cos(ang) * dist), hz = Math.round(cz + Math.sin(ang) * dist);
-    const w = 5 + Math.floor(rnd() * 3), d = 5 + Math.floor(rnd() * 3);
+    // face the well
+    const dx = cx - hx, dz = cz - hz;
+    const facing = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 1 : 3) : dz > 0 ? 2 : 0;
+    // the game's own house designs if it has any, else the plain built-in house
+    const design = pickDesign(b, "village", rnd, undefined, land(cx, cz).biome);
+    const [w, d] = design ? footprint(design, facing) : [5 + Math.floor(rnd() * 3), 5 + Math.floor(rnd() * 3)];
     const x0 = hx - Math.floor(w / 2), z0 = hz - Math.floor(d / 2), x1 = x0 + w - 1, z1 = z0 + d - 1;
     if (!free(x0, z0, x1, z1)) continue;
     const s = site(land, x0, z0, x1, z1, sea, 3);
     if (!s.ok) continue;
-    // face the well
-    const dx = cx - hx, dz = cz - hz;
-    const facing = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 1 : 3) : dz > 0 ? 2 : 0;
     taken.push([x0, z0, x1, z1]);
-    doors.push(house(b, hx, hz, w, d, s.base, facing, rnd, chests-- > 0));
+    doors.push(design ? placeDesign(b, design, hx, hz, s.base, facing, "village") : house(b, hx, hz, w, d, s.base, facing, rnd, chests-- > 0));
     i++;
   }
   if (doors.length < 2) return false;
@@ -387,20 +481,21 @@ function dungeon(b: Builder, cx: number, cz: number, rnd: () => number, sea: num
   return true;
 }
 
-const BUILD: Record<StructureKind, (b: Builder, cx: number, cz: number, rnd: () => number, sea: number) => boolean> = {
+const BUILD: Record<StructureKind, (b: Builder, cx: number, cz: number, rnd: () => number, sea: number, design?: string) => boolean> = {
   village,
   windmill,
   watchtower,
   well: desertWell,
   ruin,
   dungeon,
+  building,
 };
 
 /**
  * Plan the structures of one region (rx, rz). `rules` are the game's; `hash(x, z, s)` a 0–1 number for the seed;
  * `sea` the sea level in blocks. The same inputs always give the same plans.
  */
-export function planRegion(rx: number, rz: number, rules: StructureRule[], land: LandAt, hash: (x: number, z: number, s: number) => number, sea: number): Plan[] {
+export function planRegion(rx: number, rz: number, rules: StructureRule[], land: LandAt, hash: (x: number, z: number, s: number) => number, sea: number, designs: Design[] = []): Plan[] {
   const plans: Plan[] = [];
   let k = 0;
   const rndFor = (salt: number) => () => hash(rx * 31 + k++, rz * 17 - k, salt);
@@ -408,8 +503,9 @@ export function planRegion(rx: number, rz: number, rules: StructureRule[], land:
   const at = (salt: number) => ({ x: rx * REGION + 24 + Math.floor(hash(rx, rz, salt) * (REGION - 48)), z: rz * REGION + 24 + Math.floor(hash(rx, rz, salt + 1) * (REGION - 48)) });
   const make = (rule: StructureRule, x: number, z: number, salt: number): Plan | null => {
     const b = new Builder({ ...DEFAULTS, ...rule.style } as Required<StructureStyle>, land);
-    if (!BUILD[rule.kind](b, x, z, rndFor(salt), sea)) return null;
-    return { kind: rule.kind, x, y: land(x, z).height, z, byChunk: b.byChunk, keepout: b.keepout, props: b.props, loot: b.loot };
+    b.designs = designs;
+    if (!BUILD[rule.kind](b, x, z, rndFor(salt), sea, rule.design)) return null;
+    return { kind: rule.kind, x, y: land(x, z).height, z, byChunk: b.byChunk, voxels: b.voxels, keepout: b.keepout, props: b.props, loot: b.loot };
   };
   // on the surface: the first rule whose biome fits and whose roll comes up
   const p = at(71);

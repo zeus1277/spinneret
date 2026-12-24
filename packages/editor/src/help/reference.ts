@@ -1160,6 +1160,17 @@ if (map) this.getNode<TileMapLayer>("Ground")!.paintGrid(map);`,
     example: `console.log("Made with Spinneret " + ENGINE_VERSION);`,
   },
   {
+    name: "ProjectFiles",
+    kind: "api",
+    summary: "The game's own project files, while it's played from the editor (Play or the desktop app): a game can save files into its project folder, like a level it made or a building saved as a design. An exported game has no project folder: `canWrite` is false there.",
+    methods: [
+      { name: "canWrite", signature: "ProjectFiles.canWrite: boolean", doc: "True while the game is played from the editor." },
+      { name: "readText", signature: "ProjectFiles.readText(path: string): Promise<string | null>", doc: "A project file as text (a path inside the project, like \"buildings/cottage.json\"), or null if it isn't there." },
+      { name: "writeText", signature: "ProjectFiles.writeText(path: string, text: string): Promise<void>", doc: "Save a file into the project (folders are made as needed). Throws when the game isn't played from the editor." },
+    ],
+    example: `if (ProjectFiles.canWrite) await ProjectFiles.writeText("levels/level1.json", JSON.stringify(level));`,
+  },
+  {
     name: "isOlderVersion",
     kind: "api",
     summary: "Compare two versions like \"0.7.0\" and \"0.10.0\" (number by number, not as text).",

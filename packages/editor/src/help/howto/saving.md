@@ -58,3 +58,21 @@ Then, from any script:
 const g = Game.autoload<Global>("Global")!;
 g.coins += 1;
 ```
+
+## How do I save a file into my project from the game?
+<!-- keywords: write file, save file, project file, level editor, export, save level, save design, ProjectFiles -->
+While the game is played from the editor (Play, or the desktop app), **ProjectFiles** can save files into your
+project folder, for example a level you made in the game, or a building. An exported game has no project folder:
+check `canWrite` first.
+
+```ts
+import { ProjectFiles } from "@engine/runtime";
+
+if (ProjectFiles.canWrite) {
+  await ProjectFiles.writeText("levels/level1.json", JSON.stringify(level));
+  const text = await ProjectFiles.readText("levels/level1.json"); // null if it isn't there
+}
+```
+
+The file shows up in the Files panel. Paths are inside the project, and folders are made as needed. To keep things
+for the player instead (progress, settings), use **SaveData**: it works in exported games too.

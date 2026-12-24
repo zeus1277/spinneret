@@ -112,6 +112,7 @@
   "Game": "value",
   "createGameRuntime": "value",
   "SaveData": "value",
+  "ProjectFiles": "value",
   "Particles2D": "class",
   "Particles3D": "class",
   "ParticleSim": "class",

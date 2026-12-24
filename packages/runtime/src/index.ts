@@ -48,6 +48,7 @@ export { isPlayable, type Playable } from "./animation/Playable";
 export { AnimationTree, type StateMachine, type SMState, type SMTransition } from "./animation/AnimationTree";
 export { Game, createGameRuntime, type SceneChangeOptions, type Autoload, type GameRuntime, type GameRuntimeOptions } from "./game";
 export { SaveData, type StorageLike } from "./SaveData";
+export { ProjectFiles, type ProjectFileBackend } from "./ProjectFiles";
 export { Particles2D } from "./particles/Particles2D";
 export { Particles3D } from "./particles/Particles3D";
 export { ParticleSim, frameFor, type EmitterSettings } from "./particles/sim";

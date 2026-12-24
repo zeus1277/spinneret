@@ -16,15 +16,17 @@ const blocks = (p: ReturnType<typeof planRegion>[number]) => [...p.byChunk.value
 
 describe("generated structures", () => {
   it("builds every kind on flat land, each with what makes it what it is", () => {
+    // (a "building" is one of the game's own designs: here a 2 m cube of planks)
+    const cube = { name: "cube", size: [8, 8, 8] as [number, number, number], data: [MATERIALS.planks, 512], use: "alone" as const, weight: 1 };
     for (const kind of STRUCTURE_KINDS) {
-      const plans = planRegion(3, 4, [rule(kind, kind === "dungeon" ? [] : [BIOMES.plains])], flat(), hash, 24);
+      const plans = planRegion(3, 4, [rule(kind, kind === "dungeon" ? [] : [BIOMES.plains])], flat(), hash, 24, [cube]);
       expect(plans.length, kind).toBe(1);
       const p = plans[0];
       expect(p.kind).toBe(kind);
       // inside its region (with room to spare)
       expect(p.x).toBeGreaterThanOrEqual(3 * REGION);
       expect(p.x).toBeLessThan(4 * REGION);
-      expect(blocks(p).length, kind).toBeGreaterThan(40);
+      expect(blocks(p).length + [...p.voxels.values()].flat().length / 4, kind).toBeGreaterThan(40);
     }
     const v = planRegion(0, 0, [rule("village")], flat(), hash, 24)[0];
     expect(v.loot.map((l) => l.table)).toContain("village");

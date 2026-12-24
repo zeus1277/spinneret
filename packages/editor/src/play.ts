@@ -1,4 +1,4 @@
-import { runPlayer, DEBUG_CHANNEL, engineTooOld, type DebugPort } from "@engine/runtime";
+import { runPlayer, DEBUG_CHANNEL, engineTooOld, ProjectFiles, type DebugPort } from "@engine/runtime";
 import { fileUrl, scriptLoader, useDevServerResources } from "./project";
 import { loadEnabledPlugins } from "./plugins/plugins";
 import { OUTPUT_CHANNEL, formatArgs, type LogLevel, type OutputMessage } from "./bottom/output";
@@ -37,6 +37,17 @@ async function main() {
     showError("⚠ " + tooOld);
     return;
   }
+  // Played from the editor: the game may save files into its project (ProjectFiles).
+  ProjectFiles.setBackend({
+    readText: async (p) => {
+      const r = await fetch(fileUrl(p));
+      return r.ok ? r.text() : null;
+    },
+    writeText: async (p, text) => {
+      const r = await fetch(fileUrl(p), { method: "PUT", body: text });
+      if (!r.ok) throw new Error(`Couldn't save ${p}: ${await r.text()}`);
+    },
+  });
   // Plugins that are on, before the first scene (it may use their node types).
   await loadEnabledPlugins(scriptLoader(info.root));
   const player = await runPlayer({

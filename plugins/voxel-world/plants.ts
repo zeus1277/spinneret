@@ -32,6 +32,8 @@ export function plantShader(material: THREE.MeshStandardMaterial, time: { value:
         transformed.z += cos(vPlantPos.z * 1.8 + vPlantPos.x * 0.5 + plantTime * 2.0) * 0.07 * tip * plantWind * gust;`,
       );
     s.fragmentShader = s.fragmentShader
+      // lit as if facing the sky from either side (three.js would flip the back of a two-sided plane: black plants)
+      .replace("#include <normal_fragment_begin>", "float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;")
       .replace(
         "#include <common>",
         `#include <common>

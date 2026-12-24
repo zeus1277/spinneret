@@ -1,6 +1,6 @@
 # Voxel World
 
-<!-- keywords: vegetation, tall grass, ferns, mushrooms, vines, falling leaves, loading, loading screen, progress, load progress, is loaded, preload, item models, item model, loom items, tool models, held item model, item icons, model block, shaped block, crafting table model, chest model, is ready at, spawn falls, sky, day, night, day night cycle, time of day, sunset, sunrise, moon, stars, clouds, shadows, wind, leaves sway, grass, flowers, plants, effects, particles, break particles, place pop, held item sway, bob, world settings, amplified, world type, biome size, caves amount, apply settings, village, villages, structures, buildings, windmill, watchtower, well, ruin, ruins, dungeon, dungeons, loot, chest, chests, generated buildings, glow, lantern, loading, slow loading, terrain loads slow, workers, background threads, view distance, render distance, far land, horizon, lod, level of detail, chunks loading, pop in, fog, look, looks, texture, pattern, speckle, grain, cracks, bricks, tiles, planks, ores, rocks, granite, marble, tree kinds, new materials, define material, own blocks, custom blocks, blocks.json, define block, loom blocks, send to game, path, paths, curve, curved wall, row, lay in a row, bend, track, rails, road, fence, sweep, survival, creative, tool tier, pickaxe, shovel, ore, iron, coal, inventory, voxel world, tiny voxels, water, lakes, bucket, fire, sand, gravel, falling sand, living world, flowing water, micro voxels, lay of the land, minecraft, dig, build, blueprint, prefab, chisel, shape tools, cylinder, cone, roof, wall, blocks, biomes, world generation, seed, ocean, continents, mountains, rivers, caves, taiga, jungle, savanna, swamp, birch, spruce, dark oak, acacia, tree shapes, cut down tree, fell, chop, logs, sticks, leaves fade, leaf decay, spawn, land near, block art, textures, pixel art, 16x16, mining, break time, hardness, hits, cracks, held item, hand, first person tool, pickaxe model, axe, shovel, punch -->
+<!-- keywords: buildings, house designs, my own houses, custom village, export building, building design, vegetation, tall grass, ferns, mushrooms, vines, falling leaves, loading, loading screen, progress, load progress, is loaded, preload, item models, item model, loom items, tool models, held item model, item icons, model block, shaped block, crafting table model, chest model, is ready at, spawn falls, sky, day, night, day night cycle, time of day, sunset, sunrise, moon, stars, clouds, shadows, wind, leaves sway, grass, flowers, plants, effects, particles, break particles, place pop, held item sway, bob, world settings, amplified, world type, biome size, caves amount, apply settings, village, villages, structures, buildings, windmill, watchtower, well, ruin, ruins, dungeon, dungeons, loot, chest, chests, generated buildings, glow, lantern, loading, slow loading, terrain loads slow, workers, background threads, view distance, render distance, far land, horizon, lod, level of detail, chunks loading, pop in, fog, look, looks, texture, pattern, speckle, grain, cracks, bricks, tiles, planks, ores, rocks, granite, marble, tree kinds, new materials, define material, own blocks, custom blocks, blocks.json, define block, loom blocks, send to game, path, paths, curve, curved wall, row, lay in a row, bend, track, rails, road, fence, sweep, survival, creative, tool tier, pickaxe, shovel, ore, iron, coal, inventory, voxel world, tiny voxels, water, lakes, bucket, fire, sand, gravel, falling sand, living world, flowing water, micro voxels, lay of the land, minecraft, dig, build, blueprint, prefab, chisel, shape tools, cylinder, cone, roof, wall, blocks, biomes, world generation, seed, ocean, continents, mountains, rivers, caves, taiga, jungle, savanna, swamp, birch, spruce, dark oak, acacia, tree shapes, cut down tree, fell, chop, logs, sticks, leaves fade, leaf decay, spawn, land near, block art, textures, pixel art, 16x16, mining, break time, hardness, hits, cracks, held item, hand, first person tool, pickaxe model, axe, shovel, punch -->
 
 A world made of tiny voxels, 0.25 m cubes, so a 1 m block is 4 × 4 × 4. The ground and everything you build are made of the same voxels, like *Lay of the Land*. The world comes from a seed and has:
 
@@ -362,7 +362,8 @@ when $World.loaded:
 The standard world can build structures as it's made, from your own blocks, the same for a seed every time:
 **village** (houses facing a well, dirt paths, farms, lamp posts, a chest), **windmill** (with sails that turn),
 **watchtower** (steps up to a lookout with a chest), **well**, **ruin** (broken walls, a buried chest) and **dungeon**
-(rooms and corridors underground, a chest in each room). None are built until your game asks for them.
+(rooms and corridors underground, a chest in each room), and **building** (one of your own designs, standing on its
+own: see Your own buildings). None are built until your game asks for them.
 
 In blocks.json:
 
@@ -397,6 +398,43 @@ var near = $World.structures_near(position, 300)   # [{kind, x, y, z}] in metres
 ```
 
 Opened chests are remembered in the world's save. Loot counts for materials (glass, planks…) are in blocks.
+
+## Your own buildings, voxel by voxel
+
+Build a house the way you'd build anything else: chisel, shape tools, single voxels, with window frames, beams, trims
+and a shaped roof. Then copy it (two corners) to save it as a blueprint, and make it one of your game's buildings.
+Its **front is the -z side** (the door goes there). Its **bottom metre (4 voxels) is its floor**, set into the
+ground.
+
+- `use: "village"` (the default): villages use your houses instead of the plain built-in ones. Each house faces the
+  well, gets a path to its door and a loot spot in any chest. Give `biomes` to keep a house to villages there (desert
+  houses for desert villages). Villages with no house of yours for their biome keep the built-in ones.
+- `use: "alone"`: it stands on its own (a cabin, a tower, a shrine) in `biomes`, with `chance` per region.
+- `weight`: how often it's picked compared with your other designs (1 = normal).
+
+From a script, while the game is played from the editor (Play, or the desktop app), save it into your project:
+
+```silk
+var path = $World.export_building("my_house", {name: "Cottage", use: "village"})
+```
+
+That writes `buildings/cottage.json` and adds it to blocks.json's `"buildings"` list. It takes a moment; the
+`building_saved (name, path, error)` signal says when it's done (error is "" when it worked). `biome_at(position)`
+tells you the biome a spot is in, for example to make a house for the villages where you're standing. From then on, every new
+village uses it whenever the game starts. You can also add designs while the game runs:
+`$World.add_building("my_house", {use: "alone", biomes: ["forest"], chance: 0.2})`. It takes a blueprint's name or a
+design file.
+
+```json
+"buildings": [
+  { "file": "buildings/cottage.json", "use": "village", "weight": 2 },
+  { "file": "buildings/hunters_cabin.json", "use": "alone", "biomes": ["forest", "taiga"], "chance": 0.2 }
+]
+```
+
+A design file lists its materials by name, so it keeps working when you add more materials. A material the game
+doesn't have is left out, with a warning. Structures already built keep their old houses; new ones use the new
+designs. `building_names()` lists them, and `building_from_blueprint(name)` gives a blueprint as a design file.
 
 ## Your own materials, ores, rocks and trees
 

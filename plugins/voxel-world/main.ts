@@ -8,13 +8,13 @@
  * This file is yours once the plugin is in your project: change it however you like.
  */
 import * as THREE from "three";
-import { Inventory, ItemModels, Items, Node3D, PhysicsWorld, Signal, definePlugin, loadJSON, type PropDef, type VoxelModel } from "@engine/runtime";
+import { Inventory, ItemModels, Items, Node3D, PhysicsWorld, ProjectFiles, Signal, definePlugin, loadJSON, type PropDef, type VoxelModel } from "@engine/runtime";
 import { TREE_SHAPES, type TreeShape } from "./trees";
 import { findFelled, strandedLeaves } from "./fell";
 import { BIOMES, CHUNK, COLORS, DIG, MATERIALS, hardnessOf, VOXEL, WATER_LEVEL, VoxelGrid, emptyExtras, flatGenerator, materialId, materialName, standardGenerator, type ChunkGenerator, type Voxel, type WorldExtras } from "./grid";
 import { KIND, makePalette, meshChunk, meshVoxels, packMesh, type PackedMesh, type Palette } from "./mesher";
 import { box, cone, cube, cylinder, roof, sphere, wall } from "./shapes";
-import { blueprintFromJSON, capture, sweepable, voxelsOf, type Blueprint } from "./blueprint";
+import { blueprintFromJSON, capture, decode, sweepable, voxelsOf, type Blueprint } from "./blueprint";
 import { VoxelPath, ribbonCells, sweepCells } from "./path";
 
 export { VoxelPath } from "./path";
@@ -39,7 +39,20 @@ export type ContentFile = {
   loot?: Record<string, LootEntry[]>;
   /** Items drawn by Loom models: item id → .loom file (in the hand, on the ground and in the inventory). */
   models?: Record<string, string>;
+  /** The game's own buildings, designed voxel by voxel (see addBuilding): a design file and where it's used. */
+  buildings?: ({ file: string } & BuildingOptions)[];
 };
+/**
+ * A building design file (buildings/*.json): its size in voxels, the materials it uses by name, and its voxels
+ * (run-length: [colour, count, …], x fastest, then z, then y; 0 is air, 1 the first material). Its front, where the
+ * door goes, is the -z side; its bottom metre is its floor.
+ */
+export type BuildingFile = { name: string; size: [number, number, number]; palette: string[]; data: number[] };
+/**
+ * Where a building is used: as a village's house (only in villages in `biomes`, if given), or on its own (in `biomes`,
+ * `chance` per region); `weight`: how often it's picked.
+ */
+export type BuildingOptions = { use?: "village" | "alone"; biomes?: string[]; chance?: number; weight?: number };
 /** One thing a chest may hold: `chance` 0–1 that it's there, and between `min` and `max` of it. */
 export type LootEntry = { item: string; min?: number; max?: number; chance?: number };
 export type BlockDef = { id: string; name: string; kind: "block" | "blueprint"; size: [number, number, number]; cells: number[]; palette: string[]; tool?: string; tier?: number };
@@ -79,7 +92,7 @@ import { ATLAS_H, ATLAS_W, buildAtlas } from "./textures";
 import { waterShader } from "./water";
 import { farLand } from "./lod";
 import { ChunkJobs } from "./chunkJobs";
-import { STRUCTURE_KINDS, type LootSpot, type Plan, type Prop, type StructureKind, type StructureStyle, type StylePart } from "./structures";
+import { STRUCTURE_KINDS, type Design, type LootSpot, type Plan, type Prop, type StructureKind, type StructureStyle, type StylePart } from "./structures";
 import { windmillSails } from "./props";
 import { Sky } from "./sky";
 import { plantShader } from "./plants";
@@ -206,6 +219,8 @@ export class VoxelWorld extends Node3D {
    * themselves over the next few seconds unless someone breaks them first.
    */
   readonly felled = new Signal<[at: V3, drops: { item: string; count: number }[]]>();
+  /** exportBuilding finished: the building's name, the file it went to, and "" (or why it couldn't be saved). */
+  readonly buildingSaved = new Signal<[name: string, path: string, error: string]>();
   /** Seconds before a stranded leaf fades: somewhere between these. */
   leafFade: [number, number] = [2, 14];
   private fading: { x: number; y: number; z: number; at: number }[] = [];
@@ -1268,6 +1283,119 @@ export class VoxelWorld extends Node3D {
     this.lootTables.set(table, entries.map((e) => ({ item: e.item, min: Math.max(0, e.min ?? 1), max: Math.max(e.min ?? 1, e.max ?? e.min ?? 1), chance: Math.max(0, Math.min(1, e.chance ?? 1)) })));
   }
   /** The structures within `metres` of a point: [{ kind, x, y, z }] (their middles, in metres). */
+  /**
+   * Use a building designed voxel by voxel: as villages' houses (`use: "village"`, the default), or standing on its
+   * own (`use: "alone"`, in `biomes` with `chance` per region). `design` is a design file (BuildingFile) or the name of
+   * a blueprint you saved (build it, then copy it with two corners). Its front (the door) is the blueprint's -z side.
+   * A design with the same name is replaced. Returns its name. New structures use it; ones already built stay.
+   */
+  addBuilding(design: BuildingFile | string, o: BuildingOptions = {}): string {
+    const file = typeof design === "string" ? this.buildingFromBlueprint(design) : design;
+    if (!file || typeof file.name !== "string" || !Array.isArray(file.size) || !Array.isArray(file.palette) || !Array.isArray(file.data))
+      throw new Error("That isn't a building design (it needs a name, a size, a palette of materials and its voxel data).");
+    const ids = file.palette.map((n) => {
+      try {
+        return materialId(n);
+      } catch {
+        console.warn(`Voxel World: the building "${file.name}" uses "${n}", which isn't a material here; it's left out.`);
+        return 0;
+      }
+    });
+    const data: number[] = [];
+    for (let i = 0; i + 1 < file.data.length; i += 2) data.push(file.data[i] ? ids[file.data[i] - 1] ?? 0 : 0, file.data[i + 1]);
+    const use = o.use === "alone" ? "alone" : "village";
+    const biomeIds = (names: string[]) =>
+      names.map((b) => {
+        const n = (BIOMES as Record<string, number>)[b];
+        if (n === undefined) throw new Error(`There's no biome "${b}". Biomes: ${Object.keys(BIOMES).join(", ")}.`);
+        return n;
+      });
+    const d: Design = { name: file.name, size: [...file.size] as Design["size"], data, use, weight: Math.max(0, o.weight ?? 1) };
+    if (use === "village" && o.biomes) d.biomes = biomeIds(o.biomes); // houses only for villages in these biomes
+    // a new list each time, so the generator knows to plan again
+    this.extras.buildings = [...(this.extras.buildings ?? []).filter((x) => x.name !== d.name), d];
+    const rules = (this.extras.structures ?? []).filter((r) => r.design !== d.name);
+    if (use === "alone") {
+      const biomes = biomeIds(o.biomes ?? ["plains"]);
+      rules.push({ kind: "building", biomes, chance: Math.max(0, Math.min(1, o.chance ?? 0.15)), style: {}, design: d.name });
+    }
+    this.extras.structures = rules;
+    this.jobsStale = true;
+    return d.name;
+  }
+  /** The building designs the world has: name, use and size (voxels). */
+  buildingNames(): { name: string; use: string; size: [number, number, number] }[] {
+    return (this.extras.buildings ?? []).map((d) => ({ name: d.name, use: d.use, size: d.size }));
+  }
+  /** A saved blueprint as a building design file (materials by name). */
+  buildingFromBlueprint(name: string): BuildingFile {
+    const bp = this.blueprint(name);
+    const cells = decode(bp);
+    const palette: string[] = [], index = new Map<number, number>();
+    const data: number[] = [];
+    for (let i = 0; i < cells.length; ) {
+      let n = 1;
+      while (i + n < cells.length && cells[i + n] === cells[i]) n++;
+      const m = cells[i];
+      let c = 0;
+      if (m && m !== MATERIALS.bedrock) {
+        if (!index.has(m)) index.set(m, palette.push(materialName(m)));
+        c = index.get(m)!;
+      }
+      if (data.length >= 2 && data[data.length - 2] === c) data[data.length - 1] += n;
+      else data.push(c, n);
+      i += n;
+    }
+    return { name: bp.name, size: [...bp.size] as BuildingFile["size"], palette, data };
+  }
+  /**
+   * Save a blueprint into the game's project as a building (only while it's played from the editor): writes
+   * buildings/<name>.json, lists it in blocks.json's "buildings" (so it's used every time the game starts) and uses
+   * it straight away. Returns the file's path.
+   */
+  async exportBuilding(blueprint: string, o: BuildingOptions & { name?: string } = {}): Promise<string> {
+    try {
+      const path = await this.saveBuilding(blueprint, o);
+      this.buildingSaved.emit(String(o.name ?? blueprint), path, "");
+      return path;
+    } catch (e) {
+      this.buildingSaved.emit(String(o.name ?? blueprint), "", e instanceof Error ? e.message : String(e));
+      throw e;
+    }
+  }
+  /** Which biome a point (metres) is in, by name ("plains", "desert"…), or "" in a world without biomes. */
+  biomeAt(position: V3): string {
+    const gen = this.grid.generator as Partial<{ columnAt(x: number, z: number): { top: number; biome: number } }>;
+    if (!gen.columnAt) return "";
+    const local = this.object3d.worldToLocal(new THREE.Vector3(position.x, position.y, position.z));
+    const b = gen.columnAt(Math.floor(local.x / VOXEL), Math.floor(local.z / VOXEL)).biome;
+    return Object.keys(BIOMES).find((k) => (BIOMES as Record<string, number>)[k] === b) ?? "";
+  }
+  private async saveBuilding(blueprint: string, o: BuildingOptions & { name?: string }): Promise<string> {
+    if (!ProjectFiles.canWrite) throw new Error("Buildings can only be saved into the project while the game is played from the editor.");
+    const file = this.buildingFromBlueprint(blueprint);
+    file.name = String(o.name ?? file.name);
+    const slug = file.name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "building";
+    const path = `buildings/${slug}.json`;
+    await ProjectFiles.writeText(path, JSON.stringify(file) + "\n");
+    const text = await ProjectFiles.readText("blocks.json");
+    let content: ContentFile & Record<string, unknown> = {};
+    if (text) {
+      try {
+        content = JSON.parse(text);
+      } catch {
+        throw new Error("blocks.json isn't valid JSON, so the building wasn't added to it (its file was saved).");
+      }
+    }
+    const entry: { file: string } & BuildingOptions = { file: path, use: o.use ?? "village" };
+    if (o.biomes) entry.biomes = o.biomes;
+    if (o.chance !== undefined) entry.chance = o.chance;
+    if (o.weight !== undefined) entry.weight = o.weight;
+    content.buildings = [...(content.buildings ?? []).filter((b) => b.file !== path), entry];
+    await ProjectFiles.writeText("blocks.json", JSON.stringify(content, null, 2) + "\n");
+    this.addBuilding(file, entry);
+    return path;
+  }
   structuresNear(position: V3, metres = 200): { kind: string; x: number; y: number; z: number }[] {
     const gen = this.grid.generator as Partial<{ structuresNear(bx: number, bz: number, blocks: number): Plan[] }>;
     if (!gen.structuresNear) return [];
@@ -1361,6 +1489,12 @@ export class VoxelWorld extends Node3D {
     for (const st of d.structures ?? []) this.addStructure(st.kind, st);
     for (const [table, entries] of Object.entries(d.loot ?? {})) this.defineLoot(table, entries);
     for (const [item, path] of Object.entries(d.models ?? {})) this.modelLoads.push(ItemModels.load(item, path).catch(() => null));
+    for (const b of d.buildings ?? [])
+      this.modelLoads.push(
+        loadJSON<BuildingFile>(b.file)
+          .then((f) => (f ? this.addBuilding(f, b) : console.warn(`Voxel World: there's no building file "${b.file}".`)))
+          .catch((e) => console.warn(`Voxel World: couldn't load the building "${b.file}": ${e instanceof Error ? e.message : e}`)),
+      );
     if ((d.ores?.length || d.rocks?.length || d.trees?.length || d.structures?.length) && this.shown.size) this.regenerate();
   }
 
