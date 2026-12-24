@@ -106,6 +106,12 @@ export class VoxelWorld extends Node3D {
     { name: "useWorkers", kind: "boolean" },
     { name: "windSpeed", kind: "number" },
     { name: "standardWorld", kind: "boolean" },
+    { name: "worldType", kind: "enum", options: ["standard", "amplified", "flat"] },
+    { name: "biomeSize", kind: "number" },
+    { name: "caveAmount", kind: "number" },
+    { name: "oreAmount", kind: "number" },
+    { name: "treeAmount", kind: "number" },
+    { name: "structureAmount", kind: "number" },
     { name: "livingWorld", kind: "boolean" },
     { name: "ticksPerSecond", kind: "number" },
     { name: "inventory", kind: "string" },
@@ -135,6 +141,18 @@ export class VoxelWorld extends Node3D {
   buildTime = 7;
   /** The standard world (hills, forests, deserts, snowy mountains, caves). Off: flat ground at 10 m, or set_generator. */
   standardWorld = true;
+  /** "standard", "amplified" (much taller mountains; the world is made at least 16 chunks tall) or "flat". */
+  worldType = "standard";
+  /** How big biomes are (1 = normal, 0.25–4). */
+  biomeSize = 1;
+  /** How many caves (1 = normal, 0 = none, up to 2). */
+  caveAmount = 1;
+  /** How much ore (1 = normal, 0 = none, up to 3). */
+  oreAmount = 1;
+  /** How many trees (1 = normal, 0 = none, up to 3). */
+  treeAmount = 1;
+  /** How common villages, windmills, dungeons and other structures are (1 = normal, 0 = none, up to 3). */
+  structureAmount = 1;
   /** Sand and gravel fall, water flows, fire spreads. Off: everything stays where it is. */
   livingWorld = true;
   /** How many times a second the living world moves. */
@@ -226,6 +244,55 @@ export class VoxelWorld extends Node3D {
     this.baseColors.needsUpdate = true;
   }
 
+  /** Is this the standard world (or amplified), made by the built-in generator? */
+  private isStandard(): boolean {
+    return this.standardWorld && this.worldType !== "flat";
+  }
+  /** The new world's shape, for the generator (and the workers). */
+  private settingsNow() {
+    return { type: this.worldType === "amplified" ? ("amplified" as const) : ("standard" as const), biomeSize: this.biomeSize, caves: this.caveAmount, ores: this.oreAmount, trees: this.treeAmount, structures: this.structureAmount };
+  }
+  private heightNow(): number {
+    return (this.worldType === "amplified" ? Math.max(16, this.heightChunks) : this.heightChunks) * CHUNK;
+  }
+  /** A fresh, untouched world from the current seed and settings. */
+  private makeGrid(): void {
+    this.extras.settings = this.settingsNow();
+    this.grid = new VoxelGrid({
+      generator: this.isStandard() ? standardGenerator(this.seed, this.heightNow(), this.extras) : flatGenerator(40),
+      height: this.heightNow(),
+    });
+    this.sim = new Simulation(this.grid, { canUse: (x, y, z) => this.shown.has(`${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)},${Math.floor(z / CHUNK)}`) });
+  }
+
+  /**
+   * Set up a new world (from a "create world" screen): { seed, type ("standard", "amplified", "flat"), biomeSize,
+   * caves, ores, trees, structures } (amounts: 1 = normal, 0 = none). Anything left out stays as it is. If the world
+   * is already showing, it's made again from scratch (changes to the old one are dropped; load a save after this).
+   */
+  applySettings(o: { seed?: string; type?: string; biomeSize?: number; caves?: number; ores?: number; trees?: number; structures?: number } = {}): void {
+    if (o.seed !== undefined) this.seed = String(o.seed);
+    if (o.type !== undefined) {
+      if (!["standard", "amplified", "flat"].includes(o.type)) throw new Error(`There's no world type "${o.type}". Types: standard, amplified, flat.`);
+      this.worldType = o.type;
+    }
+    const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d);
+    this.biomeSize = num(o.biomeSize, this.biomeSize);
+    this.caveAmount = num(o.caves, this.caveAmount);
+    this.oreAmount = num(o.ores, this.oreAmount);
+    this.treeAmount = num(o.trees, this.treeAmount);
+    this.structureAmount = num(o.structures, this.structureAmount);
+    if (!this.started) return;
+    for (const [k, sh] of [...this.shown]) this.drop(k, sh);
+    this.looted.clear();
+    this.makeGrid();
+    this.ceilings.clear();
+    this.farAt = "";
+    this.queueDirty = true;
+    this.jobsStale = true;
+    this.update(1);
+  }
+
   override _engineStart(): void {
     this.ceilings.clear();
     this.farAt = "";
@@ -237,13 +304,9 @@ export class VoxelWorld extends Node3D {
       this.jobs = jobs.size ? jobs : null;
       jobs.next = () => this.nextJob();
     }
-    this.grid = new VoxelGrid({
-      generator: this.standardWorld ? standardGenerator(this.seed, this.heightChunks * CHUNK, this.extras) : flatGenerator(40),
-      height: this.heightChunks * CHUNK,
-    });
+    this.makeGrid();
     this.defineItems();
     this.lookTable.needsUpdate = true;
-    this.sim = new Simulation(this.grid, { canUse: (x, y, z) => this.shown.has(`${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)},${Math.floor(z / CHUNK)}`) });
     this.started = true;
     if (this.blocks) {
       // The game's blocks.json can add ores, rocks and trees, so the world waits for it before building
@@ -326,7 +389,8 @@ export class VoxelWorld extends Node3D {
     const heading = Math.atan2(look.x, look.z);
     if (this.jobs && this.jobsStale) {
       this.jobsStale = false;
-      this.jobs.setWorld({ standard: this.standardWorld, seed: this.seed, height: this.heightChunks * CHUNK, extras: this.extras }, this.palette);
+      this.extras.settings = this.settingsNow();
+      this.jobs.setWorld({ standard: this.isStandard(), seed: this.seed, height: this.heightNow(), extras: this.extras }, this.palette);
     }
 
     // The list of what to load is only worked out again when the centre moves or you turn (not every frame).
@@ -494,7 +558,7 @@ export class VoxelWorld extends Node3D {
   /** Redraw the far land when the centre moves (it leaves out the square drawn in full). */
   private updateFar(cx: number, cz: number, r: number) {
     const gen = this.grid.generator as Partial<{ columnAt(x: number, z: number): { top: number; biome: number } }>;
-    const want = this.farDistance > 0 && gen.columnAt && this.standardWorld ? `${cx},${cz},${r},${this.farDistance}` : "";
+    const want = this.farDistance > 0 && gen.columnAt && this.isStandard() ? `${cx},${cz},${r},${this.farDistance}` : "";
     if (want === this.farAt) return;
     this.farAt = want;
     if (this.farMesh) {
@@ -976,7 +1040,10 @@ export class VoxelWorld extends Node3D {
   regenerate(): void {
     if (!this.started) return;
     // a fresh generator, so nothing it worked out with the old ores, trees or structures is kept
-    if (this.standardWorld && !this.customGenerator) this.grid.generator = standardGenerator(this.seed, this.heightChunks * CHUNK, this.extras);
+    if (this.isStandard() && !this.customGenerator) {
+      this.extras.settings = this.settingsNow();
+      this.grid.generator = standardGenerator(this.seed, this.heightNow(), this.extras);
+    }
     for (const [k, sh] of [...this.shown]) this.drop(k, sh);
     this.grid.unloadExcept(new Set());
     this.ceilings.clear();

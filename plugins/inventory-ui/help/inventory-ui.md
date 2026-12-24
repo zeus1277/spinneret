@@ -1,6 +1,6 @@
 # Inventory UI
 
-<!-- keywords: recipe book, recipes, what can i craft, recipe list, see recipes, fill grid, pause menu, pause, escape, settings, volume, mouse sensitivity, view distance, quit, resume, crafting grid, crafting table, 2x2, 3x3, shaped recipe, minecraft crafting, craft, hotbar, inventory screen, inventory ui, bag, backpack, slots, creative, item list, held item, selected slot, number keys, mouse wheel, drag items, stack, split stack, e key, open inventory -->
+<!-- keywords: main menu, title screen, worlds, saved worlds, create world, new world, seed, random seed, world settings, game mode, recipe book, recipes, what can i craft, recipe list, see recipes, fill grid, pause menu, pause, escape, settings, volume, mouse sensitivity, view distance, quit, resume, crafting grid, crafting table, 2x2, 3x3, shaped recipe, minecraft crafting, craft, hotbar, inventory screen, inventory ui, bag, backpack, slots, creative, item list, held item, selected slot, number keys, mouse wheel, drag items, stack, split stack, e key, open inventory -->
 
 A ready-made **hotbar** and **inventory screen** for any game. They show an **Inventory** node (the engine's bag of items) and use the engine's **Items** for names, stack sizes and pictures.
 
@@ -99,6 +99,40 @@ $InventoryScreen.toggle_recipe_book()
 var list = $InventoryScreen.recipe_list("pick")   # [{id, item, count, kind, station, needs, missing, fits, craftable}]
 $InventoryScreen.fill_recipe("grid_wood_pick")     # true if it went into the grid
 ```
+
+## Main menu and saved worlds
+
+Make a scene for your title screen and add a **MainMenu** (🏠) to it, with your game's **Title**, and set it as the
+project's main scene. It gives you:
+
+- A title screen: **Singleplayer**, **Settings** (volume, mouse, view distance) and **Quit**.
+- **Select World**: every saved world, last played first. Play (or double-click), Create New World, Rename, Delete.
+- **Create New World**: a name, a **seed** (🎲 picks a random one; empty also means random) and settings: game mode,
+  world type (standard, amplified, flat), how common structures are, and biome size, caves, ores and trees. Add your
+  own with `add_setting` (a choice, slider, toggle or text box, in a group).
+
+Playing a world opens **Game Scene** and keeps the chosen world as `"current_world"`. In the game scene:
+
+```silk
+var current = SaveData.get("current_world", None)
+if current != None:
+    save_key = "world:" + current.id        # each world keeps its own save (Delete removes it)
+    var chosen = current.settings
+    chosen.seed = current.seed
+    $World.apply_settings(chosen)           # VoxelWorld: seed, world type and terrain settings
+    if chosen.mode == "creative":
+        $World.inventory = ""
+```
+
+Send players back with `Game.change_scene("scenes/menu.scene.json")` (for example from the pause menu's `quit`).
+A camera turning slowly over a VoxelWorld behind the menu makes a block-game title screen.
+
+```silk
+$MainMenu.add_setting({id: "daylight", label: "Day length (minutes)", group: "World", kind: "slider", min: 5, max: 40, default: 20})
+```
+
+If your game used to keep one save under a single key, set **Import Save** to that key (and **Import Seed** to its
+seed): the first time the menu opens with no worlds, that save becomes a world, so nothing is lost.
 
 ## Pause menu
 

@@ -42,7 +42,18 @@ export type WorldExtras = {
   trees: { wood: number; leaves: number; biomes: number[]; weight: number; height?: number; shape?: TreeShape }[];
   /** Villages, windmills, towers, wells, ruins and dungeons the game wants (none unless it asks). */
   structures?: StructureRule[];
+  /** How the world is shaped (from the player's new-world settings). */
+  settings?: WorldSettings;
 };
+
+/**
+ * New-world settings. Amounts are multipliers (1 = normal, 0 = none).
+ * - type: "standard", or "amplified" (much taller mountains and hills; give the world more height).
+ * - biomeSize: how big biomes are (0.25–4).
+ * - caves, ores, trees, structures: how many (caves 0–2, ores 0–3, trees 0–3, structures 0–3).
+ */
+export type WorldSettings = { type?: "standard" | "amplified"; biomeSize?: number; caves?: number; ores?: number; trees?: number; structures?: number };
+const clampTo = (v: number | undefined, lo: number, hi: number, d: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d);
 
 const hash = (x: number, z: number, s: number) => {
   let h = (x * 374761393 + z * 668265263 + s * 2147483647) | 0;
@@ -129,6 +140,14 @@ export function minecraftGenerator(
   const temp = n("temperature"), humid = n("humidity"), riv = n("rivers"), riv2 = n("rivers2");
   const cheese = n("cheese"), spagA = n("spagA"), spagB = n("spagB");
   const maxBlocks = Math.floor(worldHeight / B) - 6;
+  const set = extras.settings ?? {};
+  const amplified = set.type === "amplified";
+  const biomeSize = clampTo(set.biomeSize, 0.25, 4, 1);
+  const caveAmount = clampTo(set.caves, 0, 2, 1);
+  const oreAmount = clampTo(set.ores, 0, 3, 1);
+  const treeAmount = clampTo(set.trees, 0, 3, 1);
+  const structureAmount = clampTo(set.structures, 0, 3, 1);
+  const landScale = Math.sqrt(biomeSize); // bigger biomes also mean somewhat bigger continents
 
   const cache = new Map<number, Column>();
   /** Everything about one 1 m column of the world (bx, bz in blocks). */
@@ -136,16 +155,16 @@ export function minecraftGenerator(
     const key = (bx + 1048576) * 2097152 + (bz + 1048576); // exact (no clashes) for ±1,000 km
     const hit = cache.get(key);
     if (hit) return hit;
-    const c = cont.fbm(bx / 900, bz / 900, { octaves: 5 }) * 1.6 + 0.1;
+    const c = cont.fbm(bx / (900 * landScale), bz / (900 * landScale), { octaves: 5 }) * 1.6 + 0.1;
     const e = ero.fbm(bx / 420 + 50, bz / 420, { octaves: 3 }) * 1.8;
     const r = 1 - Math.abs(ridge.fbm(bx / 200, bz / 200 - 80, { octaves: 4 }) * 2);
     let h = spline(CONTINENT, c);
     const inland = smooth(-0.04, 0.2, c);
     // Mountains: where the land is far inland and erosion is low, ridged peaks rise.
     const mountain = inland * smooth(0.15, -0.55, e) * Math.pow(Math.max(0, r), 1.7);
-    h += mountain * 58;
+    h += mountain * (amplified ? 110 : 58);
     // Hills and bumps everywhere on land (gentler on low, eroded ground).
-    h += detail.fbm(bx / 48, bz / 48, { octaves: 3 }) * (2 + 5 * inland * smooth(0.6, -0.2, e));
+    h += detail.fbm(bx / 48, bz / 48, { octaves: 3 }) * (2 + 5 * inland * smooth(0.6, -0.2, e)) * (amplified ? 3 : 1);
     // Rivers wind along the lines where a noise crosses zero, carving down to just below the sea.
     const rv = Math.abs(riv.fbm(bx / 520, bz / 520, { octaves: 3 }) + riv2.fbm(bx / 130, bz / 130, { octaves: 2 }) * 0.06);
     const width = 0.012 + 0.006 * smooth(0, 0.4, c);
@@ -159,13 +178,13 @@ export function minecraftGenerator(
     const height = Math.max(2, Math.min(maxBlocks, Math.floor(h)));
 
     // Climate: temperature falls with height, as on a real mountain.
-    const t = temp.fbm(bx / 700 + 200, bz / 700, { octaves: 3 }) * 1.7 - Math.max(0, height - SEA - 12) / 70;
-    const w = humid.fbm(bx / 600 - 300, bz / 600 + 100, { octaves: 3 }) * 1.7;
+    const t = temp.fbm(bx / (700 * biomeSize) + 200, bz / (700 * biomeSize), { octaves: 3 }) * 1.7 - Math.max(0, height - SEA - 12) / (amplified ? 140 : 70);
+    const w = humid.fbm(bx / (600 * biomeSize) - 300, bz / (600 * biomeSize) + 100, { octaves: 3 }) * 1.7;
     let biome: number;
     if (height < SEA - 1 && !river) biome = BIOMES.ocean;
     else if (river) biome = BIOMES.river;
     else if (height <= SEA + 1 && c < -0.01) biome = t > 0.3 ? BIOMES.desert : BIOMES.beach;
-    else if (height > SEA + 34) biome = t < 0.1 || height > SEA + 46 ? BIOMES.snowy_peaks : BIOMES.mountains;
+    else if (height > SEA + 34) biome = t < 0.1 || height > SEA + (amplified ? 80 : 46) ? BIOMES.snowy_peaks : BIOMES.mountains;
     else if (height > SEA + 22 && mountain > 0.3) biome = BIOMES.mountains;
     else if (t < -0.48) biome = BIOMES.snowy_plains;
     else if (t < -0.26) biome = BIOMES.taiga;
@@ -222,8 +241,9 @@ export function minecraftGenerator(
       if (hash3(cx, cy, cz, s) >= odds) return false;
       return hash3(bx, by, bz, s + 1) < 0.5;
     };
-    if (by < 64 && vein(10, by < 40 ? 0.1 : 0.06)) return M.coal_ore;
-    if (by < 44 && vein(20, 0.07)) return M.iron_ore;
+    if (!oreAmount) return M.stone;
+    if (by < 64 && vein(10, (by < 40 ? 0.1 : 0.06) * oreAmount)) return M.coal_ore;
+    if (by < 44 && vein(20, 0.07 * oreAmount)) return M.iron_ore;
     for (let r = 0; r < extras.rocks.length; r++) {
       const k = extras.rocks[r];
       if (yv < k.minY || yv > k.maxY) continue;
@@ -233,34 +253,46 @@ export function minecraftGenerator(
     for (let o = 0; o < extras.ores.length; o++) {
       const k = extras.ores[o];
       if (yv < k.minY || yv > k.maxY) continue;
-      if (vein(60 + o * 3, k.rarity * 0.12)) return k.material;
+      if (vein(60 + o * 3, k.rarity * 0.12 * oreAmount)) return k.material;
     }
     return M.stone;
   };
 
   /** Is this block a cave? Big open caves (cheese) and long tunnels (spaghetti). */
   const cave = (bx: number, by: number, bz: number, col: Column): boolean => {
-    if (by < 4) return false;
+    if (by < 4 || !caveAmount) return false;
     const below = col.height - by;
     // Keep a roof under the sea, rivers and beaches, so the water doesn't drain away.
     if (below < (col.height < SEA + 3 ? 6 : 1)) return false;
     if (below < 5 && !(hash(bx >> 3, bz >> 3, 9) < 0.35)) return false; // only some caves open to the surface
     const deep = smooth(col.height - 2, col.height - 14, by);
     const ch = cheese.fbm3d(bx / 46, by / 26, bz / 46, { octaves: 2 });
-    if (ch > 0.36 - 0.06 * (1 - by / 60) && deep > 0.5) return true;
+    if (ch > 0.36 - 0.06 * (1 - by / 60) + (1 - caveAmount) * 0.14 && deep > 0.5) return true;
     const a = spagA.fbm3d(bx / 70, by / 38, bz / 70, { octaves: 1 });
     const b = spagB.fbm3d(bx / 70 + 40, by / 38, bz / 70, { octaves: 1 });
-    return Math.abs(a) < 0.045 && Math.abs(b) < 0.06;
+    return Math.abs(a) < 0.045 * caveAmount && Math.abs(b) < 0.06 * caveAmount;
   };
 
   // Structures: planned once per region (from the seed), then copied into each chunk they reach.
   let seedNum = 0;
   for (let i = 0; i < seed.length; i++) seedNum = (Math.imul(seedNum, 31) + seed.charCodeAt(i)) | 0;
   const seeded = (x: number, z: number, s: number) => hash(x, z, s + (seedNum & 0xffff) * 977);
-  const rules = extras.structures ?? [];
+  // read when used (the game's structures can arrive after the generator is made), scaled by the settings
+  let rulesFrom: StructureRule[] | undefined, rulesLen = -1, rulesCache: StructureRule[] = [];
+  const rulesNow = (): StructureRule[] => {
+    const src = extras.structures;
+    if (src !== rulesFrom || (src?.length ?? 0) !== rulesLen) {
+      rulesFrom = src;
+      rulesLen = src?.length ?? 0;
+      rulesCache = structureAmount ? (src ?? []).map((r) => ({ ...r, chance: Math.min(1, r.chance * structureAmount) })) : [];
+      regions.clear();
+    }
+    return rulesCache;
+  };
   const regions = new Map<number, Plan[]>();
   const land = (bx: number, bz: number) => column(bx, bz);
   const plansAt = (rx: number, rz: number): Plan[] => {
+    const rules = rulesNow();
     if (!rules.length) return [];
     const key = (rx + 1048576) * 2097152 + (rz + 1048576);
     let p = regions.get(key);
@@ -277,7 +309,7 @@ export function minecraftGenerator(
     for (let z = rz - 1; z <= rz + 1; z++) for (let x = rx - 1; x <= rx + 1; x++) out.push(...plansAt(x, z));
     return out;
   };
-  const keptClear = (bx: number, bz: number) => rules.length > 0 && plansNear(bx, bz).some((p) => p.keepout.some(([x0, z0, x1, z1]) => bx >= x0 && bx <= x1 && bz >= z0 && bz <= z1));
+  const keptClear = (bx: number, bz: number) => rulesNow().length > 0 && plansNear(bx, bz).some((p) => p.keepout.some(([x0, z0, x1, z1]) => bx >= x0 && bx <= x1 && bz >= z0 && bz <= z1));
 
   // Trees: one may grow in each CELL × CELL spot, at a random place in it. Trees are made voxel by voxel.
   type Tree = { x: number; z: number; base: number; voxels: Int16Array };
@@ -289,7 +321,7 @@ export function minecraftGenerator(
     const bx = tx * CELL + Math.floor(hash(tx, tz, 21) * CELL);
     const bz = tz * CELL + Math.floor(hash(tx, tz, 22) * CELL);
     const col = column(bx, bz);
-    const chance = col.height >= SEA && !keptClear(bx, bz) ? TREE_CHANCE[col.biome] ?? 0 : 0;
+    const chance = col.height >= SEA && !keptClear(bx, bz) ? Math.min(1, (TREE_CHANCE[col.biome] ?? 0) * treeAmount) : 0;
     if (hash(tx, tz, 23) < chance) {
       const own = extras.trees.filter((k) => k.biomes.includes(col.biome));
       const kinds = own.length
@@ -363,7 +395,7 @@ export function minecraftGenerator(
         }
       }
     // Structures: their blocks that fall in this chunk (air clears; later blocks win).
-    if (rules.length)
+    if (rulesNow().length)
       for (const plan of plansNear(bx0 + BC / 2, bz0 + BC / 2)) {
         const list = plan.byChunk.get(`${cx},${cy},${cz}`);
         if (!list) continue;

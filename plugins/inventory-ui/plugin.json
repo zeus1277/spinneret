@@ -3,14 +3,15 @@
   "name": "Inventory UI",
   "version": "0.1.0",
   "author": "Spinneret",
-  "description": "A ready-made hotbar and inventory screen for any game: pick what's in your hand with 1\u20139 or the mouse wheel, press E to open the bag, move stacks like Minecraft, and grab anything from a creative item list. A crafting grid (2 \u00d7 2, or 3 \u00d7 3 at a table) and a pause menu with settings.",
+  "description": "A ready-made hotbar and inventory screen for any game: pick what's in your hand with 1–9 or the mouse wheel, press E to open the bag, move stacks like Minecraft, and grab anything from a creative item list. A crafting grid (2 × 2, or 3 × 3 at a table) and a pause menu with settings, and a main menu with a saved-worlds list and a Create World screen (seed, game mode, world type, structures, terrain).",
   "main": "main.ts",
   "help": [
     "help/inventory-ui.md"
   ],
   "icons": {
-    "Hotbar": "\ud83c\udf92",
-    "InventoryScreen": "\ud83d\uddc3\ufe0f",
-    "PauseMenu": "\u23f8\ufe0f"
+    "Hotbar": "🎒",
+    "InventoryScreen": "🗃️",
+    "PauseMenu": "⏸️",
+    "MainMenu": "🏠"
   }
 }

@@ -9,6 +9,7 @@ import { Audio, Control, Game, Inventory, Items, Input, Recipes, SaveData, Signa
 import { click, gridCells, putBack, stepSelection, takeResult, type Held, type How } from "./slots";
 import { iconHTML } from "./icons";
 import { bookEntries, fillGrid, layout, type BookEntry } from "./book";
+import { VOXEL_WORLD_SETTINGS, Worlds, cleanSettings, randomSeed, settingText, worldDataKey, type WorldRecord, type WorldSetting } from "./worlds";
 
 const FONT = "system-ui, sans-serif";
 const maxOf = (id: string) => Items.get(id).maxStack;
@@ -780,4 +781,329 @@ export class PauseMenu extends Control {
   }
 }
 
-export default definePlugin({ nodes: [Hotbar, InventoryScreen, PauseMenu] });
+/**
+ * A main menu like a block game's: a title screen (Singleplayer, Settings, Quit), a list of saved worlds (play,
+ * create, rename, delete) and a Create World screen with a name, a seed (🎲 for a random one) and settings. Playing a
+ * world marks it as `SaveData.get("current_world")` and goes to Game Scene; the game reads the world's seed and
+ * settings from there and keeps its save under `"world:" + id`.
+ */
+export class MainMenu extends Control {
+  static override readonly typeName: string = "MainMenu";
+  static override props: PropDef[] = [
+    ...Control.props,
+    { name: "title", kind: "string" },
+    { name: "subtitle", kind: "string" },
+    { name: "gameScene", kind: "string" },
+    { name: "worldSettings", kind: "enum", options: ["voxel", "none"] },
+    { name: "importSave", kind: "string" },
+    { name: "importSeed", kind: "string" },
+  ];
+  /** The game's name, big on the title screen. */
+  title = "My Game";
+  /** A line under it (or a version). */
+  subtitle = "";
+  /** The scene to play worlds in (empty: only the `play` signal fires). */
+  gameScene = "scenes/main.scene.json";
+  /** The Create World settings to offer: "voxel" (game mode, world type, structures, terrain) or "none". */
+  worldSettings = "voxel";
+  /**
+   * A save kept under one key from before the game had a worlds list (e.g. "my_save"): the first time the menu opens
+   * with no worlds, it becomes a world named after the game (seed: Import Seed), so nothing is lost.
+   */
+  importSave = "";
+  /** The seed that old save's world was made with. */
+  importSeed = "";
+  /** A world was chosen to play (its record: id, name, seed, settings, created, played). */
+  readonly play = new Signal<[WorldRecord]>();
+  /** The Quit button (if nothing listens, the window closes). */
+  readonly quit = new Signal<[]>();
+  /** A world was made. */
+  readonly created = new Signal<[WorldRecord]>();
+  private page: "title" | "worlds" | "create" | "rename" | "delete" | "settings" = "title";
+  private picked = "";
+  private draft: { name: string; seed: string; values: Record<string, string | number | boolean> } = { name: "", seed: "", values: {} };
+  private extra: WorldSetting[] = [];
+  private renameTo = "";
+  private settings: GameSettings = { ...DEFAULT_SETTINGS };
+  private off: (() => void)[] = [];
+
+  constructor() {
+    super();
+    this.anchor = "full";
+  }
+
+  /** Add a setting to the Create World screen (your own, beside the built-in ones). Its value is in the world's settings. */
+  addSetting(s: WorldSetting): void {
+    this.extra = this.extra.filter((x) => x.id !== s.id).concat([{ ...s }]);
+    this.draw();
+  }
+  /** Every setting the Create World screen offers. */
+  get worldSettingList(): WorldSetting[] {
+    return [...(this.worldSettings === "voxel" ? VOXEL_WORLD_SETTINGS : []), ...this.extra];
+  }
+  /** The saved worlds, last played first. */
+  get worlds(): WorldRecord[] {
+    return Worlds.list();
+  }
+  /** Show a page: "title", "worlds", "create" or "settings". */
+  show(page: "title" | "worlds" | "create" | "settings"): void {
+    if (page === "create") this.newDraft();
+    this.page = page;
+    this.draw();
+  }
+  /** Make a world from the Create World screen's choices (or the ones given) and play it. */
+  createWorld(name?: string, seed?: string, values?: Record<string, unknown>): WorldRecord {
+    const w = Worlds.create(name ?? this.draft.name, seed ?? this.draft.seed, cleanSettings(this.worldSettingList, values ?? this.draft.values));
+    this.created.emit(w);
+    this.playWorld(w.id);
+    return w;
+  }
+  /** Play a saved world: it becomes the current world and the game scene opens. */
+  playWorld(id: string): void {
+    const w = Worlds.play(id);
+    if (!w) return;
+    this.play.emit(w);
+    if (this.gameScene) void Game.changeScene(this.gameScene);
+  }
+
+  private newDraft(): void {
+    const values: Record<string, string | number | boolean> = {};
+    for (const s of this.worldSettingList) values[s.id] = s.default;
+    this.draft = { name: "New World", seed: "", values };
+  }
+
+  /** Bring an older single save into the worlds list (see Import Save). Returns the new world, or null. */
+  importOldSave(): WorldRecord | null {
+    if (!this.importSave || !SaveData.has(this.importSave) || Worlds.list().length) return null;
+    const w = Worlds.create(this.title, this.importSeed || "", cleanSettings(this.worldSettingList, {}));
+    SaveData.set(worldDataKey(w.id), SaveData.get(this.importSave, null));
+    SaveData.remove(this.importSave);
+    return w;
+  }
+
+  override _engineStart(): void {
+    Input.captureMouse(false);
+    this.importOldSave();
+    this.settings = { ...DEFAULT_SETTINGS, ...SaveData.get<Partial<GameSettings>>("settings", {}) };
+    Audio.setBusVolume("master", this.settings.volume);
+    if (typeof window === "undefined" || !this.element) return;
+    const el = this.element;
+    el.style.pointerEvents = "auto";
+    const onClick = (e: MouseEvent) => {
+      const t = e.target as HTMLElement;
+      const row = t.closest<HTMLElement>("[data-world]");
+      if (row) {
+        this.picked = row.dataset.world!;
+        if (e.detail >= 2) this.playWorld(this.picked);
+        else this.draw();
+        return;
+      }
+      const ch = t.closest<HTMLElement>("[data-choice]");
+      if (ch) {
+        this.draft.values[ch.dataset.choice!] = ch.dataset.value!;
+        this.draw();
+        return;
+      }
+      const tg = t.closest<HTMLElement>("[data-toggle]");
+      if (tg) {
+        this.draft.values[tg.dataset.toggle!] = !this.draft.values[tg.dataset.toggle!];
+        this.draw();
+        return;
+      }
+      const b = t.closest<HTMLElement>("[data-do]");
+      if (!b) return;
+      this.act(b.dataset.do!);
+    };
+    const onInput = (e: Event) => {
+      const t = e.target as HTMLInputElement;
+      if (t.dataset.field === "name") this.draft.name = t.value;
+      else if (t.dataset.field === "seed") this.draft.seed = t.value;
+      else if (t.dataset.field === "rename") this.renameTo = t.value;
+      else if (t.dataset.slider) {
+        this.draft.values[t.dataset.slider] = Number(t.value);
+        const v = el.querySelector<HTMLElement>(`[data-says="${t.dataset.slider}"]`);
+        const def = this.worldSettingList.find((x) => x.id === t.dataset.slider);
+        if (v && def) v.textContent = settingText(def, Number(t.value));
+      } else if (t.dataset.text) this.draft.values[t.dataset.text] = t.value;
+      else if (t.dataset.set) {
+        const key = t.dataset.set as keyof GameSettings;
+        const sNew = { ...this.settings, [key]: Number(t.value) };
+        sNew.volume = Math.max(0, Math.min(1, sNew.volume));
+        this.settings = sNew;
+        Audio.setBusVolume("master", sNew.volume);
+        SaveData.set("settings", sNew);
+        const v = el.querySelector<HTMLElement>(`[data-value="${key}"]`);
+        if (v) v.textContent = key === "volume" ? `${Math.round(sNew.volume * 100)}%` : key === "sensitivity" ? `${sNew.sensitivity.toFixed(1)}×` : `${sNew.viewDistance} chunks (${sNew.viewDistance * 8} m)`;
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      const typing = (e.target as HTMLElement)?.tagName === "INPUT" && (e.target as HTMLInputElement).type === "text";
+      if (e.code === "Escape" && this.page !== "title") {
+        e.preventDefault();
+        this.page = this.page === "create" || this.page === "rename" || this.page === "delete" ? "worlds" : "title";
+        this.draw();
+      } else if (e.code === "Enter" && typing) {
+        if (this.page === "create") this.act("create");
+        else if (this.page === "rename") this.act("rename-save");
+      }
+    };
+    el.addEventListener("click", onClick);
+    el.addEventListener("input", onInput);
+    window.addEventListener("keydown", onKey);
+    this.off.push(
+      () => el.removeEventListener("click", onClick),
+      () => el.removeEventListener("input", onInput),
+      () => window.removeEventListener("keydown", onKey),
+    );
+    this.draw();
+  }
+  override detachTree(): void {
+    for (const f of this.off.splice(0)) f();
+    super.detachTree();
+  }
+
+  private act(what: string): void {
+    const sel = Worlds.get(this.picked);
+    switch (what) {
+      case "single":
+        this.page = Worlds.list().length ? "worlds" : "create";
+        if (this.page === "create") this.newDraft();
+        if (!sel) this.picked = Worlds.list()[0]?.id ?? "";
+        break;
+      case "settings":
+        this.page = "settings";
+        break;
+      case "back":
+        this.page = this.page === "create" || this.page === "rename" || this.page === "delete" ? "worlds" : "title";
+        if (this.page === "worlds" && !Worlds.list().length) this.page = "title";
+        break;
+      case "new":
+        this.newDraft();
+        this.page = "create";
+        break;
+      case "random":
+        this.draft.seed = randomSeed();
+        break;
+      case "create":
+        this.createWorld();
+        return;
+      case "play":
+        if (sel) this.playWorld(sel.id);
+        return;
+      case "rename":
+        if (!sel) return;
+        this.renameTo = sel.name;
+        this.page = "rename";
+        break;
+      case "rename-save":
+        if (sel) Worlds.rename(sel.id, this.renameTo);
+        this.page = "worlds";
+        break;
+      case "delete":
+        if (sel) this.page = "delete";
+        break;
+      case "delete-yes":
+        if (sel) Worlds.remove(sel.id);
+        this.picked = Worlds.list()[0]?.id ?? "";
+        this.page = Worlds.list().length ? "worlds" : "title";
+        break;
+      case "quit":
+        if (this.quit["listeners"]?.length) this.quit.emit();
+        else if (typeof window !== "undefined") window.close();
+        return;
+    }
+    this.draw();
+  }
+
+  /** Redraw (happens by itself). */
+  draw(): void {
+    const el = this.element;
+    if (!el) return;
+    const focused = (document.activeElement as HTMLInputElement | null)?.dataset?.field;
+    const btn = (what: string, label: string, o: { wide?: boolean; off?: boolean; danger?: boolean } = {}) =>
+      `<button data-do="${what}" ${o.off ? "disabled" : ""} style="width:${o.wide ? 300 : 145}px;margin:5px;padding:11px;border-radius:8px;border:1px solid ${o.danger ? "#ff8a8060" : "#ffffff30"};background:${o.off ? "#1d2230" : o.danger ? "#4a2328" : "#2a3346"};color:${o.off ? "#fff6" : "#fff"};font:600 15px ${FONT};cursor:${o.off ? "default" : "pointer"}">${label}</button>`;
+    // a panel whose middle scrolls when it's taller than the window, with its buttons always in view at the bottom
+    const panel = (head: string, body: string, w = 560, foot = "") => `<div style="width:${w}px;max-width:94vw;max-height:90vh;display:flex;flex-direction:column;padding:22px 28px;border-radius:14px;background:#151a24ee;border:1px solid #ffffff1f;box-shadow:0 20px 60px #0008;box-sizing:border-box">
+      <div style="font:700 22px ${FONT};color:#fff;margin-bottom:12px;text-align:center">${esc(head)}</div>
+      <div style="overflow:auto;min-height:0;padding-right:4px">${body}</div>
+      ${foot ? `<div style="display:flex;flex-wrap:wrap;justify-content:center;margin-top:12px;padding-top:10px;border-top:1px solid #ffffff14">${foot}</div>` : ""}</div>`;
+    const input = (field: string, value: string, ph = "") => `<input type="text" data-field="${field}" value="${esc(value)}" placeholder="${esc(ph)}" style="flex:1;width:100%;box-sizing:border-box;padding:10px 12px;border-radius:8px;border:1px solid #ffffff30;background:#0c0f16;color:#fff;font:15px ${FONT}">`;
+    const label = (t: string) => `<div style="font:600 12px ${FONT};color:#ffffff99;margin:12px 0 5px;letter-spacing:.04em">${esc(t.toUpperCase())}</div>`;
+    let body = "";
+    if (this.page === "title") {
+      body = `<div style="text-align:center">
+        <div style="font:800 64px ${FONT};color:#fff;text-shadow:0 4px 0 #0006,0 0 30px #0008;letter-spacing:.02em">${esc(this.title)}</div>
+        ${this.subtitle ? `<div style="font:600 16px ${FONT};color:#ffd35a;text-shadow:0 2px 0 #0008;margin-top:4px">${esc(this.subtitle)}</div>` : ""}
+        <div style="margin-top:34px;display:flex;flex-direction:column;align-items:center">${btn("single", "Singleplayer", { wide: true })}${btn("settings", "Settings", { wide: true })}${btn("quit", "Quit", { wide: true })}</div>
+      </div>`;
+    } else if (this.page === "worlds") {
+      const list = Worlds.list();
+      if (!list.some((w) => w.id === this.picked)) this.picked = list[0]?.id ?? "";
+      const when = (t: number) => new Date(t).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+      const rows = list
+        .map((w) => {
+          const on = w.id === this.picked;
+          const bits = [w.settings.mode ? settingText(VOXEL_WORLD_SETTINGS[0], w.settings.mode) : "", w.settings.type ? settingText(VOXEL_WORLD_SETTINGS[1], w.settings.type) : ""].filter(Boolean).join(" · ");
+          return `<div data-world="${esc(w.id)}" style="padding:10px 12px;margin-bottom:6px;border-radius:8px;cursor:pointer;background:${on ? "#ffd35a1f" : "#ffffff0a"};border:1px solid ${on ? "#ffd35a" : "#ffffff14"}">
+            <div style="font:600 15px ${FONT};color:#fff">${esc(w.name)}</div>
+            <div style="font:12px ${FONT};color:#ffffff90;margin-top:2px">${esc(bits ? bits + " · " : "")}Seed ${esc(w.seed)} · played ${esc(when(w.played))}</div>
+          </div>`;
+        })
+        .join("");
+      const none = !this.picked;
+      body = panel(
+        "Select World",
+        rows || `<div style="font:14px ${FONT};color:#fff8;text-align:center;padding:20px">No worlds yet.</div>`,
+        560,
+        `${btn("play", "Play", { off: none })}${btn("new", "Create New World")}${btn("rename", "Rename", { off: none })}${btn("delete", "Delete", { off: none, danger: true })}${btn("back", "Back")}`,
+      );
+    } else if (this.page === "create") {
+      const v = this.draft.values;
+      const groups = new Map<string, WorldSetting[]>();
+      for (const s of this.worldSettingList) groups.set(s.group, [...(groups.get(s.group) ?? []), s]);
+      const control = (s: WorldSetting) => {
+        const val = v[s.id] ?? s.default;
+        const hint = s.hint ? `<div style="font:12px ${FONT};color:#ffffff70;margin-top:4px">${esc(s.hint)}</div>` : "";
+        if (s.kind === "choice")
+          return `<div style="margin:8px 0"><div style="font:13px ${FONT};color:#fffc;margin-bottom:5px">${esc(s.label)}</div><div style="display:flex;gap:6px;flex-wrap:wrap">${(s.options ?? [])
+            .map(([k, l]) => `<button data-choice="${esc(s.id)}" data-value="${esc(k)}" style="padding:7px 14px;border-radius:7px;border:1px solid ${val === k ? "#ffd35a" : "#ffffff30"};background:${val === k ? "#ffd35a26" : "#0c0f16"};color:#fff;font:600 13px ${FONT};cursor:pointer">${esc(l)}</button>`)
+            .join("")}</div>${hint}</div>`;
+        if (s.kind === "toggle")
+          return `<div style="margin:8px 0;display:flex;align-items:center;justify-content:space-between"><span style="font:13px ${FONT};color:#fffc">${esc(s.label)}</span><button data-toggle="${esc(s.id)}" style="padding:6px 14px;border-radius:7px;border:1px solid #ffffff30;background:${val ? "#2f6b3e" : "#0c0f16"};color:#fff;font:600 13px ${FONT};cursor:pointer">${val ? "On" : "Off"}</button></div>${hint}`;
+        if (s.kind === "slider")
+          return `<div style="margin:8px 0"><div style="display:flex;justify-content:space-between;font:13px ${FONT};color:#fffc"><span>${esc(s.label)}</span><span data-says="${esc(s.id)}">${esc(settingText(s, val))}</span></div>
+            <input type="range" data-slider="${esc(s.id)}" min="${s.min ?? 0}" max="${s.max ?? 1}" step="${s.step ?? 0.1}" value="${Number(val)}" style="width:100%">${hint}</div>`;
+        return `<div style="margin:8px 0"><div style="font:13px ${FONT};color:#fffc;margin-bottom:5px">${esc(s.label)}</div><input type="text" data-text="${esc(s.id)}" value="${esc(String(val))}" style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:7px;border:1px solid #ffffff30;background:#0c0f16;color:#fff;font:14px ${FONT}">${hint}</div>`;
+      };
+      const sections = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:0 24px">${[...groups].map(([g, list]) => `<div>${label(g)}${list.map(control).join("")}</div>`).join("")}</div>`;
+      body = panel("Create New World", `${label("World name")}<div style="display:flex">${input("name", this.draft.name, "New World")}</div>
+        ${label("Seed")}<div style="display:flex;gap:6px">${input("seed", this.draft.seed, "Leave empty for a random seed")}<button data-do="random" title="Random seed" style="padding:0 14px;border-radius:8px;border:1px solid #ffffff30;background:#2a3346;color:#fff;font:18px ${FONT};cursor:pointer">🎲</button></div>
+        <div style="font:12px ${FONT};color:#ffffff70;margin-top:4px">The same seed always makes the same world. Any words or numbers work.</div>
+        ${sections}`,
+        680,
+        `${btn("create", "Create World")}${btn("back", "Cancel")}`,
+      );
+    } else if (this.page === "rename") {
+      body = panel("Rename World", `<div style="display:flex">${input("rename", this.renameTo)}</div>`, 440, `${btn("rename-save", "Save")}${btn("back", "Cancel")}`);
+    } else if (this.page === "delete") {
+      const w = Worlds.get(this.picked);
+      body = panel("Delete World?", `<div style="font:15px ${FONT};color:#fff;text-align:center;line-height:1.5">'${esc(w?.name ?? "")}' will be lost forever!<br><span style="color:#ffffff90;font-size:13px">(A long time!)</span></div>`, 440, `${btn("delete-yes", "Delete", { danger: true })}${btn("back", "Cancel")}`);
+    } else {
+      const sl = (key: keyof GameSettings, name: string, min: number, max: number, step: number, says: string) => `<div style="margin:12px 0;font:13px ${FONT};color:#fffc">
+        <div style="display:flex;justify-content:space-between"><span>${name}</span><span data-value="${key}">${says}</span></div>
+        <input type="range" data-set="${key}" min="${min}" max="${max}" step="${step}" value="${this.settings[key]}" style="width:100%"></div>`;
+      const st = this.settings;
+      body = panel("Settings", `${sl("volume", "Volume", 0, 1, 0.05, `${Math.round(st.volume * 100)}%`)}${sl("sensitivity", "Mouse sensitivity", 0.2, 3, 0.1, `${st.sensitivity.toFixed(1)}×`)}${sl("viewDistance", "View distance", 2, 16, 1, `${st.viewDistance} chunks (${st.viewDistance * 8} m)`)}`, 420, btn("back", "Done", { wide: true }));
+    }
+    el.innerHTML = `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;user-select:none;background:${this.page === "title" ? "radial-gradient(ellipse at center,#0000 30%,#0007 100%)" : "#0008"}">${body}</div>`;
+    if (focused) {
+      const f = el.querySelector<HTMLInputElement>(`[data-field="${focused}"]`);
+      if (f) {
+        f.focus();
+        f.setSelectionRange(f.value.length, f.value.length);
+      }
+    }
+  }
+}
+
+export default definePlugin({ nodes: [Hotbar, InventoryScreen, PauseMenu, MainMenu] });
