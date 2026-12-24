@@ -24,7 +24,7 @@ export { VoxelPath } from "./path";
  * A "block" is a 1 m block (4 × 4 × 4) with an item you place and mine whole; a "blueprint" is any size.
  */
 /** A material of your own (see defineMaterial). */
-export type MaterialDef = { name: string; color: string; look?: Partial<Look>; tool?: string; tier?: number; drop?: string; item?: string; clear?: boolean; hardness?: number };
+export type MaterialDef = { name: string; color: string; look?: Partial<Look>; tool?: string; tier?: number; drop?: string; item?: string; clear?: boolean; glow?: boolean; hardness?: number };
 /** The game's content file (blocks.json): Loom's blocks, plus materials, ores, rocks and trees. */
 export type ContentFile = {
   version?: number;
@@ -33,7 +33,13 @@ export type ContentFile = {
   ores?: ({ material: string } & { rarity?: number; minY?: number; maxY?: number })[];
   rocks?: ({ material: string } & { size?: number; amount?: number; minY?: number; maxY?: number })[];
   trees?: { wood: string; leaves: string; biomes?: string[]; weight?: number; height?: number; shape?: string }[];
+  /** Generated villages, windmills, watchtowers, wells, ruins and dungeons (see addStructure). */
+  structures?: { kind: string; biomes?: string[]; chance?: number; style?: Record<string, string> }[];
+  /** What's in the structures' chests, by table ("village", "tower", "ruin", "dungeon"). */
+  loot?: Record<string, LootEntry[]>;
 };
+/** One thing a chest may hold: `chance` 0–1 that it's there, and between `min` and `max` of it. */
+export type LootEntry = { item: string; min?: number; max?: number; chance?: number };
 export type BlockDef = { id: string; name: string; kind: "block" | "blueprint"; size: [number, number, number]; cells: number[]; palette: string[]; tool?: string; tier?: number };
 /** Ten pictures of cracks, from a few to many, for the block being mined. */
 function crackStages(): THREE.DataTexture[] {
@@ -71,6 +77,8 @@ import { ATLAS_H, ATLAS_W, buildAtlas } from "./textures";
 import { waterShader } from "./water";
 import { farLand } from "./lod";
 import { ChunkJobs } from "./chunkJobs";
+import { STRUCTURE_KINDS, type LootSpot, type Plan, type Prop, type StructureKind, type StructureStyle, type StylePart } from "./structures";
+import { windmillSails } from "./props";
 import { TREE_TOP } from "./trees";
 import { paintTexture } from "./textures";
 import { HeldItem } from "./held";
@@ -96,6 +104,7 @@ export class VoxelWorld extends Node3D {
     { name: "farDistance", kind: "number" },
     { name: "buildTime", kind: "number" },
     { name: "useWorkers", kind: "boolean" },
+    { name: "windSpeed", kind: "number" },
     { name: "standardWorld", kind: "boolean" },
     { name: "livingWorld", kind: "boolean" },
     { name: "ticksPerSecond", kind: "number" },
@@ -168,7 +177,9 @@ export class VoxelWorld extends Node3D {
   /** Each material's look (see setLook). */
   private looks: Record<number, Look> = Object.fromEntries(Object.entries(DEFAULT_LOOKS).filter(([n]) => MATERIALS[n] !== undefined).map(([n, l]) => [MATERIALS[n], normalizeLook(l)]));
   private lookTable = new THREE.DataTexture(packLooks(this.looks), 256, 2, THREE.RGBAFormat);
-  private palette: Palette = makePalette(this.colors);
+  /** How each material is drawn besides solid (see-through, liquid, glowing): kept when colours change. */
+  private kinds: Record<number, number> = { [MATERIALS.glass]: KIND.clear, [MATERIALS.water]: KIND.liquid, [MATERIALS.fire]: KIND.glow };
+  private palette: Palette = makePalette(this.colors, this.kinds);
   // Block art: the 16 × 16 pictures of every material (textures.ts), and each material's base colour.
   private atlas = new THREE.DataTexture(new Uint8Array(ATLAS_W * ATLAS_H * 4), ATLAS_W, ATLAS_H, THREE.RGBAFormat);
   private baseColors = new THREE.DataTexture(new Float32Array(256 * 4), 256, 1, THREE.RGBAFormat, THREE.FloatType);
@@ -256,6 +267,7 @@ export class VoxelWorld extends Node3D {
     this.update(0);
     this.clock += delta;
     this.waterTime.value = this.clock;
+    for (const o of this.props.values()) o.spinner.rotation.z -= delta * this.windSpeed * Math.PI * 2;
     if (this.fading.length) {
       // Leaves of felled trees fade, a few at a time.
       const leaves = this.treeLeaves();
@@ -328,6 +340,7 @@ export class VoxelWorld extends Node3D {
         }
         this.grid.unloadExcept(new Set(this.shown.keys()));
       }
+      this.refreshProps(cx, cz, r);
       this.queueAt = where;
       this.queueHeading = heading;
       this.queueDirty = false;
@@ -400,6 +413,40 @@ export class VoxelWorld extends Node3D {
     }
     this.updateFar(cx, cz, r);
     if (built) this.sim.resume();
+  }
+
+  /** Moving parts of structures (windmill sails) in view: key → its object and the part that spins. */
+  private props = new Map<string, { root: THREE.Group; spinner: THREE.Object3D }>();
+  private propMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
+  /** How fast windmill sails turn (turns per second). */
+  windSpeed = 0.12;
+  private refreshProps(cx: number, cz: number, r: number) {
+    const gen = this.grid.generator as Partial<{ structuresNear(bx: number, bz: number, blocks: number): Plan[] }>;
+    const want = new Map<string, Prop>();
+    if (gen.structuresNear) {
+      const BPC = CHUNK / 4;
+      for (const plan of gen.structuresNear((cx + 0.5) * BPC, (cz + 0.5) * BPC, (r + 1) * BPC))
+        for (const p of plan.props) {
+          const kx = Math.floor(p.x / CHUNK), kz = Math.floor(p.z / CHUNK);
+          if (Math.abs(kx - cx) <= r + 1 && Math.abs(kz - cz) <= r + 1) want.set(`${p.x},${p.y},${p.z}`, p);
+        }
+    }
+    for (const [k, o] of this.props)
+      if (!want.has(k)) {
+        this.object3d.remove(o.root);
+        (o.root.children[0].children[0] as THREE.Mesh).geometry.dispose();
+        this.props.delete(k);
+      }
+    for (const [k, p] of want) {
+      if (this.props.has(k)) continue;
+      const o = windmillSails(p, this.colors[p.frame] ?? "#6b4f2a", this.colors[p.cloth] ?? "#e8e2d0", this.propMat);
+      this.object3d.add(o.root);
+      this.props.set(k, o);
+    }
+  }
+  /** How many moving structure parts (windmill sails) are drawn now. */
+  get propCount(): number {
+    return this.props.size;
   }
 
   /** The nearest chunk still to make that the workers can do (not made, not asked for, nothing changed near it). */
@@ -806,9 +853,10 @@ export class VoxelWorld extends Node3D {
     const id = this.addMaterial(def.name, def.color);
     this.setColor(id, def.color);
     if (def.look) this.setLook(id, def.look);
-    if (def.clear) {
-      this.palette.kind[id] = KIND.clear;
-      this.palette.clear[id] = 1;
+    if (def.clear || def.glow) {
+      // see-through like glass, or glowing like a lantern (glowing blocks shine but don't burn or spread)
+      this.kinds[id] = def.glow ? KIND.glow : KIND.clear;
+      this.palette = makePalette(this.colors, this.kinds);
       this.jobsStale = true;
     }
     DIG[def.name] = { tool: def.tool ?? "any", tier: def.tier ?? 0, ...(def.drop !== undefined ? { drop: def.drop } : {}), ...(def.hardness !== undefined ? { hardness: def.hardness } : {}) };
@@ -837,13 +885,98 @@ export class VoxelWorld extends Node3D {
     });
     this.extras.trees.push({ wood: materialId(wood), leaves: materialId(leaves), biomes, weight: o.weight ?? 1, ...(o.height ? { height: o.height } : {}), ...(o.shape ? { shape: o.shape as TreeShape } : {}) });
   }
+  /**
+   * Have the world build a kind of structure: "village", "windmill", "watchtower", "well", "ruin" or "dungeon".
+   * { biomes (names; [] = any, for dungeons), chance (0–1 per 96 m region), style: { part: material } } where parts
+   * are wall, frame, roof, floor, foundation, path, glass, fence, light, chest, farmland, crop, water and cloth.
+   * The first kind that fits a region's biome and wins its roll is built there (so list rarer kinds first).
+   */
+  addStructure(kind: string, o: { biomes?: string[]; chance?: number; style?: Record<string, string> } = {}): void {
+    if (!(STRUCTURE_KINDS as readonly string[]).includes(kind)) throw new Error(`There's no structure "${kind}". Kinds: ${STRUCTURE_KINDS.join(", ")}.`);
+    const biomes = (o.biomes ?? (kind === "dungeon" ? [] : ["plains"])).map((b) => {
+      const n = (BIOMES as Record<string, number>)[b];
+      if (n === undefined) throw new Error(`There's no biome "${b}". Biomes: ${Object.keys(BIOMES).join(", ")}.`);
+      return n;
+    });
+    const style: StructureStyle = {};
+    for (const [part, mat] of Object.entries(o.style ?? {})) style[part as StylePart] = materialId(mat);
+    (this.extras.structures ??= []).push({ kind: kind as StructureKind, biomes, chance: Math.max(0, Math.min(1, o.chance ?? 0.2)), style });
+    this.jobsStale = true;
+  }
+  /** What a chest table holds: [{ item, min, max, chance }]. Chests in structures use "village", "tower", "ruin", "dungeon". */
+  defineLoot(table: string, entries: LootEntry[]): void {
+    this.lootTables.set(table, entries.map((e) => ({ item: e.item, min: Math.max(0, e.min ?? 1), max: Math.max(e.min ?? 1, e.max ?? e.min ?? 1), chance: Math.max(0, Math.min(1, e.chance ?? 1)) })));
+  }
+  /** The structures within `metres` of a point: [{ kind, x, y, z }] (their middles, in metres). */
+  structuresNear(position: V3, metres = 200): { kind: string; x: number; y: number; z: number }[] {
+    const gen = this.grid.generator as Partial<{ structuresNear(bx: number, bz: number, blocks: number): Plan[] }>;
+    if (!gen.structuresNear) return [];
+    const B = 4 * VOXEL;
+    return gen
+      .structuresNear(Math.floor(position.x / B), Math.floor(position.z / B), metres / B)
+      .map((p) => ({ kind: p.kind, x: (p.x + 0.5) * B, y: (p.y + 1) * B, z: (p.z + 0.5) * B }))
+      .filter((p) => Math.hypot(p.x - position.x, p.z - position.z) <= metres);
+  }
+  /** The loot spot at a cell (a structure's chest that's still there and not opened yet): its table, or "". */
+  lootAt(cell: V3): string {
+    const spot = this.lootSpot(cell);
+    return spot ? spot.table : "";
+  }
+  /**
+   * Open a structure's chest: what's in it ([{ item, count }], the same for a world and spot every time), and it's
+   * marked opened (saved with the world). [] if there's no unopened chest there.
+   */
+  openLoot(cell: V3): { item: string; count: number }[] {
+    const spot = this.lootSpot(cell);
+    if (!spot) return [];
+    this.looted.add(`${spot.x},${spot.y},${spot.z}`);
+    const out: { item: string; count: number }[] = [];
+    let k = 0;
+    const rnd = () => {
+      let h = (spot.x * 374761393 + spot.z * 668265263 + spot.y * 1442695041 + (k++) * 2246822519 + this.seedNumber()) | 0;
+      h = Math.imul(h ^ (h >>> 13), 1274126177);
+      return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+    };
+    for (const e of this.lootTables.get(spot.table) ?? []) {
+      if (rnd() >= e.chance) continue;
+      const n = e.min + Math.floor(rnd() * (e.max - e.min + 1));
+      // counts are in blocks for materials measured in voxels (a block's worth each), like recipes
+      const unit = Number((Items.get(e.item) as { craftUnit?: unknown }).craftUnit) || 1;
+      if (n > 0) out.push({ item: e.item, count: n * Math.max(1, Math.floor(unit)) });
+    }
+    return out;
+  }
+  private lootTables = new Map<string, Required<LootEntry>[]>();
+  private looted = new Set<string>();
+  private seedNumber(): number {
+    let n = 0;
+    for (let i = 0; i < this.seed.length; i++) n = (Math.imul(n, 31) + this.seed.charCodeAt(i)) | 0;
+    return n;
+  }
+  private lootSpot(cell: V3): LootSpot | null {
+    const gen = this.grid.generator as Partial<{ structuresNear(bx: number, bz: number, blocks: number): Plan[] }>;
+    if (!gen.structuresNear) return null;
+    const bx = Math.floor(Math.floor(cell.x) / 4), by = Math.floor(Math.floor(cell.y) / 4), bz = Math.floor(Math.floor(cell.z) / 4);
+    for (const p of gen.structuresNear(bx, bz, 1))
+      for (const l of p.loot)
+        if (l.x === bx && l.y === by && l.z === bz) {
+          if (this.looted.has(`${l.x},${l.y},${l.z}`)) return null;
+          const chestMat = this.extras.structures?.find((r) => r.kind === p.kind)?.style.chest;
+          if (chestMat !== undefined && this.grid.get(Math.floor(cell.x), Math.floor(cell.y), Math.floor(cell.z)) !== chestMat) return null; // dug out
+          return l;
+        }
+    return null;
+  }
+
   /** The game's own ores, rocks and trees (heights in voxels, biomes as numbers). */
   worldExtras(): WorldExtras {
     return JSON.parse(JSON.stringify(this.extras));
   }
-  /** Make the parts of the world nobody has changed again (after adding ores, rocks or trees). */
+  /** Make the parts of the world nobody has changed again (after adding ores, rocks, trees or structures). */
   regenerate(): void {
     if (!this.started) return;
+    // a fresh generator, so nothing it worked out with the old ores, trees or structures is kept
+    if (this.standardWorld && !this.customGenerator) this.grid.generator = standardGenerator(this.seed, this.heightChunks * CHUNK, this.extras);
     for (const [k, sh] of [...this.shown]) this.drop(k, sh);
     this.grid.unloadExcept(new Set());
     this.ceilings.clear();
@@ -860,7 +993,9 @@ export class VoxelWorld extends Node3D {
     for (const o of d.ores ?? []) this.addOre(o.material, o);
     for (const r of d.rocks ?? []) this.addRock(r.material, r);
     for (const t of d.trees ?? []) this.addTree(t.wood, t.leaves, t);
-    if ((d.ores?.length || d.rocks?.length || d.trees?.length) && this.shown.size) this.regenerate();
+    for (const st of d.structures ?? []) this.addStructure(st.kind, st);
+    for (const [table, entries] of Object.entries(d.loot ?? {})) this.defineLoot(table, entries);
+    if ((d.ores?.length || d.rocks?.length || d.trees?.length || d.structures?.length) && this.shown.size) this.regenerate();
   }
 
   // ---- your own blocks ----
@@ -1302,7 +1437,7 @@ export class VoxelWorld extends Node3D {
   /** Give a material a colour ("#rrggbb"). */
   setColor(material: string | number, color: string): void {
     this.colors[materialId(material)] = color;
-    this.palette = makePalette(this.colors);
+    this.palette = makePalette(this.colors, this.kinds);
     this.artDirty = true;
     this.jobsStale = true;
     for (const k of [...this.shown.keys()]) this.build(k);
@@ -1344,11 +1479,12 @@ export class VoxelWorld extends Node3D {
   }
 
   /** Everything changed, plus the blueprints. Keep it with SaveData. */
-  save(): { world: ReturnType<VoxelGrid["save"]>; blueprints: Blueprint[]; moving: ReturnType<Simulation["save"]> } {
-    return { world: this.grid.save(), blueprints: [...this.blueprints.values()], moving: this.sim.save() };
+  save(): { world: ReturnType<VoxelGrid["save"]>; blueprints: Blueprint[]; moving: ReturnType<Simulation["save"]>; looted: string[] } {
+    return { world: this.grid.save(), blueprints: [...this.blueprints.values()], moving: this.sim.save(), looted: [...this.looted] };
   }
-  load(data: { world?: ReturnType<VoxelGrid["save"]>; blueprints?: Blueprint[]; moving?: ReturnType<Simulation["save"]> } | null | undefined): void {
+  load(data: { world?: ReturnType<VoxelGrid["save"]>; blueprints?: Blueprint[]; moving?: ReturnType<Simulation["save"]>; looted?: string[] } | null | undefined): void {
     if (!data) return;
+    this.looted = new Set(data.looted ?? []);
     this.grid.load(data.world);
     this.sim.load(data.moving);
     for (const b of data.blueprints ?? []) this.importBlueprint(b);

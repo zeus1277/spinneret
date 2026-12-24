@@ -1,6 +1,6 @@
 # Voxel World
 
-<!-- keywords: loading, slow loading, terrain loads slow, workers, background threads, view distance, render distance, far land, horizon, lod, level of detail, chunks loading, pop in, fog, look, looks, texture, pattern, speckle, grain, cracks, bricks, tiles, planks, ores, rocks, granite, marble, tree kinds, new materials, define material, own blocks, custom blocks, blocks.json, define block, loom blocks, send to game, path, paths, curve, curved wall, row, lay in a row, bend, track, rails, road, fence, sweep, survival, creative, tool tier, pickaxe, shovel, ore, iron, coal, inventory, voxel world, tiny voxels, water, lakes, bucket, fire, sand, gravel, falling sand, living world, flowing water, micro voxels, lay of the land, minecraft, dig, build, blueprint, prefab, chisel, shape tools, cylinder, cone, roof, wall, blocks, biomes, world generation, seed, ocean, continents, mountains, rivers, caves, taiga, jungle, savanna, swamp, birch, spruce, dark oak, acacia, tree shapes, cut down tree, fell, chop, logs, sticks, leaves fade, leaf decay, spawn, land near, block art, textures, pixel art, 16x16, mining, break time, hardness, hits, cracks, held item, hand, first person tool, pickaxe model, axe, shovel, punch -->
+<!-- keywords: village, villages, structures, buildings, windmill, watchtower, well, ruin, ruins, dungeon, dungeons, loot, chest, chests, generated buildings, glow, lantern, loading, slow loading, terrain loads slow, workers, background threads, view distance, render distance, far land, horizon, lod, level of detail, chunks loading, pop in, fog, look, looks, texture, pattern, speckle, grain, cracks, bricks, tiles, planks, ores, rocks, granite, marble, tree kinds, new materials, define material, own blocks, custom blocks, blocks.json, define block, loom blocks, send to game, path, paths, curve, curved wall, row, lay in a row, bend, track, rails, road, fence, sweep, survival, creative, tool tier, pickaxe, shovel, ore, iron, coal, inventory, voxel world, tiny voxels, water, lakes, bucket, fire, sand, gravel, falling sand, living world, flowing water, micro voxels, lay of the land, minecraft, dig, build, blueprint, prefab, chisel, shape tools, cylinder, cone, roof, wall, blocks, biomes, world generation, seed, ocean, continents, mountains, rivers, caves, taiga, jungle, savanna, swamp, birch, spruce, dark oak, acacia, tree shapes, cut down tree, fell, chop, logs, sticks, leaves fade, leaf decay, spawn, land near, block art, textures, pixel art, 16x16, mining, break time, hardness, hits, cracks, held item, hand, first person tool, pickaxe model, axe, shovel, punch -->
 
 A world made of tiny voxels, 0.25 m cubes, so a 1 m block is 4 × 4 × 4. The ground and everything you build are made of the same voxels, like *Lay of the Land*. The world comes from a seed and has:
 
@@ -260,6 +260,47 @@ every frame:
 ```
 
 **HeldItem** shows what's in your hand, bottom right in first person: your hand, a pixel-style tool (items with `model` or `tool` "pick", "axe", "shovel" or "stick", in the item's `color`), or a little block of the material with its block art. Put it under the Camera3D, set **World** to the VoxelWorld, and set its `item` each frame. `swing()` swings it once; `mining = True` keeps swinging.
+
+## Villages, windmills and dungeons
+
+The standard world can build structures as it's made, from your own blocks, the same for a seed every time:
+**village** (houses facing a well, dirt paths, farms, lamp posts, a chest), **windmill** (with sails that turn),
+**watchtower** (steps up to a lookout with a chest), **well**, **ruin** (broken walls, a buried chest) and **dungeon**
+(rooms and corridors underground, a chest in each room). None are built until your game asks for them.
+
+In blocks.json:
+
+```json
+"structures": [
+  { "kind": "village", "biomes": ["plains"], "chance": 0.25,
+    "style": { "wall": "planks", "frame": "wood", "roof": "dark_planks", "path": "gravel", "light": "lantern", "chest": "chest" } },
+  { "kind": "windmill", "biomes": ["plains", "savanna"], "chance": 0.15, "style": { "cloth": "white_cloth" } },
+  { "kind": "dungeon", "biomes": [], "chance": 0.4, "style": { "wall": "mossy_cobble", "chest": "chest" } }
+],
+"loot": {
+  "village": [{ "item": "bread", "min": 1, "max": 3 }, { "item": "iron_ingot", "chance": 0.3 }]
+}
+```
+
+- The world is split into 96 m regions. Each may hold one structure on the surface: the first in the list whose biomes
+  fit and whose `chance` comes up (so list rarer kinds first). Dungeons are rolled on their own, underground.
+- **style** says which block each part is made of: wall, frame, roof, floor, foundation, path, glass, fence, light,
+  chest, farmland, crop, water and cloth (the windmill's sails). Anything left out uses a plain default.
+- For lights, make a glowing material (`"glow": true` in `materials`). Don't use fire: it spreads.
+- Trees don't grow through structures, and the ground under them is levelled.
+- **Wind Speed** (turns a second) is how fast windmill sails go.
+
+From a script:
+
+```silk
+$World.add_structure("watchtower", {biomes: ["forest", "taiga"], chance: 0.2, style: {frame: "spruce_log"}})
+$World.define_loot("tower", [{item: "arrow", min: 2, max: 8}])
+var table = $World.loot_at(cell)        # "village", "tower", "ruin", "dungeon" or "" (none, or opened already)
+var items = $World.open_loot(cell)      # [{item, count}]: the same for that chest every time; then it's opened
+var near = $World.structures_near(position, 300)   # [{kind, x, y, z}] in metres
+```
+
+Opened chests are remembered in the world's save. Loot counts for materials (glass, planks…) are in blocks.
 
 ## Your own materials, ores, rocks and trees
 

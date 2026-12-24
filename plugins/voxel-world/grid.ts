@@ -245,4 +245,4 @@ export function flatGenerator(height: number): ChunkGenerator {
 
 export { BIOMES, SEA, type WorldExtras } from "./worldgen";
 export { minecraftGenerator as standardGenerator } from "./worldgen";
-export const emptyExtras = (): import("./worldgen").WorldExtras => ({ ores: [], rocks: [], trees: [] });
+export const emptyExtras = (): import("./worldgen").WorldExtras => ({ ores: [], rocks: [], trees: [], structures: [] });

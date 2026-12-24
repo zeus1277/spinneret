@@ -108,9 +108,18 @@ describe("your own blocks", () => {
   });
 });
 
-import { standardGenerator, emptyExtras, MATERIALS, CHUNK } from "./grid";
+import { standardGenerator, emptyExtras, MATERIALS, CHUNK, materialId } from "./grid";
 
 describe("your own materials and world", () => {
+  it("see-through and glowing materials stay that way when other materials are added", async () => {
+    const { world } = await setup(false);
+    world.defineMaterial({ name: "blue_glass", color: "#3355ff", clear: true });
+    world.defineMaterial({ name: "lantern", color: "#ffcc66", glow: true });
+    world.defineMaterial({ name: "granite", color: "#9a7b6f" }); // (used to forget the two above)
+    const kind = (world as unknown as { palette: { kind: Uint8Array } }).palette.kind;
+    expect(kind[materialId("blue_glass")]).toBe(1); // see-through
+    expect(kind[materialId("lantern")]).toBe(3); // glowing
+  });
   it("a material with a look, how it's dug and an item", async () => {
     const { world } = await setup(false);
     world.defineMaterial({ name: "granite", color: "#9a7b6f", look: { pattern: "speckle", accent: "#4a3a36", amount: 0.5 }, tool: "pick", tier: 1, item: "Granite" });

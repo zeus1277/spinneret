@@ -6,9 +6,9 @@ What's next for the engine, in order. Zeus's own game, Voxel Valley, has its own
 ## Up next
 
 1. **Seeing far in voxel worlds** — done: far land to the horizon, background chunk workers, faster meshing.
-2. **Recipe book** (inventory-ui plugin) — a searchable list of recipes next to the crafting grid; click one to see its
+2. **Recipe book** (inventory-ui plugin) — done: a searchable list of recipes next to the crafting grid; click one to see its
    shape and fill the grid.
-3. **Generated structures** (Voxel World) — villages by biome, ruins, watchtowers, wells and dungeons with loot chests,
+3. **Generated structures** (Voxel World) — done: villages, windmills (turning sails), ruins, watchtowers, wells and dungeons with loot chests,
    built from the game's own blocks and the same for a seed; each game chooses which it wants.
 4. **Particle editor** — design effects (smoke, fire, footprints, sparks, dust) and see them live, saved as reusable
    effect files any game can use, built on the engine's particles and fitting Silk and the voxel world.

@@ -9,6 +9,7 @@
 import { Noise } from "@engine/runtime";
 import { CHUNK, MATERIALS, type ChunkGenerator } from "./grid";
 import { treeShape, TREE_REACH, TREE_SHAPES, TREE_TOP, type TreeShape } from "./trees";
+import { planRegion, REGION, type Plan, type StructureRule } from "./structures";
 
 /** One block is this many voxels across. */
 export const B = 4;
@@ -39,6 +40,8 @@ export type WorldExtras = {
   ores: { material: number; rarity: number; minY: number; maxY: number }[];
   rocks: { material: number; size: number; amount: number; minY: number; maxY: number }[];
   trees: { wood: number; leaves: number; biomes: number[]; weight: number; height?: number; shape?: TreeShape }[];
+  /** Villages, windmills, towers, wells, ruins and dungeons the game wants (none unless it asks). */
+  structures?: StructureRule[];
 };
 
 const hash = (x: number, z: number, s: number) => {
@@ -120,7 +123,7 @@ export function minecraftGenerator(
   seed: string,
   worldHeight = 384,
   extras: WorldExtras = { ores: [], rocks: [], trees: [] },
-): ChunkGenerator & { columnAt(x: number, z: number): { top: number; biome: number } } {
+): ChunkGenerator & { columnAt(x: number, z: number): { top: number; biome: number } } & { structuresNear(bx: number, bz: number, blocks: number): Plan[] } {
   const n = (k: string) => new Noise(`${seed}:${k}`);
   const cont = n("continents"), ero = n("erosion"), ridge = n("ridges"), detail = n("detail");
   const temp = n("temperature"), humid = n("humidity"), riv = n("rivers"), riv2 = n("rivers2");
@@ -250,6 +253,32 @@ export function minecraftGenerator(
     return Math.abs(a) < 0.045 && Math.abs(b) < 0.06;
   };
 
+  // Structures: planned once per region (from the seed), then copied into each chunk they reach.
+  let seedNum = 0;
+  for (let i = 0; i < seed.length; i++) seedNum = (Math.imul(seedNum, 31) + seed.charCodeAt(i)) | 0;
+  const seeded = (x: number, z: number, s: number) => hash(x, z, s + (seedNum & 0xffff) * 977);
+  const rules = extras.structures ?? [];
+  const regions = new Map<number, Plan[]>();
+  const land = (bx: number, bz: number) => column(bx, bz);
+  const plansAt = (rx: number, rz: number): Plan[] => {
+    if (!rules.length) return [];
+    const key = (rx + 1048576) * 2097152 + (rz + 1048576);
+    let p = regions.get(key);
+    if (!p) {
+      p = planRegion(rx, rz, rules, land, seeded, SEA);
+      if (regions.size > 400) regions.clear();
+      regions.set(key, p);
+    }
+    return p;
+  };
+  /** Plans of the regions around a block (and their neighbours: big structures reach over region edges). */
+  const plansNear = (bx: number, bz: number): Plan[] => {
+    const rx = Math.floor(bx / REGION), rz = Math.floor(bz / REGION), out: Plan[] = [];
+    for (let z = rz - 1; z <= rz + 1; z++) for (let x = rx - 1; x <= rx + 1; x++) out.push(...plansAt(x, z));
+    return out;
+  };
+  const keptClear = (bx: number, bz: number) => rules.length > 0 && plansNear(bx, bz).some((p) => p.keepout.some(([x0, z0, x1, z1]) => bx >= x0 && bx <= x1 && bz >= z0 && bz <= z1));
+
   // Trees: one may grow in each CELL × CELL spot, at a random place in it. Trees are made voxel by voxel.
   type Tree = { x: number; z: number; base: number; voxels: Int16Array };
   const trees = new Map<number, Tree | null>();
@@ -260,7 +289,7 @@ export function minecraftGenerator(
     const bx = tx * CELL + Math.floor(hash(tx, tz, 21) * CELL);
     const bz = tz * CELL + Math.floor(hash(tx, tz, 22) * CELL);
     const col = column(bx, bz);
-    const chance = col.height >= SEA ? TREE_CHANCE[col.biome] ?? 0 : 0;
+    const chance = col.height >= SEA && !keptClear(bx, bz) ? TREE_CHANCE[col.biome] ?? 0 : 0;
     if (hash(tx, tz, 23) < chance) {
       const own = extras.trees.filter((k) => k.biomes.includes(col.biome));
       const kinds = own.length
@@ -333,7 +362,30 @@ export function minecraftGenerator(
           if (isLeaves(m) ? was === 0 : was === 0 || isLeaves(was)) out[k] = m;
         }
       }
-  }) as ChunkGenerator & { columnAt(x: number, z: number): { top: number; biome: number } };
+    // Structures: their blocks that fall in this chunk (air clears; later blocks win).
+    if (rules.length)
+      for (const plan of plansNear(bx0 + BC / 2, bz0 + BC / 2)) {
+        const list = plan.byChunk.get(`${cx},${cy},${cz}`);
+        if (!list) continue;
+        for (let i = 0; i < list.length; i += 4) {
+          const lx = (list[i] - bx0) * B, ly = (list[i + 1] - by0) * B, lz = (list[i + 2] - bz0) * B, m = list[i + 3];
+          for (let vy = 0; vy < B; vy++)
+            for (let vz = 0; vz < B; vz++) {
+              const row = lx + (lz + vz) * CHUNK + (ly + vy) * CHUNK * CHUNK;
+              out.fill(m, row, row + B);
+            }
+        }
+      }
+  }) as ChunkGenerator & { columnAt(x: number, z: number): { top: number; biome: number } } & { structuresNear(bx: number, bz: number, blocks: number): Plan[] };
+
+  /** The structures within `blocks` of (bx, bz) (whole regions, so maybe a little farther). */
+  gen.structuresNear = (bx: number, bz: number, blocks: number) => {
+    const out: Plan[] = [];
+    const r = Math.ceil(blocks / REGION);
+    const rx = Math.floor(bx / REGION), rz = Math.floor(bz / REGION);
+    for (let z = rz - r; z <= rz + r; z++) for (let x = rx - r; x <= rx + r; x++) out.push(...plansAt(x, z));
+    return out;
+  };
 
   gen.columnAt = (x: number, z: number) => {
     const c = column(Math.floor(x / B), Math.floor(z / B));
