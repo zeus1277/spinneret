@@ -78,3 +78,30 @@ describe("MainMenu", () => {
     expect(m.worldSettingList.map((s) => s.id)).toEqual(["daylight"]);
   });
 });
+
+import { Node as BaseNode } from "@engine/runtime";
+import { LoadingScreen } from "./main";
+
+describe("LoadingScreen", () => {
+  it("stays up until the world is loaded (and its least time has passed), then fades away and says so", () => {
+    const root = new BaseNode();
+    const world = Object.assign(new BaseNode(), { isLoaded: false, loadProgress: { stage: "Building terrain", done: 3, total: 10, fraction: 0.27 } });
+    world.name = "World";
+    const screen = new LoadingScreen();
+    root.addChild(world);
+    root.addChild(screen);
+    let done = 0;
+    screen.finished.connect(() => done++);
+    const step = (t: number) => (screen as unknown as { _engineProcess(d: number): void })._engineProcess(t);
+    step(2);
+    expect(screen.isOpen).toBe(true);
+    world.isLoaded = true;
+    step(0.2);
+    expect(screen.isOpen).toBe(true); // fading
+    step(0.3);
+    expect(screen.isOpen).toBe(false);
+    expect(done).toBe(1);
+    screen.open();
+    expect(screen.isOpen).toBe(true);
+  });
+});

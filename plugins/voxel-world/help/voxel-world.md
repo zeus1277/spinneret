@@ -1,6 +1,6 @@
 # Voxel World
 
-<!-- keywords: item models, item model, loom items, tool models, held item model, item icons, model block, shaped block, crafting table model, chest model, is ready at, spawn falls, sky, day, night, day night cycle, time of day, sunset, sunrise, moon, stars, clouds, shadows, wind, leaves sway, grass, flowers, plants, effects, particles, break particles, place pop, held item sway, bob, world settings, amplified, world type, biome size, caves amount, apply settings, village, villages, structures, buildings, windmill, watchtower, well, ruin, ruins, dungeon, dungeons, loot, chest, chests, generated buildings, glow, lantern, loading, slow loading, terrain loads slow, workers, background threads, view distance, render distance, far land, horizon, lod, level of detail, chunks loading, pop in, fog, look, looks, texture, pattern, speckle, grain, cracks, bricks, tiles, planks, ores, rocks, granite, marble, tree kinds, new materials, define material, own blocks, custom blocks, blocks.json, define block, loom blocks, send to game, path, paths, curve, curved wall, row, lay in a row, bend, track, rails, road, fence, sweep, survival, creative, tool tier, pickaxe, shovel, ore, iron, coal, inventory, voxel world, tiny voxels, water, lakes, bucket, fire, sand, gravel, falling sand, living world, flowing water, micro voxels, lay of the land, minecraft, dig, build, blueprint, prefab, chisel, shape tools, cylinder, cone, roof, wall, blocks, biomes, world generation, seed, ocean, continents, mountains, rivers, caves, taiga, jungle, savanna, swamp, birch, spruce, dark oak, acacia, tree shapes, cut down tree, fell, chop, logs, sticks, leaves fade, leaf decay, spawn, land near, block art, textures, pixel art, 16x16, mining, break time, hardness, hits, cracks, held item, hand, first person tool, pickaxe model, axe, shovel, punch -->
+<!-- keywords: loading, loading screen, progress, load progress, is loaded, preload, item models, item model, loom items, tool models, held item model, item icons, model block, shaped block, crafting table model, chest model, is ready at, spawn falls, sky, day, night, day night cycle, time of day, sunset, sunrise, moon, stars, clouds, shadows, wind, leaves sway, grass, flowers, plants, effects, particles, break particles, place pop, held item sway, bob, world settings, amplified, world type, biome size, caves amount, apply settings, village, villages, structures, buildings, windmill, watchtower, well, ruin, ruins, dungeon, dungeons, loot, chest, chests, generated buildings, glow, lantern, loading, slow loading, terrain loads slow, workers, background threads, view distance, render distance, far land, horizon, lod, level of detail, chunks loading, pop in, fog, look, looks, texture, pattern, speckle, grain, cracks, bricks, tiles, planks, ores, rocks, granite, marble, tree kinds, new materials, define material, own blocks, custom blocks, blocks.json, define block, loom blocks, send to game, path, paths, curve, curved wall, row, lay in a row, bend, track, rails, road, fence, sweep, survival, creative, tool tier, pickaxe, shovel, ore, iron, coal, inventory, voxel world, tiny voxels, water, lakes, bucket, fire, sand, gravel, falling sand, living world, flowing water, micro voxels, lay of the land, minecraft, dig, build, blueprint, prefab, chisel, shape tools, cylinder, cone, roof, wall, blocks, biomes, world generation, seed, ocean, continents, mountains, rivers, caves, taiga, jungle, savanna, swamp, birch, spruce, dark oak, acacia, tree shapes, cut down tree, fell, chop, logs, sticks, leaves fade, leaf decay, spawn, land near, block art, textures, pixel art, 16x16, mining, break time, hardness, hits, cracks, held item, hand, first person tool, pickaxe model, axe, shovel, punch -->
 
 A world made of tiny voxels, 0.25 m cubes, so a 1 m block is 4 × 4 × 4. The ground and everything you build are made of the same voxels, like *Lay of the Land*. The world comes from a seed and has:
 
@@ -331,6 +331,25 @@ $World.apply_settings({seed: "12345", type: "amplified", biomeSize: 2, caves: 1.
 ```
 
 Anything left out stays as it is. If the world is already showing, it's made again from the new settings.
+
+## Loading before you play
+
+A VoxelWorld builds the area around the player before the game starts, like a block game's "Loading terrain" screen.
+It builds every chunk within **Preload Distance** chunks (0 = 5) from the ground down to two chunks under the lowest
+ground there, and the player's own column all the way down. It builds faster while loading, then waits a few frames so
+the shaders and materials are ready. The rest of the view distance, and caves further down, stream in while you play. You can ask how far along it is:
+
+- `load_progress`: `{stage, done, total, fraction}`. The stage is "Loading blocks", then "Building terrain" (chunks
+  `done` out of `total`), then "Preparing shaders", then "Ready". `fraction` goes from 0 to 1 and never goes backwards.
+- `is_loaded`: true once it's ready. The `loaded` signal fires once, at that moment.
+
+Loading starts again after `apply_settings`. A **LoadingScreen** (Inventory UI) shows all of this as a
+progress bar; you can also check it yourself:
+
+```silk
+when $World.loaded:
+    print("The world is ready")
+```
 
 ## Villages, windmills and dungeons
 

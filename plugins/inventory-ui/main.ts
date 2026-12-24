@@ -1112,4 +1112,105 @@ export class MainMenu extends Control {
   }
 }
 
-export default definePlugin({ nodes: [Hotbar, InventoryScreen, PauseMenu, MainMenu] });
+/** Something with a load progress to show (a VoxelWorld, or a node of your own with the same two members). */
+type Loads = { loadProgress?: { stage: string; done: number; total: number; fraction: number }; isLoaded?: boolean };
+
+/**
+ * A loading screen like a block game's: the game's title, what's being made ("Building terrain 412 / 650"), a
+ * progress bar and a tip, over everything, until the world (any node with `loadProgress` and `isLoaded`, like a
+ * VoxelWorld) is ready. Then it fades away and `finished` fires. While it's up, `is_open` is true: hold the player.
+ */
+export class LoadingScreen extends Control {
+  static override readonly typeName: string = "LoadingScreen";
+  static override props: PropDef[] = [...Control.props, { name: "world", kind: "string" }, { name: "title", kind: "string" }, { name: "tips", kind: "string" }, { name: "minSeconds", kind: "number" }];
+  /** The node whose loading it shows (a VoxelWorld), as a path from here. */
+  world = "../World";
+  /** The heading. */
+  title = "Loading";
+  /** Tips shown one at a time while it loads, separated by | (empty: none). */
+  tips = "";
+  /** It stays up at least this long (seconds), so it doesn't flash. */
+  minSeconds = 0.8;
+  /** The world is ready and the screen has gone. */
+  readonly finished = new Signal<[]>();
+  private _open = true;
+  private shownFor = 0;
+  private fade = 0;
+  private tip = 0;
+  private tipTime = 0;
+  private lastHtml = "";
+
+  constructor() {
+    super();
+    this.anchor = "full";
+    this.processMode = "always";
+  }
+  /** Is it still covering the screen? */
+  get isOpen(): boolean {
+    return this._open;
+  }
+  protected override shown(): boolean {
+    return super.shown() && this._open;
+  }
+  /** Show it again (for example while a new world is made); it goes away by itself when the world is ready. */
+  open(): void {
+    this._open = true;
+    this.shownFor = 0;
+    this.fade = 0;
+    this.applyDisplay();
+  }
+
+  override _engineStart(): void {
+    Input.captureMouse(false);
+    this.applyDisplay();
+    if (this.element) this.element.style.pointerEvents = "auto"; // nothing behind it can be clicked while loading
+    this.draw();
+  }
+  override _engineProcess(delta: number): void {
+    if (!this._open) return;
+    this.shownFor += delta;
+    const w = this.getNode(this.world) as unknown as Loads | null;
+    const p = w?.loadProgress ?? { stage: "Loading", done: 0, total: 1, fraction: 0 };
+    const ready = !!w?.isLoaded && this.shownFor >= this.minSeconds;
+    const tips = this.tips.split("|").map((t) => t.trim()).filter(Boolean);
+    this.tipTime += delta;
+    if (tips.length && this.tipTime > 4) {
+      this.tipTime = 0;
+      this.tip = (this.tip + 1) % tips.length;
+    }
+    if (ready) {
+      this.fade = Math.min(1, this.fade + delta / 0.45);
+      if (this.fade >= 1) {
+        this._open = false;
+        this.applyDisplay();
+        this.finished.emit();
+        return;
+      }
+    }
+    this.draw(p, tips[this.tip] ?? "");
+  }
+
+  /** Redraw (happens by itself). */
+  draw(p = { stage: "Loading", done: 0, total: 1, fraction: 0 }, tip = ""): void {
+    const el = this.element;
+    if (!el || !this._open) return;
+    const pct = Math.round(Math.max(0, Math.min(1, p.fraction)) * 100);
+    const detail = p.stage === "Building terrain" ? `${p.done.toLocaleString()} / ${p.total.toLocaleString()} chunks` : "";
+    const html = `<div style="position:absolute;inset:0;opacity:${1 - this.fade};display:flex;flex-direction:column;align-items:center;justify-content:center;user-select:none;
+      background:#3a2a1c;background-image:linear-gradient(#0009,#000c),repeating-linear-gradient(45deg,#5b4128 0 6px,#4e3722 6px 12px,#634830 12px 18px);">
+      <div style="font:800 46px ${FONT};color:#fff;text-shadow:0 4px 0 #0008;letter-spacing:.02em">${esc(this.title)}</div>
+      <div style="margin-top:26px;font:600 17px ${FONT};color:#fff">${esc(p.stage)}${p.stage === "Ready" ? "" : "…"}</div>
+      <div style="margin-top:12px;width:min(460px,80vw);height:14px;border:2px solid #000;background:#2b2b2b;box-shadow:inset 0 2px 0 #0006">
+        <div style="height:100%;width:${pct}%;background:linear-gradient(#8fe07a,#4fa83c);transition:width .15s linear"></div>
+      </div>
+      <div style="margin-top:8px;font:13px ${FONT};color:#ffffffb0">${pct}%${detail ? " · " + esc(detail) : ""}</div>
+      ${tip ? `<div style="position:absolute;bottom:42px;left:0;right:0;text-align:center;font:italic 14px ${FONT};color:#ffe08ad0">${esc(tip)}</div>` : ""}
+    </div>`;
+    if (html !== this.lastHtml) {
+      el.innerHTML = html;
+      this.lastHtml = html;
+    }
+  }
+}
+
+export default definePlugin({ nodes: [Hotbar, InventoryScreen, PauseMenu, MainMenu, LoadingScreen] });

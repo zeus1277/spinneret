@@ -1,6 +1,6 @@
 # Inventory UI
 
-<!-- keywords: main menu, title screen, worlds, saved worlds, create world, new world, seed, random seed, world settings, game mode, recipe book, recipes, what can i craft, recipe list, see recipes, fill grid, pause menu, pause, escape, settings, volume, mouse sensitivity, view distance, quit, resume, crafting grid, crafting table, 2x2, 3x3, shaped recipe, minecraft crafting, craft, hotbar, inventory screen, inventory ui, bag, backpack, slots, creative, item list, held item, selected slot, number keys, mouse wheel, drag items, stack, split stack, e key, open inventory -->
+<!-- keywords: loading screen, loading bar, progress bar, status bar, loading, main menu, title screen, worlds, saved worlds, create world, new world, seed, random seed, world settings, game mode, recipe book, recipes, what can i craft, recipe list, see recipes, fill grid, pause menu, pause, escape, settings, volume, mouse sensitivity, view distance, quit, resume, crafting grid, crafting table, 2x2, 3x3, shaped recipe, minecraft crafting, craft, hotbar, inventory screen, inventory ui, bag, backpack, slots, creative, item list, held item, selected slot, number keys, mouse wheel, drag items, stack, split stack, e key, open inventory -->
 
 A ready-made **hotbar** and **inventory screen** for any game. They show an **Inventory** node (the engine's bag of items) and use the engine's **Items** for names, stack sizes and pictures.
 
@@ -133,6 +133,26 @@ $MainMenu.add_setting({id: "daylight", label: "Day length (minutes)", group: "Wo
 
 If your game used to keep one save under a single key, set **Import Save** to that key (and **Import Seed** to its
 seed): the first time the menu opens with no worlds, that save becomes a world, so nothing is lost.
+
+## Loading screen
+
+Add a **LoadingScreen** (⏳) to your game scene and point **World** at your VoxelWorld (`../World` by default). It
+covers the screen while the world is being built: your **Title**, what's loading (terrain, then shaders), a green
+progress bar with the percentage and chunk count, and a tip. **Tips** is a list separated by `|`, and **Min Seconds**
+is how long it stays up at least. When the world is ready it fades away and sends `finished`.
+
+Hold your player still while it's up, and take the mouse back when it goes:
+
+```silk
+every frame:
+    if $"../LoadingScreen".is_open:
+        return
+
+when $"../LoadingScreen".finished:
+    Input.capture_mouse(True)
+```
+
+Call `open()` to show it again, for example after changing the world's settings.
 
 ## Pause menu
 

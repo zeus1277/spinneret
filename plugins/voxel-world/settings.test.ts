@@ -79,3 +79,35 @@ describe("is_ready_at", () => {
     expect(w.isReadyAt({ x: 500, y: 12, z: 500 })).toBe(false); // far off: not built
   });
 });
+
+describe("loading before play", () => {
+  it("reports progress through building terrain and preparing shaders, then fires loaded once", () => {
+    const root = new Node3D();
+    const w = new VoxelWorld();
+    w.blocks = "";
+    w.viewDistance = 2;
+    w.farDistance = 0;
+    w.standardWorld = false;
+    root.addChild(w);
+    let fired = 0;
+    w.loaded.connect(() => fired++);
+    (w as unknown as { _engineStart(): void })._engineStart();
+    expect(w.isLoaded).toBe(false);
+    const stages = new Set<string>();
+    let last = 0;
+    for (let i = 0; i < 400 && !w.isLoaded; i++) {
+      (w as unknown as { _engineProcess(d: number): void })._engineProcess(1 / 60);
+      const p = w.loadProgress;
+      stages.add(p.stage);
+      expect(p.fraction).toBeGreaterThanOrEqual(last - 1e-9); // never goes backwards
+      last = p.fraction;
+    }
+    expect(w.isLoaded).toBe(true);
+    // (a fast machine can build every chunk in the first frame, so "Building terrain" may never be seen here)
+    expect(stages.has("Preparing shaders")).toBe(true);
+    expect(w.loadProgress).toMatchObject({ stage: "Ready", fraction: 1 });
+    expect(w.loadProgress.done).toBe(w.loadProgress.total);
+    for (let i = 0; i < 5; i++) (w as unknown as { _engineProcess(d: number): void })._engineProcess(1 / 60);
+    expect(fired).toBe(1);
+  });
+});

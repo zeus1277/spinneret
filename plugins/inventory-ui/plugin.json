@@ -12,6 +12,7 @@
     "Hotbar": "🎒",
     "InventoryScreen": "🗃️",
     "PauseMenu": "⏸️",
-    "MainMenu": "🏠"
+    "MainMenu": "🏠",
+    "LoadingScreen": "⏳"
   }
 }

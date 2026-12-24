@@ -123,6 +123,7 @@ export class VoxelWorld extends Node3D {
     { name: "farDistance", kind: "number" },
     { name: "buildTime", kind: "number" },
     { name: "useWorkers", kind: "boolean" },
+    { name: "preloadDistance", kind: "number" },
     { name: "windSpeed", kind: "number" },
     { name: "wind", kind: "number" },
     { name: "plants", kind: "boolean" },
@@ -328,8 +329,10 @@ export class VoxelWorld extends Node3D {
     if (!this.started) return;
     for (const [k, sh] of [...this.shown]) this.drop(k, sh);
     this.looted.clear();
+    this.restartLoading();
     this.makeGrid();
     this.ceilings.clear();
+    this.floors.clear();
     this.farAt = "";
     this.queueDirty = true;
     this.jobsStale = true;
@@ -338,6 +341,7 @@ export class VoxelWorld extends Node3D {
 
   override _engineStart(): void {
     this.ceilings.clear();
+    this.floors.clear();
     this.farAt = "";
     this.queueAt = "";
     this.jobsStale = true;
@@ -427,7 +431,10 @@ export class VoxelWorld extends Node3D {
    */
   private waitingForContent = false;
   private update(startRadius: number) {
-    if (this.waitingForContent) return;
+    if (this.waitingForContent) {
+      this.progress = { stage: "Loading blocks", done: 0, total: 1, fraction: 0.02 };
+      return;
+    }
     const f = this.followed();
     const at = f ? this.object3d.worldToLocal(f.object3d.getWorldPosition(new THREE.Vector3())) : new THREE.Vector3();
     const size = CHUNK * VOXEL;
@@ -435,7 +442,9 @@ export class VoxelWorld extends Node3D {
     const fx = at.x / size - 0.5, fz = at.z / size - 0.5;
     if (!this.center || Math.abs(fx - this.center.x) > 0.75 || Math.abs(fz - this.center.z) > 0.75) this.center = { x: Math.round(fx), z: Math.round(fz) };
     const { x: cx, z: cz } = this.center;
-    const r = Math.max(1, Math.floor(this.viewDistance));
+    const full = Math.max(1, Math.floor(this.viewDistance));
+    // while loading, only the loading area is built (so it finishes sooner); then out to the full view distance
+    const r = this.preloading ? Math.min(full, Math.max(1, Math.floor(this.preloadDistance) || 5)) : full;
     const look = f ? f.object3d.getWorldDirection(new THREE.Vector3()) : new THREE.Vector3(0, 0, -1);
     if (f && !(f.object3d as THREE.Camera).isCamera) look.multiplyScalar(-1);
     const cam = this.followedCamera();
@@ -497,6 +506,9 @@ export class VoxelWorld extends Node3D {
 
     const now = () => (typeof performance !== "undefined" ? performance.now() : 0);
     const t0 = now();
+    // before the game starts (a loading screen is up) loading may take most of each frame
+    const frameBudget = this.preloading ? Math.max(this.buildTime, 45) : this.buildTime;
+    if (this.jobs) this.jobs.perWorker = this.preloading ? 8 : 4;
     const timed = typeof performance !== "undefined";
     let built = 0;
     // What the workers finished: hand it to the graphics card (as much as fits in the frame's time).
@@ -504,7 +516,7 @@ export class VoxelWorld extends Node3D {
       const done = this.jobs.done;
       let i = 0;
       for (; i < done.length; i++) {
-        if (timed && i > 0 && now() - t0 > this.buildTime) break;
+        if (timed && i > 0 && now() - t0 > frameBudget) break;
         const j = done[i];
         if (this.shown.has(j.key)) continue;
         const [kx, ky, kz] = j.key.split(",").map(Number);
@@ -531,14 +543,15 @@ export class VoxelWorld extends Node3D {
         const [kx, ky, kz] = m.key.split(",").map(Number);
         if (!this.grid.editedNear(kx, ky, kz)) continue; // the workers' job
       }
-      if (!urgent && budget <= 0 && (!timed || now() - t0 > this.buildTime)) break;
+      if (!urgent && budget <= 0 && (!timed || now() - t0 > frameBudget)) break;
       budget--;
       this.build(m.key);
       built++;
-      if (this.jobs && !urgent && timed && now() - t0 > this.buildTime) break;
+      if (this.jobs && !urgent && timed && now() - t0 > frameBudget) break;
     }
     this.updateFar(cx, cz, r);
     if (built) this.sim.resume();
+    if (this.preloading) this.measureLoading(cx, cz, r);
   }
 
   /** Moving parts of structures (windmill sails) in view: key → its object and the part that spins. */
@@ -611,6 +624,77 @@ export class VoxelWorld extends Node3D {
     return null;
   }
   private jobPos = 0;
+
+  /**
+   * Getting ready before play (for a loading screen): the stage ("Loading blocks", "Building terrain", "Preparing
+   * shaders", "Ready"), how many of the chunks around the player are built, and how far along it is (0–1).
+   */
+  get loadProgress(): { stage: string; done: number; total: number; fraction: number } {
+    return { ...this.progress };
+  }
+  /** Is the area around the player built and ready to play? (`loaded` fires once when it is.) */
+  get isLoaded(): boolean {
+    return !this.preloading;
+  }
+  /** The world around the player is built: the game can start. */
+  readonly loaded = new Signal<[]>();
+  /** How far around the player (chunks) must be built before the world counts as loaded (0 = 5, or View Distance if
+   * that's smaller). The rest, and the deep underground away from the player, stream in while you play. */
+  preloadDistance = 0;
+  private preloading = true;
+  private readyFrames = 0;
+  private progress = { stage: "Loading blocks", done: 0, total: 1, fraction: 0 };
+  private measureLoading(cx: number, cz: number, r: number): void {
+    const pr = Math.max(1, Math.min(r, Math.floor(this.preloadDistance) || 5));
+    let total = 0, done = 0;
+    for (let dz = -pr; dz <= pr; dz++)
+      for (let dx = -pr; dx <= pr; dx++) {
+        const ceiling = this.ceilingOf(cx + dx, cz + dz);
+        const floor = this.surfaceFloorOf(cx + dx, cz + dz);
+        for (let cy = 0; cy < this.grid.chunksHigh; cy++) {
+          const key = `${cx + dx},${cy},${cz + dz}`;
+          if (cy * CHUNK > ceiling && !this.grid.isEdited(key)) continue; // empty sky: nothing to build
+          if ((cy + 1) * CHUNK < floor && (dx || dz)) continue; // deep underground streams in while you play (not under you)
+          total++;
+          if (this.shown.has(key)) done++;
+        }
+      }
+    // the terrain counts for 90%; the last 10% is the first frames drawn with it (shaders get made then)
+    if (done < total) {
+      this.readyFrames = 0;
+      this.progress = { stage: "Building terrain", done, total, fraction: (done / Math.max(1, total)) * 0.9 };
+      return;
+    }
+    this.readyFrames++;
+    const SETTLE = 12;
+    this.progress = { stage: "Preparing shaders", done, total, fraction: 0.9 + 0.1 * Math.min(1, this.readyFrames / SETTLE) };
+    if (this.readyFrames >= SETTLE) {
+      this.preloading = false;
+      this.progress = { stage: "Ready", done, total, fraction: 1 };
+      this.loaded.emit();
+    }
+  }
+  private floors = new Map<string, number>();
+  /** How deep loading has to build in this column: two chunks below its lowest ground (-Infinity: all of it). */
+  private surfaceFloorOf(kx: number, kz: number): number {
+    const key = `${kx},${kz}`;
+    let f = this.floors.get(key);
+    if (f !== undefined) return f;
+    const gen = this.grid.generator as Partial<{ columnAt(x: number, z: number): { top: number; biome: number } }>;
+    if (!gen.columnAt) return -Infinity;
+    let low = Infinity;
+    for (let sz = 0; sz <= CHUNK; sz += 8) for (let sx = 0; sx <= CHUNK; sx += 8) low = Math.min(low, gen.columnAt(kx * CHUNK + sx, kz * CHUNK + sz).top);
+    f = Math.min(low, WATER_LEVEL - 8) - CHUNK * 2;
+    if (this.floors.size > 20000) this.floors.clear();
+    this.floors.set(key, f);
+    return f;
+  }
+  /** Start getting ready again (a new world): `loaded` fires again once it's built. */
+  private restartLoading(): void {
+    this.preloading = true;
+    this.readyFrames = 0;
+    this.progress = { stage: "Building terrain", done: 0, total: 1, fraction: 0 };
+  }
 
   /** Background workers that make and shape chunks (null where workers can't run, such as tests). */
   private jobs: ChunkJobs | null = null;
@@ -1238,6 +1322,7 @@ export class VoxelWorld extends Node3D {
     for (const [k, sh] of [...this.shown]) this.drop(k, sh);
     this.grid.unloadExcept(new Set());
     this.ceilings.clear();
+    this.floors.clear();
     this.farAt = "";
     this.queueDirty = true; // everything is missing again
     this.jobsStale = true; // the workers' copy of the world may be out of date too
@@ -1698,6 +1783,7 @@ export class VoxelWorld extends Node3D {
     for (const [k, s] of [...this.shown]) this.drop(k, s);
     this.grid.unloadExcept(new Set());
     this.ceilings.clear();
+    this.floors.clear();
     this.farAt = "";
     this.queueDirty = true;
     if (this.started) this.update(1);
