@@ -6,7 +6,7 @@
  * G move · R rotate · S scale (then X Y Z to lock an axis; click or Enter keeps it, right click or Esc cancels) ·
  * E extrude · I inset · Ctrl+B bevel · Ctrl+R loop cut · M merge · X / Delete delete · Shift+A add · Shift+D copy ·
  * Ctrl+Z / Ctrl+Shift+Z undo / redo · Ctrl+S save. View: middle-drag or Alt+drag orbit, add Shift to pan,
- * wheel zoom, numpad 1 / 3 / 7 front / side / top, Home shows everything.
+ * wheel zoom, numpad 1 / 3 / 7 front / side / top, Home shows everything, Alt+Z see (and select) through the model.
  * Voxel models (Shift+A → Voxel model): in edit mode a click adds, erases or paints cubes with the chosen tool.
  * Paint mode (P): paint straight onto the model; [ and ] change the brush size.
  */
@@ -14,8 +14,10 @@ import { useEffect, useReducer, useRef, useState } from "react";
 import * as THREE from "three";
 import type { FileEditorProps } from "@engine/editor";
 import * as M from "./mesh";
-import { LoomSession, docToText, newDoc, parseDoc, type ModalKind, type Shape, type VoxelTool } from "./session";
-import { applyTransform, exportGLB, geometryOf, materialsFor, materialsOf } from "./export";
+import { LoomSession, docToText, newDoc, parseDoc, sameDoc, type LoomDoc, type LoomObject, type ModalKind, type Shape, type VoxelTool } from "./session";
+import { applyTransform, exportGLB, geometryOf, materialsFor, materialsOf, refreshTexture } from "./export";
+import * as Recovery from "./recovery";
+import type { Texture } from "./texture";
 import type { Cell } from "./voxels";
 import { addToBlocksFile, toGameBlock } from "./game";
 
@@ -46,6 +48,24 @@ const HINT: Record<ModalKind, string> = {
   inset: "Inset: move the mouse toward the middle",
   bevel: "Bevel: move the mouse away from the middle to widen it",
 };
+
+/** A number box you can type in freely: the model follows while it's a real number, and a half-typed one changes nothing. */
+function NumberBox({ value, step, onValue }: { value: number; step: number; onValue(v: number): void }) {
+  const [text, setText] = useState<string | null>(null);
+  return (
+    <input
+      type="number"
+      step={step}
+      value={text ?? value}
+      onChange={(e) => {
+        setText(e.target.value);
+        const v = parseFloat(e.target.value);
+        if (Number.isFinite(v)) onValue(v);
+      }}
+      onBlur={() => setText(null)}
+    />
+  );
+}
 
 /** A simple Blender-like orbit camera. */
 class Orbit {
@@ -99,51 +119,112 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<{ draw(): void; pickAt(x: number, y: number, add: boolean): void; edgeAt(x: number, y: number): [number, number] | null; viewDir(): M.Vec; frame(): void } | null>(null);
   const loopRef = useRef(false);
+  const saveRef = useRef<() => Promise<void>>(async () => {});
+  const toggleXray = () => {
+    xrayRef.current = !xrayRef.current;
+    setXray(xrayRef.current);
+    view.current?.draw();
+  };
   const toolRef = useRef<(kind: ModalKind) => void>(() => {});
-  const saved = useRef("");
+  /** The model as it was last saved, and a fingerprint of the file on disk. */
+  const saved = useRef<LoomDoc | null>(null);
+  const disk = useRef("");
+  const dirty = useRef(false);
+  const saving = useRef<Promise<void>>(Promise.resolve());
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const [rescue, setRescue] = useState<Recovery.Rescue | null>(null);
+  const [xray, setXray] = useState(false);
+  const xrayRef = useRef(false);
 
   // load the file
   useEffect(() => {
     let live = true;
-    readText(path)
-      .catch(() => "")
-      .then((t) => {
+    setError("");
+    setRescue(null);
+    void (async () => {
+      try {
+        // A file that can't be read is an error, never an empty model: saving that would wipe the real one.
+        const text = await readText(path);
+        const doc = text.trim() ? parseDoc(text) : newDoc();
+        const found = await Recovery.find(path, text);
         if (!live) return;
-        try {
-          const doc = t.trim() ? parseDoc(t) : newDoc();
-          saved.current = docToText(doc);
-          setSession(new LoomSession(doc));
-        } catch (e) {
-          setError((e as Error).message);
-        }
-      });
+        const next = new LoomSession(doc);
+        saved.current = next.copy();
+        disk.current = Recovery.fingerprint(text);
+        dirty.current = false;
+        setSession(next);
+        setRescue(found);
+      } catch (e) {
+        if (live) setError(`Couldn't open this model. The file hasn't been touched. ${(e as Error).message}`);
+      }
+    })();
     return () => void (live = false);
   }, [path]);
 
+  const showDirty = (on: boolean) => {
+    if (dirty.current === on) return;
+    dirty.current = on;
+    setDirty(on);
+  };
   useEffect(() => {
     if (!session) return;
-    return session.subscribe(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const rescueCopy = () => {
+      timer = undefined;
+      if (dirty.current) void Recovery.keep(path, { base: disk.current, text: docToText(session.doc), at: Date.now() });
+    };
+    const stop = session.subscribe(() => {
       // only changes to the model count as unsaved (selecting things doesn't)
-      setDirty(docToText(session.doc) !== saved.current);
+      showDirty(!sameDoc(session.doc, saved.current!));
+      if (dirty.current) timer ??= setTimeout(rescueCopy, 3000);
       redraw();
       view.current?.draw();
     });
+    // closing the window or going to another page: ask first, and keep a copy either way
+    const leaving = (e: BeforeUnloadEvent) => {
+      if (!dirty.current) return;
+      rescueCopy();
+      e.preventDefault();
+    };
+    window.addEventListener("beforeunload", leaving);
+    return () => {
+      stop();
+      clearTimeout(timer);
+      rescueCopy();
+      window.removeEventListener("beforeunload", leaving);
+    };
   }, [session]);
 
-  const save = async () => {
+  const saveNow = async () => {
     if (!session) return;
-    const text = docToText(session.doc);
-    await writeText(path, text);
-    saved.current = text;
+    session.settle();
+    const doc = session.copy(), text = docToText(doc);
+    try {
+      const now = await readText(path).catch(() => null);
+      if (now !== null && Recovery.fingerprint(now) !== disk.current && !window.confirm(`${path} was changed outside Loom since you opened it. Save over it with your version?`)) return setStatus("Not saved: the file was changed outside Loom.");
+      setStatus("Saving…");
+      await writeText(path, text);
+    } catch (e) {
+      return setStatus(`⚠ NOT saved: ${(e as Error).message}. Your work is still here; try again.`);
+    }
+    saved.current = doc;
+    disk.current = Recovery.fingerprint(text);
+    showDirty(!sameDoc(session.doc, doc));
+    setRescue(null);
+    void Recovery.forget(path);
     const glb = path.replace(/\.loom$/i, ".glb");
     try {
-      await writeBytes(glb, await exportGLB(session.doc));
+      await writeBytes(glb, await exportGLB(doc));
       setStatus(`Saved, and exported ${glb.split("/").pop()} for your scenes`);
     } catch (e) {
-      setStatus(`Saved, but the .glb couldn't be exported: ${(e as Error).message}`);
+      setStatus(`⚠ Saved, but the .glb couldn't be exported: ${(e as Error).message}`);
     }
-    setDirty(false);
   };
+  /** One save at a time, in order. */
+  const save = () => (saving.current = saving.current.then(saveNow));
+
+  saveRef.current = save;
 
   // the 3D view
   useEffect(() => {
@@ -188,20 +269,63 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
       return { x: ((v.x + 1) / 2) * el.clientWidth, y: ((1 - v.y) / 2) * el.clientHeight, behind: v.z > 1 };
     };
 
+    // What's on the graphics card is kept while the model still uses it and freed as soon as it doesn't. Meshes and
+    // textures are never changed in place, so "the same one" is enough to know nothing changed.
+    const ids = new WeakMap<object, number>();
+    let count = 0;
+    const id = (x: object) => ids.get(x) ?? (ids.set(x, ++count), count);
+    let kept = new Map<string, { value: unknown; free(): void }>(), used = new Map<string, { value: unknown; free(): void }>();
+    const cached = <T,>(key: string, make: () => T, free: (v: T) => void): T => {
+      const have = used.get(key) ?? kept.get(key);
+      if (have) return used.set(key, have), have.value as T;
+      const value = make();
+      used.set(key, { value, free: () => free(value) });
+      return value;
+    };
+    const sweep = () => {
+      for (const [k, v] of kept) if (!used.has(k)) v.free();
+      kept = used;
+      used = new Map();
+    };
+    const shapeKey = (o: LoomObject) => `${id(o.voxels ?? o.mesh)}:${o.smooth}:${o.mirror}`;
+    const geometry = (o: LoomObject) => cached(`shape ${shapeKey(o)}`, () => geometryOf(o), (g) => g.dispose());
+    const materials = (o: LoomObject, live: Texture | null) => {
+      const list = cached(
+        `paint ${o.voxels ? "voxels" : o.texture ? `${id(live ?? o.texture)}:${id(o.mesh)}` : ""} ${JSON.stringify(session.doc.materials)}`,
+        () => materialsFor(session.doc, o, materialsOf(session.doc), live),
+        (l) => {
+          l[0]?.map?.dispose();
+          for (const m of l) m.dispose();
+        },
+      );
+      const map = list[0]?.map as THREE.DataTexture | null;
+      if (live && map) refreshTexture(map, live);
+      return list;
+    };
+
+    let waiting = 0;
+    /** Draw on the next frame (many changes in between are drawn once). */
     const draw = () => {
-      for (const c of [...models.children, ...overlay.children]) {
-        models.remove(c);
-        overlay.remove(c);
-        (c as THREE.Mesh).geometry?.dispose();
-      }
-      const mats = materialsOf(session.doc);
+      if (!waiting && activeRef.current) waiting = requestAnimationFrame(drawNow);
+    };
+    const drawNow = () => {
+      if (waiting) cancelAnimationFrame(waiting);
+      waiting = 0;
+      models.clear();
+      overlay.traverse((c) => {
+        const d = c as THREE.Mesh;
+        if (!d.userData.kept) d.geometry?.dispose();
+        (d.material as THREE.Material | undefined)?.dispose();
+      });
+      overlay.clear();
       session.doc.objects.forEach((o, i) => {
-        const mesh = new THREE.Mesh(geometryOf(o), materialsFor(session.doc, o, mats, i === session.active && session.mode === "paint" ? session.texture() : null));
+        const mesh = new THREE.Mesh(geometry(o), materials(o, i === session.active && session.mode === "paint" ? session.texture() : null));
         applyTransform(mesh, o);
         mesh.userData.index = i;
         models.add(mesh);
         if (i === session.active && session.mode === "object") {
-          const outline = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 30), new THREE.LineBasicMaterial({ color: ORANGE }));
+          const outline = new THREE.LineSegments(cached(`edges ${shapeKey(o)}`, () => new THREE.EdgesGeometry(mesh.geometry, 30), (g) => g.dispose()), new THREE.LineBasicMaterial({ color: ORANGE }));
+          outline.userData.kept = true;
           applyTransform(outline, o);
           overlay.add(outline);
         }
@@ -232,7 +356,7 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
         const lg = new THREE.BufferGeometry();
         lg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
         lg.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-        g.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors: true, depthTest: true })));
+        g.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors: true, depthTest: !xrayRef.current })));
         if (session.selectMode === "vert") {
           const pg = new THREE.BufferGeometry();
           const pc: number[] = [];
@@ -242,14 +366,14 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
           });
           pg.setAttribute("position", new THREE.Float32BufferAttribute(m.verts.flat(), 3));
           pg.setAttribute("color", new THREE.Float32BufferAttribute(pc, 3));
-          g.add(new THREE.Points(pg, new THREE.PointsMaterial({ size: 7, sizeAttenuation: false, vertexColors: true })));
+          g.add(new THREE.Points(pg, new THREE.PointsMaterial({ size: 7, sizeAttenuation: false, vertexColors: true, depthTest: !xrayRef.current })));
         }
         const faces = session.selFaces();
         if (faces.length) {
           const fp: number[] = [];
           for (const f of faces) {
             const v = m.faces[f].v;
-            for (let k = 1; k + 1 < v.length; k++) fp.push(...m.verts[v[0]], ...m.verts[v[k]], ...m.verts[v[k + 1]]);
+            for (const t of M.triangulate(m, v)) for (const k of t) fp.push(...m.verts[v[k]]);
           }
           const fg = new THREE.BufferGeometry();
           fg.setAttribute("position", new THREE.Float32BufferAttribute(fp, 3));
@@ -257,11 +381,26 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
         }
         overlay.add(g);
       }
+      sweep();
       renderer.render(scene, cam);
     };
+    // the graphics card can be taken away for a moment (sleep, a driver update): draw again when it's back
+    const onLost = (e: Event) => e.preventDefault();
+    renderer.domElement.addEventListener("webglcontextlost", onLost);
+    renderer.domElement.addEventListener("webglcontextrestored", draw);
 
     // picking
-    const aim = (x: number, y: number) => ray.setFromCamera(new THREE.Vector2((x / el.clientWidth) * 2 - 1, -(y / el.clientHeight) * 2 + 1), cam);
+    const aim = (x: number, y: number) => {
+      if (waiting) drawNow(); // aim at what's really there now
+      ray.setFromCamera(new THREE.Vector2((x / el.clientWidth) * 2 - 1, -(y / el.clientHeight) * 2 + 1), cam);
+    };
+    /** Can you see this spot, or is the model in front of it? */
+    const inSight = (p: THREE.Vector3) => {
+      if (xrayRef.current) return true;
+      const d = cam.position.distanceTo(p);
+      ray.set(cam.position, p.clone().sub(cam.position).normalize());
+      return !ray.intersectObjects(models.children, false).some((h) => h.distance < d * 0.998 - 1e-4);
+    };
     const activeHit = () => {
       const m = models.children.find((c) => c.userData.index === session.active);
       return m ? ray.intersectObject(m, false)[0] : undefined;
@@ -324,15 +463,13 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
       const mw = objMatrix(session.active);
       const m = o.mesh;
       if (session.selectMode === "vert") {
-        let best = -1, bd = 14;
+        const near: { i: number; d: number; p: THREE.Vector3 }[] = [];
         m.verts.forEach((v, i) => {
-          const s = toScreen(new THREE.Vector3(...v).applyMatrix4(mw));
+          const p = new THREE.Vector3(...v).applyMatrix4(mw), s = toScreen(p);
           const d = Math.hypot(s.x - x, s.y - y);
-          if (!s.behind && d < bd) {
-            bd = d;
-            best = i;
-          }
+          if (!s.behind && d < 14) near.push({ i, d, p });
         });
+        const best = near.sort((a, b) => a.d - b.d).find((c) => inSight(c.p))?.i ?? -1;
         if (best >= 0) session.select("vert", best, add);
         else if (!add) session.selectNone();
       } else if (session.selectMode === "edge") {
@@ -342,8 +479,8 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
       } else {
         const tri: number[] = [], faceOf: number[] = [];
         m.faces.forEach((f, fi) => {
-          for (let k = 1; k + 1 < f.v.length; k++) {
-            tri.push(...m.verts[f.v[0]], ...m.verts[f.v[k]], ...m.verts[f.v[k + 1]]);
+          for (const t of M.triangulate(m, f.v)) {
+            for (const k of t) tri.push(...m.verts[f.v[k]]);
             faceOf.push(fi);
           }
         });
@@ -354,33 +491,39 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
         pm.updateMatrixWorld(true);
         const hit = ray.intersectObject(pm, false)[0];
         g.dispose();
+        (pm.material as THREE.Material).dispose();
         if (hit && hit.faceIndex !== undefined && hit.faceIndex !== null) session.select("face", faceOf[hit.faceIndex], add);
         else if (!add) session.selectNone();
       }
     };
     const edgeAt = (x: number, y: number): [number, number] | null => {
       const o = session.obj();
-      if (!o) return null;
+      if (!o || o.voxels) return null;
+      if (waiting) drawNow();
       const mw = objMatrix(session.active);
-      let best: [number, number] | null = null, bd = 10;
+      const near: { e: [number, number]; d: number; p: THREE.Vector3 }[] = [];
       for (const [a, b] of M.edges(o.mesh)) {
-        const p = toScreen(new THREE.Vector3(...o.mesh.verts[a]).applyMatrix4(mw)), q = toScreen(new THREE.Vector3(...o.mesh.verts[b]).applyMatrix4(mw));
+        const A = new THREE.Vector3(...o.mesh.verts[a]).applyMatrix4(mw), B = new THREE.Vector3(...o.mesh.verts[b]).applyMatrix4(mw);
+        const p = toScreen(A), q = toScreen(B);
         if (p.behind || q.behind) continue;
         const dx = q.x - p.x, dy = q.y - p.y, l2 = dx * dx + dy * dy || 1;
         const t = Math.max(0, Math.min(1, ((x - p.x) * dx + (y - p.y) * dy) / l2));
         const d = Math.hypot(p.x + dx * t - x, p.y + dy * t - y);
-        if (d < bd) {
-          bd = d;
-          best = [a, b];
-        }
+        if (d < 10) near.push({ e: [a, b], d, p: A.lerp(B, t) });
       }
-      return best;
+      return near.sort((a, b) => a.d - b.d).find((c) => inSight(c.p))?.e ?? null;
     };
+    /** The way the camera looks (in edit mode, as the object's own mesh sees it). */
     const viewDir = (): M.Vec => {
       const d = cam.getWorldDirection(new THREE.Vector3());
+      // looking (nearly) straight along an axis, turn exactly round that axis
+      const main = d.toArray().findIndex((x) => Math.abs(x) > 0.999);
+      if (main >= 0) d.setComponent(main, Math.sign(d.getComponent(main))).setComponent((main + 1) % 3, 0).setComponent((main + 2) % 3, 0);
+      if (session.mode === "edit") d.transformDirection(objMatrix(session.active).invert());
       return [d.x, d.y, d.z];
     };
     const frame = () => {
+      drawNow();
       const box = new THREE.Box3().setFromObject(models);
       if (box.isEmpty()) return;
       const s = box.getBoundingSphere(new THREE.Sphere());
@@ -420,7 +563,12 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
           break;
         }
         case "rotate":
-          session.update(-(Math.atan2(y - piv.y, x - piv.x) - Math.atan2(modalStart.y - piv.y, modalStart.x - piv.x)));
+          {
+            // follow the mouse round the middle, whichever side the locked axis is seen from
+            const v = viewDir(), toward = md.axis ? v[{ x: 0, y: 1, z: 2 }[md.axis]] < 0 : false;
+            const a = Math.atan2(y - piv.y, x - piv.x) - Math.atan2(modalStart.y - piv.y, modalStart.x - piv.x);
+            session.update(toward ? -a : a);
+          }
           break;
         case "scale":
           session.update(d1 / d0);
@@ -432,11 +580,13 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
           session.update(Math.max(0.001, (d1 - d0) * perPixel + 0.05));
           break;
         case "extrude": {
-          const n = new THREE.Vector3(...(md.normal ?? [0, 1, 0])).transformDirection(objMatrix(session.active));
-          const a = toScreen(modalStart.world), b = toScreen(modalStart.world.clone().add(n));
-          const sx = b.x - a.x, sy = b.y - a.y, sl = Math.hypot(sx, sy) || 1;
-          const along = ((x - modalStart.x) * sx + (y - modalStart.y) * sy) / sl;
-          session.update((along / sl) * 1);
+          // one step along the normal, as it looks on screen (a scaled object's steps look longer)
+          const tip = new THREE.Vector3(...md.pivot).add(new THREE.Vector3(...(md.normal ?? [0, 1, 0]))).applyMatrix4(objMatrix(session.active));
+          const a = toScreen(modalStart.world), b = toScreen(tip);
+          const sx = b.x - a.x, sy = b.y - a.y, sl = Math.hypot(sx, sy);
+          const step = tip.distanceTo(modalStart.world) / perPixel || 1;
+          // looking straight down the normal there's no "along" on screen: up and down pulls it instead
+          session.update(sl > step * 0.15 ? ((x - modalStart.x) * sx + (y - modalStart.y) * sy) / (sl * sl) : (modalStart.y - y) / step);
           break;
         }
       }
@@ -452,6 +602,7 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
     };
     let mouse = { x: 0, y: 0 };
     let painting = false;
+    let brushAt = { x: 0, y: 0 };
     const onDown = (e: PointerEvent) => {
       el.focus();
       const r = el.getBoundingClientRect();
@@ -473,6 +624,7 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
       }
       if (session.mode === "paint" && e.button === 0 && !e.altKey) {
         painting = paintDown(x, y);
+        brushAt = { x, y };
         el.setPointerCapture(e.pointerId);
         return;
       }
@@ -484,8 +636,14 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
       mouse = { x: e.clientX - r.left, y: e.clientY - r.top };
       if (session.modal) return modalValue(mouse.x, mouse.y);
       if (painting) {
-        const uv = uvAt(mouse.x, mouse.y);
-        if (uv) session.paintAt(uv);
+        // the mouse jumps between moves: paint along the way, so a quick stroke has no gaps
+        const dx = mouse.x - brushAt.x, dy = mouse.y - brushAt.y, n = Math.max(1, Math.min(60, Math.ceil(Math.hypot(dx, dy) / 3)));
+        for (let k = 1; k <= n; k++) {
+          const uv = uvAt(brushAt.x + (dx * k) / n, brushAt.y + (dy * k) / n);
+          if (uv) session.paintAt(uv, k === n);
+        }
+        session.changed();
+        brushAt = { ...mouse };
         return;
       }
       if (!drag) return;
@@ -507,6 +665,12 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
       if (drag && drag.button === 0 && !drag.alt && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4) pickAt(mouse.x, mouse.y, e.shiftKey);
       drag = null;
     };
+    // the system took the mouse away mid-drag: finish cleanly
+    const onGone = () => {
+      if (painting) session.endStroke();
+      painting = false;
+      drag = null;
+    };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       orbit.zoom(e.deltaY);
@@ -521,14 +685,18 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
       };
       if ((e.target as HTMLElement).tagName === "INPUT") return;
       if (session.modal) {
-        if (k === "x" || k === "y" || k === "z") session.setAxis(k);
+        if (k === "x" || k === "y" || k === "z") {
+          session.setAxis(k);
+          modalValue(mouse.x, mouse.y);
+        }
         else if (k === "enter") session.confirm();
         else if (k === "escape") session.cancel();
         else return;
         if (!session.modal) setStatus("");
         return stop();
       }
-      if (mod && k === "s") return stop(), void save();
+      if (mod && k === "s") return stop(), void saveRef.current();
+      if (e.altKey && e.code === "KeyZ") return stop(), toggleXray();
       if (mod && k === "z") return stop(), e.shiftKey ? session.redo() : session.undo();
       if (mod && k === "y") return stop(), session.redo();
       if (mod && k === "r") {
@@ -580,6 +748,7 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
     el.addEventListener("pointerdown", onDown);
     el.addEventListener("pointermove", onMove);
     el.addEventListener("pointerup", onUp);
+    el.addEventListener("pointercancel", onGone);
     el.addEventListener("wheel", onWheel, { passive: false });
     el.addEventListener("keydown", onKey);
     el.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -597,13 +766,19 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
       el.focus();
     };
     return () => {
+      cancelAnimationFrame(waiting);
       ro.disconnect();
       el.removeEventListener("pointerdown", onDown);
       el.removeEventListener("pointermove", onMove);
       el.removeEventListener("pointerup", onUp);
+      el.removeEventListener("pointercancel", onGone);
       el.removeEventListener("wheel", onWheel);
       el.removeEventListener("keydown", onKey);
+      sweep();
+      sweep(); // nothing is in use any more: free it all
+      renderer.domElement.removeEventListener("webglcontextlost", onLost);
       renderer.dispose();
+      renderer.forceContextLoss(); // browsers only allow a few 3D views at once
       el.removeChild(renderer.domElement);
       view.current = null;
     };
@@ -624,14 +799,13 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
       <div className="loom-row">
         <span>{label}</span>
         {[0, 1, 2].map((k) => (
-          <input
-            key={k}
-            type="number"
+          <NumberBox
+            key={`${s!.active} ${k}`}
             step={key === "rotation" ? 15 : 0.1}
             value={num(o[key][k])}
-            onChange={(e) => {
+            onValue={(x) => {
               const v = [...o[key]] as M.Vec;
-              v[k] = Number(e.target.value);
+              v[k] = x;
               s!.setObject({ [key]: v });
             }}
           />
@@ -668,6 +842,33 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
     <div className="loom">
       <style>{CSS}</style>
       {error && <div className="loom-error">{error}</div>}
+      {s && rescue && (
+        <div className="loom-rescue">
+          Spinneret closed before this model was saved. There are unsaved changes from {new Date(rescue.at).toLocaleString()}.
+          <button
+            onClick={() => {
+              try {
+                s.replace(parseDoc(rescue.text));
+                setStatus("Brought back your unsaved changes. Save to keep them, or undo to go back.");
+              } catch (e) {
+                setStatus((e as Error).message);
+              }
+              setRescue(null);
+              host.current?.focus();
+            }}
+          >
+            Bring them back
+          </button>
+          <button
+            onClick={() => {
+              void Recovery.forget(path);
+              setRescue(null);
+            }}
+          >
+            Throw them away
+          </button>
+        </div>
+      )}
       <div className="loom-bar">
         {s && (
           <>
@@ -697,7 +898,7 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
                 <label className="loom-slider" title="How strongly a stroke covers">
                   Strength <input type="range" min={0.05} max={1} step={0.05} value={s.brush.opacity} onChange={(e) => ((s.brush = { ...s.brush, opacity: Number(e.target.value) }), redraw())} />
                 </label>
-                {button("Unwrap", "Lay the model's faces out on the texture again (after changing its shape)", () => s.unwrap())}
+                {button("Unwrap", "Lay the model's faces out on the texture again, evenly. The paint moves with them.", () => s.unwrap())}
                 <span className="loom-sep" />
               </>
             )}
@@ -706,6 +907,7 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
                 {button("Vertex", "Select vertices (1)", () => s.setSelectMode("vert"), s.selectMode === "vert")}
                 {button("Edge", "Select edges (2)", () => s.setSelectMode("edge"), s.selectMode === "edge")}
                 {button("Face", "Select faces (3)", () => s.setSelectMode("face"), s.selectMode === "face")}
+                {button("X-ray", "See and select through the model (Alt+Z)", toggleXray, xray)}
                 <span className="loom-sep" />
               </>
             )}
@@ -856,7 +1058,11 @@ export function LoomEditor({ path, active, readText, writeText, writeBytes, setD
                   onClick={async () => {
                     try {
                       const def = toGameBlock(o.voxels!, { name: send.name || o.name, kind: send.kind, ...(send.kind === "block" ? { tool: send.tool, tier: send.tier } : {}) });
-                      const old = await readText("blocks.json").catch(() => null);
+                      // no blocks.json yet is fine; one that can't be read must not be replaced
+                      const old = await readText("blocks.json").catch((e: Error) => {
+                        if (/\b404\b/.test(e.message)) return null;
+                        throw e;
+                      });
                       await writeText("blocks.json", addToBlocksFile(old, def));
                       setStatus(`Sent "${def.name}" to the game as a ${def.kind}: it's there the next time you press Play.` + (def.warning ? " " + def.warning : ""));
                     } catch (e) {
@@ -923,6 +1129,8 @@ const CSS = `
 .loom-send:hover { background: #378a49; }
 .loom-row select { background: #1d1f24; color: #ddd; border: 1px solid #333; border-radius: 4px; padding: 2px; }
 .loom-error { padding: 8px; background: #5a1f1f; }
+.loom-rescue { padding: 8px; background: #4a3a14; display: flex; gap: 8px; align-items: center; }
+.loom-rescue button { background: #3a3c42; color: #ddd; border: 1px solid #222; border-radius: 4px; padding: 3px 8px; cursor: pointer; }
 `;
 
 export default LoomEditor;

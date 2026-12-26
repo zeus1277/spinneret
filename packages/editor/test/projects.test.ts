@@ -4,7 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { AddressInfo } from "node:net";
-import { createProjectsHandler } from "../vite-plugin-project";
+import { createServer } from "vite";
+import { createProjectsHandler, projectPlugin, writeWhole } from "../vite-plugin-project";
 import { templateFiles } from "../src/projects/templates";
 
 let dir: string;
@@ -159,5 +160,51 @@ describe("examples on the project screen", () => {
     expect(path.basename((await (await post("/__projects/copy-example", { id: "wild-isle" })).json()).path)).not.toBe("Wild Isle");
     expect((await post("/__projects/copy-example", { id: "../x" })).status).toBe(404);
     fs.rmSync(repo, { recursive: true, force: true });
+  });
+});
+
+describe("projects in any folder", () => {
+  it("a project outside the Game Projects folder can load its scripts and plugins once it's opened (and not before)", async () => {
+    const far = fs.mkdtempSync(path.join(os.tmpdir(), "Desk top "));
+    fs.writeFileSync(path.join(far, "project.json"), JSON.stringify({ name: "Far" }));
+    fs.mkdirSync(path.join(far, "scripts"));
+    fs.writeFileSync(path.join(far, "scripts/A.ts"), "export const hello: number = 42;");
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "root-"));
+    const vite = await createServer({ root, configFile: false, logLevel: "silent", server: { port: 0, host: "127.0.0.1" }, plugins: [projectPlugin({ projectsDir: dir })] });
+    try {
+      await vite.listen();
+      const at = `http://127.0.0.1:${(vite.httpServer!.address() as AddressInfo).port}`;
+      const script = `${at}/@fs${far.startsWith("/") ? "" : "/"}${encodeURI(far.split(path.sep).join("/"))}/scripts/A.ts`;
+      expect((await fetch(script)).status).toBe(403);
+      expect((await fetch(`${at}/__projects/open`, { method: "POST", body: JSON.stringify({ path: far }) })).status).toBe(200);
+      const r = await fetch(script);
+      expect(r.status).toBe(200);
+      expect(await r.text()).toContain("42");
+      // after a plugin update, its new code is what runs (not a copy kept from before)
+      const official = path.resolve(__dirname, "../../../plugins/loom/plugin.json");
+      fs.mkdirSync(path.join(far, "plugins/loom"), { recursive: true });
+      fs.copyFileSync(official, path.join(far, "plugins/loom/plugin.json"));
+      fs.writeFileSync(path.join(far, "plugins/loom/uv.ts"), "export const old = true;");
+      const plugin = script.replace("scripts/A.ts", "plugins/loom/uv.ts");
+      expect(await (await fetch(plugin)).text()).toContain("old");
+      expect((await fetch(`${at}/__project/plugins/update`, { method: "POST", body: JSON.stringify({ id: "loom" }) })).status).toBe(200);
+      expect(await (await fetch(plugin)).text()).toContain("smartUnwrap");
+    } finally {
+      await vite.close();
+      fs.rmSync(far, { recursive: true, force: true });
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }, 30000);
+});
+
+describe("saving files", () => {
+  it("is all or nothing: a save that fails leaves the old file whole and nothing lying around", () => {
+    const f = path.join(dir, "model.loom");
+    writeWhole(f, "one");
+    writeWhole(f, "two");
+    expect(fs.readFileSync(f, "utf8")).toBe("two");
+    expect(() => writeWhole(f, { not: "text" } as never)).toThrow();
+    expect(fs.readFileSync(f, "utf8")).toBe("two");
+    expect(fs.readdirSync(dir)).toEqual(["model.loom"]);
   });
 });

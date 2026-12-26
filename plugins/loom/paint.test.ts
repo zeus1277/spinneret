@@ -51,10 +51,10 @@ describe("smart unwrap", () => {
     }
   });
 
-  it("UVs follow faces through moves; changing the shape drops them (unwrap again)", () => {
+  it("UVs follow faces through moves and through changes of shape", () => {
     const m = smartUnwrap(M.cube());
     expect(hasUVs(M.translate(m, [0], [1, 0, 0]))).toBe(true);
-    expect(hasUVs(M.extrudeFaces(m, [0], 1).mesh)).toBe(false);
+    expect(hasUVs(M.extrudeFaces(m, [0], 1).mesh)).toBe(true);
   });
 
   it("evaluate gives each face corner its own vertex with its UV", () => {

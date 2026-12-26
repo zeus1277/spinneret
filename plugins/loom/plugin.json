@@ -1,7 +1,7 @@
 {
   "id": "loom",
   "name": "Loom",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": "Spinneret",
   "description": "A Blender-style 3D modeller inside Spinneret: object and edit mode, vertex/edge/face selection, G/R/S, extrude, inset, loop cut, bevel, merge, mirror, smooth shading and materials. Saves .loom models and a .glb for your scenes.",
   "editor": "loom.tsx",

@@ -61,6 +61,11 @@ export function encode(t: Texture): SavedTexture {
   for (let i = 0; i < t.data.length; i += 0x8000) s += String.fromCharCode(...t.data.subarray(i, i + 0x8000));
   return { w: t.w, h: t.h, rgba: btoa(s) };
 }
+/** Is a saved texture complete (every pixel there, and readable)? */
+export function isWhole(s: SavedTexture): boolean {
+  const bytes = s.w * s.h * 4;
+  return bytes > 0 && s.rgba.length === Math.ceil(bytes / 3) * 4 && !/[^A-Za-z0-9+/=]/.test(s.rgba);
+}
 export function decode(s: SavedTexture): Texture {
   const bin = atob(s.rgba);
   const data = new Uint8ClampedArray(bin.length);

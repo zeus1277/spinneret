@@ -1,10 +1,11 @@
 import { useState } from "react";
-import type { PluginList } from "./plugins";
+import { isNewer, type PluginList } from "./plugins";
 
 type Props = {
   plugins: PluginList | null;
   onToggle(id: string, on: boolean): Promise<void>;
   onAdd(id: string): Promise<void>;
+  onUpdate(id: string): Promise<void>;
   onNew(name: string, author: string): Promise<string>;
   onEdit(path: string): void;
   onHelp(): void;
@@ -15,7 +16,7 @@ type Props = {
  * 🧩 Plugins: the project's plugins (turn on or off, edit), the official library (Add copies one into the
  * project to make it your own), and New plugin.
  */
-export function PluginsWindow({ plugins, onToggle, onAdd, onNew, onEdit, onHelp, onClose }: Props) {
+export function PluginsWindow({ plugins, onToggle, onAdd, onUpdate, onNew, onEdit, onHelp, onClose }: Props) {
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState("");
   const [author, setAuthor] = useState("");
@@ -28,6 +29,8 @@ export function PluginsWindow({ plugins, onToggle, onAdd, onNew, onEdit, onHelp,
   const installed = plugins?.installed ?? [];
   const have = new Set(installed.map((p) => p.id));
   const library = (plugins?.library ?? []).filter((p) => !have.has(p.id));
+  /** The newer official version of a plugin, if this Spinneret has one. */
+  const newer = (p: (typeof installed)[number]) => (plugins?.library ?? []).find((l) => l.id === p.id && isNewer(l.version, p.version));
   const mainFile = (p: (typeof installed)[number]) =>
     `plugins/${p.id}/${p.main ?? Object.values(p.nodes ?? {})[0]?.file ?? "plugin.json"}`;
 
@@ -52,6 +55,15 @@ export function PluginsWindow({ plugins, onToggle, onAdd, onNew, onEdit, onHelp,
                 <b>{p.name}</b> <span className="hint">{p.version}{p.author ? ` · ${p.author}` : ""}</span>
                 {p.description && <div className="hint">{p.description}</div>}
               </div>
+              {newer(p) && (
+                <button
+                  disabled={busy}
+                  title="Put the newer version in this project. Your copy is kept in .plugin-backups"
+                  onClick={() => confirm(`Update ${p.name} from ${p.version} to ${newer(p)!.version}? If you changed its code, those changes won't be in the new version, but your old copy is kept in the project's .plugin-backups folder.`) && run(() => onUpdate(p.id))}
+                >
+                  Update to {newer(p)!.version}
+                </button>
+              )}
               <button onClick={() => onEdit(mainFile(p))} title="Open its code: it's yours to change">Edit</button>
             </div>
           ))}

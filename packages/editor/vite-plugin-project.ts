@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { Plugin } from "vite";
+import { normalizePath, type Plugin } from "vite";
 import { templateFiles, type ProjectType } from "./src/projects/templates";
 import { rewriteRefs } from "./src/files/refs";
 import { createGitRoutes } from "./server/gitRoutes";
@@ -50,6 +50,37 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
     req.on("end", () => resolve(Buffer.concat(chunks)));
     req.on("error", reject);
   });
+}
+
+/**
+ * Write a file all or nothing: the new text goes into a temporary file that then takes the old one's place. If the
+ * computer stops half way (or the disk is full), the old file is still there, whole.
+ */
+export function writeWhole(full: string, body: Buffer | string) {
+  const target = fs.existsSync(full) ? fs.realpathSync(full) : full;
+  const tmp = path.join(path.dirname(target), `.${path.basename(target)}.${process.pid}-${Date.now()}.tmp`);
+  try {
+    const fd = fs.openSync(tmp, "w");
+    try {
+      fs.writeFileSync(fd, body);
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    // Windows refuses while something (a virus scanner, a backup) has the file open: give it a moment
+    for (let i = 0; ; i++) {
+      try {
+        fs.renameSync(tmp, target);
+        return;
+      } catch (e) {
+        if (i >= 10 || !["EPERM", "EACCES", "EBUSY"].includes((e as NodeJS.ErrnoException).code ?? "")) throw e;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30);
+      }
+    }
+  } catch (e) {
+    fs.rmSync(tmp, { force: true });
+    throw e;
+  }
 }
 
 const MIME: Record<string, string> = {
@@ -108,7 +139,7 @@ export function buildEngineTypes(repoRoot = REPO_ROOT): Record<string, string> {
 }
 
 /** HTTP routes that let the editor read and write files inside the project folder (and nowhere else). */
-export function createProjectHandler(projectRoot: string, opts: { repoRoot?: string } = {}) {
+export function createProjectHandler(projectRoot: string, opts: { repoRoot?: string; onCode?: () => void } = {}) {
   const root = path.resolve(projectRoot);
   let typesCache: string | null = null;
   return async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
@@ -160,6 +191,30 @@ export function createProjectHandler(projectRoot: string, opts: { repoRoot?: str
         fs.cpSync(from, to, { recursive: true, filter: (src) => !/(^|[\\/])(node_modules|\.DS_Store)$/.test(src) && !src.endsWith(".test.ts") });
         return send(200, "ok");
       }
+      if (url.pathname === "/__project/plugins/update" && req.method === "POST") {
+        // Put the official plugin's newer version in. The project's own copy may have been changed, so it's kept.
+        const { id } = JSON.parse((await readBody(req)).toString("utf8") || "{}");
+        const from = typeof id === "string" && /^[a-z0-9][a-z0-9_-]*$/i.test(id) ? path.join(opts.repoRoot ?? REPO_ROOT, "plugins", id) : null;
+        if (!from || !fs.existsSync(path.join(from, "plugin.json"))) return send(404, "There's no official plugin with that name");
+        const to = path.join(root, "plugins", id);
+        if (!fs.existsSync(to)) return send(404, "This project doesn't have that plugin");
+        // copy the new one in beside it first: if that fails, nothing has changed
+        const fresh = path.join(root, "plugins", `.${id}-new`);
+        fs.rmSync(fresh, { recursive: true, force: true });
+        fs.cpSync(from, fresh, { recursive: true, filter: (src) => !/(^|[\\/])(node_modules|\.DS_Store)$/.test(src) && !src.endsWith(".test.ts") });
+        const backups = path.join(root, ".plugin-backups");
+        fs.mkdirSync(backups, { recursive: true });
+        const backup = freeName(backups, `${id}-${new Date().toISOString().slice(0, 10)}`);
+        fs.renameSync(to, path.join(backups, backup));
+        try {
+          fs.renameSync(fresh, to);
+        } catch (e) {
+          fs.renameSync(path.join(backups, backup), to);
+          throw e;
+        }
+        opts.onCode?.();
+        return send(200, JSON.stringify({ backup: `.plugin-backups/${backup}` }), "application/json");
+      }
       if (url.pathname === "/__project/info") {
         const pj = path.join(root, "project.json");
         const project = fs.existsSync(pj) ? JSON.parse(fs.readFileSync(pj, "utf8")) : null;
@@ -194,7 +249,7 @@ export function createProjectHandler(projectRoot: string, opts: { repoRoot?: str
           const full = path.join(root, f);
           const before = fs.readFileSync(full, "utf8");
           const after = rewriteRefs(before, relFrom, relTo);
-          if (after !== before) fs.writeFileSync(full, after);
+          if (after !== before) writeWhole(full, after);
         }
         return send(200, JSON.stringify({ path: relTo }), "application/json");
       }
@@ -225,7 +280,7 @@ export function createProjectHandler(projectRoot: string, opts: { repoRoot?: str
         if (req.method === "PUT") {
           const body = await readBody(req);
           fs.mkdirSync(path.dirname(full), { recursive: true });
-          fs.writeFileSync(full, body);
+          writeWhole(full, body);
           return send(200, "ok");
         }
         if (!fs.existsSync(full) || !fs.statSync(full).isFile()) return send(404, "Not found");
@@ -256,7 +311,7 @@ function readProjectJson(dir: string): { name?: string; type?: ProjectType } | n
  * The Project Manager's routes: list/create/open/close projects in the projects folder,
  * and forward /__project/* to whichever project is open.
  */
-export function createProjectsHandler(opts: { projectsDir: string; initialProject?: string; repoRoot?: string }) {
+export function createProjectsHandler(opts: { projectsDir: string; initialProject?: string; repoRoot?: string; onOpen?: (root: string) => void; onCode?: () => void }) {
   const dir = path.resolve(opts.projectsDir);
   fs.mkdirSync(dir, { recursive: true });
   const recentPath = path.join(dir, RECENT_FILE);
@@ -277,7 +332,8 @@ export function createProjectsHandler(opts: { projectsDir: string; initialProjec
   };
   const open = (root: string) => {
     current = path.resolve(root);
-    handler = createProjectHandler(current, { repoRoot: opts.repoRoot });
+    opts.onOpen?.(current);
+    handler = createProjectHandler(current, { repoRoot: opts.repoRoot, onCode: opts.onCode });
     remember(current);
   };
   if (opts.initialProject && readProjectJson(opts.initialProject)) open(opts.initialProject);
@@ -388,7 +444,17 @@ export function projectPlugin(opts: { projectsDir: string; initialProject?: stri
       return { server: { fs: { allow } } };
     },
     configureServer(server) {
-      server.middlewares.use(createProjectsHandler({ ...opts, repoRoot: repo }));
+      // A project can be in any folder: once you open it, its scripts and plugins may be loaded too.
+      const allow = server.config.server.fs.allow;
+      const onOpen = (root: string) => {
+        const p = normalizePath(root);
+        if (!allow.includes(p)) allow.push(p);
+      };
+      // A plugin was swapped for another version: forget its compiled code, or the old one would keep running.
+      const onCode = () => {
+        for (const env of Object.values(server.environments)) env.moduleGraph.invalidateAll();
+      };
+      server.middlewares.use(createProjectsHandler({ ...opts, repoRoot: repo, onOpen, onCode }));
     },
   };
 }

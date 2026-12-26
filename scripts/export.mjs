@@ -23,6 +23,32 @@ function listScripts(dir, rel = "scripts") {
   return out;
 }
 
+/** Every file of a plugin that a module of it needs (following its own imports). */
+function reach(dir, entries) {
+  const seen = new Set();
+  const visit = (file) => {
+    const hit = [file, ...[".ts", ".tsx", ".js", ".silk", "/index.ts"].map((e) => file + e)].find((f) => fs.existsSync(f) && fs.statSync(f).isFile());
+    if (!hit || seen.has(hit) || !hit.startsWith(dir + path.sep)) return;
+    seen.add(hit);
+    for (const m of fs.readFileSync(hit, "utf8").matchAll(/(?:from|import)\s*\(?\s*["'](\.{1,2}\/[^"']+)["']/g)) visit(path.resolve(path.dirname(hit), m[1]));
+  };
+  for (const e of entries) visit(path.join(dir, e));
+  return seen;
+}
+
+/** A plugin's scripts for a game. The code of its editor tools (like Loom's window) stays out, unless the game uses it too. */
+function pluginScripts(project, p) {
+  const all = listScripts(project, `plugins/${p.id}`);
+  if (!p.editor) return all;
+  const dir = path.join(project, "plugins", p.id);
+  const editor = reach(dir, [p.editor]);
+  const game = reach(dir, [p.main, ...Object.values(p.nodes ?? {}).map((n) => n.file)].filter(Boolean));
+  return all.filter((s) => {
+    const full = path.join(project, s);
+    return game.has(full) || !editor.has(full);
+  });
+}
+
 const escapeHtml = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 function copyDir(from, to) {
@@ -48,7 +74,7 @@ export async function exportProject(projectDir, outDir) {
       return fs.existsSync(mf) ? { ...JSON.parse(fs.readFileSync(mf, "utf8")), id } : null;
     })
     .filter(Boolean);
-  const scripts = [...listScripts(project), ...plugins.flatMap((p) => listScripts(project, `plugins/${p.id}`))];
+  const scripts = [...listScripts(project), ...plugins.flatMap((p) => pluginScripts(project, p))];
   const imports = scripts
     .map((s, i) => `import * as s${i} from ${JSON.stringify(path.join(project, s).split(path.sep).join("/"))};`)
     .join("\n");
@@ -124,7 +150,14 @@ loadPlugins(${JSON.stringify(plugins)}, async (p) => {
       logLevel: "warn",
       configFile: false,
       plugins: [silkPlugin()],
-      resolve: { alias: { "@engine/runtime": runtimeEntry } },
+      // a game's own code can use three.js wherever its folder is: it shares the engine's copy
+      resolve: {
+        alias: [
+          { find: "@engine/runtime", replacement: runtimeEntry },
+          { find: /^three\/addons\//, replacement: path.join(repo, "node_modules/three/examples/jsm").split(path.sep).join("/") + "/" },
+          { find: /^three$/, replacement: path.join(repo, "node_modules/three/build/three.module.js") },
+        ],
+      },
       server: { fs: { allow: [tmp, project, repo] } },
       build: { outDir: out, emptyOutDir: true, assetsDir: "engine" },
     });

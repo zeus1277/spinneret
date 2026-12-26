@@ -31,13 +31,19 @@ export function geometryOf(o: LoomObject): THREE.BufferGeometry {
   return g;
 }
 
+/** Copy the painting into its three.js texture again (after a brush stroke moved on). */
+export function refreshTexture(tex: THREE.DataTexture, t: Texture) {
+  const data = tex.image.data as Uint8Array, row = t.w * 4;
+  for (let y = 0; y < t.h; y++) data.set(t.data.subarray((t.h - 1 - y) * row, (t.h - y) * row), y * row);
+  tex.needsUpdate = true;
+}
+
 /** A painted texture as a three.js texture (its rows turned over: three.js and glTF start at the bottom-left of v). */
 export function textureOf(o: LoomObject, live?: Texture | null): THREE.DataTexture | null {
   if (!o.texture) return null;
   const t = live ?? decode(o.texture);
-  const data = new Uint8Array(t.data.length), row = t.w * 4;
-  for (let y = 0; y < t.h; y++) data.set(t.data.subarray((t.h - 1 - y) * row, (t.h - y) * row), y * row);
-  const tex = new THREE.DataTexture(data, t.w, t.h, THREE.RGBAFormat);
+  const tex = new THREE.DataTexture(new Uint8Array(t.data.length), t.w, t.h, THREE.RGBAFormat);
+  refreshTexture(tex, t);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.magFilter = THREE.NearestFilter;
   tex.needsUpdate = true;

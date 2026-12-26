@@ -1,3 +1,5 @@
+import { updatePlugin } from "./plugins/plugins";
+import { EditorBoundary } from "./plugins/EditorBoundary";
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Autoload, DisplaySettings, InputMap, Node } from "@engine/runtime";
 import { deserializeScene, serializeScene } from "@engine/runtime";
@@ -177,6 +179,11 @@ export function App({ store, tabs, project, anim, log }: AppProps) {
   /** Open Help (optionally at a page, e.g. "ref-Sprite2D"); null = closed. */
   const [help, setHelp] = useState<{ page?: string } | null>(null);
 
+  /** Ask before leaving anything unsaved behind: the scene, or any open file (scripts, pictures, Loom models). */
+  const mayLeave = () => {
+    const unsaved = [...(dirty ? ["this scene"] : []), ...tabs.getState().dirty];
+    return !unsaved.length || confirm(`Leave without saving ${unsaved.join(", ")}?`);
+  };
   const closeTab = async (path: string) => {
     if (tabs.getState().dirty.has(path) && !confirm(`Close ${path} without saving your changes?`)) return;
     tabs.close(path);
@@ -256,7 +263,7 @@ export function App({ store, tabs, project, anim, log }: AppProps) {
       void project.writeText(file, JSON.stringify({ version: 1, root }, null, 2) + "\n").then(() => project.openFile(file));
     },
     backToProjects: () => {
-      if (dirty && !confirm("Leave without saving this scene?")) return;
+      if (!mayLeave()) return;
       closeProject();
     },
     exportGame: () => setHelp({ page: "guide-export" }),
@@ -289,7 +296,7 @@ export function App({ store, tabs, project, anim, log }: AppProps) {
           className="brand"
           title="Back to the Project Manager"
           onClick={() => {
-            if (dirty && !confirm("Leave without saving this scene?")) return;
+            if (!mayLeave()) return;
             closeProject();
           }}
         >
@@ -388,6 +395,7 @@ export function App({ store, tabs, project, anim, log }: AppProps) {
                 return (
                   <div key={p} className="center-page" style={{ display: active === p ? "block" : "none" }}>
                     <Suspense fallback={<div className="hint">Loading {ed.name}…</div>}>
+                      <EditorBoundary name={ed.name}>
                       <Editor
                         path={p}
                         active={active === p}
@@ -397,6 +405,7 @@ export function App({ store, tabs, project, anim, log }: AppProps) {
                         setDirty={(d) => tabs.setDirty(p, d)}
                         openFile={project.openFile}
                       />
+                      </EditorBoundary>
                     </Suspense>
                   </div>
                 );
@@ -445,6 +454,11 @@ export function App({ store, tabs, project, anim, log }: AppProps) {
           plugins={project.plugins}
           onToggle={(id, on) => project.setPluginEnabled(id, on)}
           onAdd={(id) => project.addPlugin(id)}
+          onUpdate={async (id) => {
+            if (!mayLeave()) return;
+            await updatePlugin(id);
+            location.reload(); // its new code loads with the page
+          }}
           onNew={(name, author) => project.newPlugin(name, author)}
           onEdit={(path) => {
             project.openFile(path);

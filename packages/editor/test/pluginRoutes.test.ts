@@ -55,4 +55,19 @@ describe("plugin routes", () => {
     const bad = await fetch(`${base}/__project/plugins/add`, { method: "POST", body: JSON.stringify({ id: "../../etc" }) });
     expect(bad.status).toBe(404);
   });
+  it("updates a plugin to the official version and keeps the project's old copy", async () => {
+    const post = (what: string, id: string) => fetch(`${base}/__project/plugins/${what}`, { method: "POST", body: JSON.stringify({ id }) });
+    expect((await post("update", "junk")).status).toBe(404); // not an official one
+    const file = path.join(dir, "plugins/block-world/main.ts");
+    const official = fs.readFileSync(file, "utf8");
+    fs.writeFileSync(file, "// mine");
+    for (let i = 0; i < 2; i++) {
+      const r = await post("update", "block-world");
+      expect(r.status).toBe(200);
+      const { backup } = (await r.json()) as { backup: string };
+      expect(fs.readFileSync(path.join(dir, backup, "main.ts"), "utf8")).toBe(i ? official : "// mine");
+      expect(fs.readFileSync(file, "utf8")).toBe(official);
+    }
+    expect((await post("update", "../../etc")).status).toBe(404);
+  });
 });

@@ -1,16 +1,24 @@
 # Loom
 
-<!-- keywords: item model, block model, tool model, loom, model, modelling, modeling, 3d model, blender, mesh, extrude, inset, bevel, loop cut, vertex, edge, face, glb, prop, low poly, send to game, export to game, game block, blocks.json, voxel, voxels, magicavoxel, vox, goxel, palette, paint, texture, uv, unwrap, brush -->
+<!-- keywords: item model, block model, tool model, loom, model, modelling, modeling, 3d model, blender, mesh, extrude, inset, bevel, loop cut, vertex, edge, face, glb, prop, low poly, send to game, export to game, game block, blocks.json, voxel, voxels, magicavoxel, vox, goxel, palette, paint, texture, uv, unwrap, brush, recover, crash, unsaved, autosave, x-ray, xray -->
 
 A Blender-style 3D modeller inside Spinneret. Make props, items, machine parts and buildings without leaving the editor. Turn Loom on in 🧩 **Plugins**, then use **Plugins → Loom → New model…** (or open any `.loom` file).
 
 Saving (**Ctrl+S**) writes the `.loom` model and a `.glb` beside it. Drag the `.glb` into a 3D scene (it becomes a **ModelInstance3D**), and save the model again whenever you change it.
+
+### Your work is looked after
+
+- **Saving is all or nothing.** If a save fails (a full disk, say), Loom tells you, the old file stays whole, and your work stays open.
+- **If Spinneret closes before you saved**, open the model again: Loom offers to bring your unsaved changes back. It keeps a copy a few seconds after each change.
+- If the file was **changed outside Loom** (a pull from GitHub, another window), saving asks before writing over it.
+- **Undo** goes back 200 steps, even in big painted models, and brings your selection back too.
 
 ## Moving round the view
 
 - **Middle-drag**, or **Alt + drag**, orbits round the model. Add **Shift** to pan.
 - The **wheel** zooms.
 - **Numpad 1 / 3 / 7** show the front, side and top. **Home** shows everything.
+- **Alt+Z** (or **X-ray** on the toolbar in edit mode) shows vertices and edges through the model, so you can select the ones at the back. Without it you only select what you can see.
 
 ## Object mode and edit mode
 
@@ -25,7 +33,7 @@ Saving (**Ctrl+S**) writes the `.loom` model and a `.glb` beside it. Drag the `.
 | **G / R / S** | Move, rotate, scale the selection. Then **X / Y / Z** locks an axis. **Click** or **Enter** keeps it, **right click** or **Esc** cancels. |
 | **E** | Extrude the selected faces, then move the mouse to pull them out. |
 | **I** | Inset: a smaller face inside each selected face. Move the mouse toward the middle. |
-| **Ctrl+B** | Bevel the selected edges: move the mouse to widen. |
+| **Ctrl+B** | Bevel the selected edges: move the mouse to widen. It stops before a face would shrink away. |
 | **Ctrl+R** | Loop cut: click an edge, and a loop is cut across the ring of faces it's on. |
 | **M** | Merge the selected vertices at their middle. |
 | **X / Delete** | Delete the selected faces (or the faces of the selected vertices or edges). |
@@ -89,7 +97,7 @@ Paint colours and details straight onto a model (not voxel models; use their Pai
 3. Choose the colour, **Size** (also **[** and **]**), **Hard** (a sharp or soft edge) and **Strength** on the toolbar.
 4. Each stroke is one undo step. **P** or **Tab** leaves paint mode.
 
-If you change the shape after painting (extrude, add faces), press **Unwrap** in paint mode to lay the faces out again. The painting stays, but parts of it may land in new places, so it's easiest to finish the shape first. Moving, rotating and scaling don't need a new unwrap.
+You can keep changing the shape after painting. Extruding, insetting, bevelling, cutting and the rest keep the paint where it is. New faces start with the paint from the edge they came from, and they get their own room on the texture the next time you go into paint mode. **Unwrap** lays all the faces out again evenly (good after scaling parts of a model a lot), and the paint moves with them.
 
 The texture is saved inside the `.loom`, and the `.glb` gets it as an image on the model's materials.
 

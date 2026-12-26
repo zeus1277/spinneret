@@ -9,7 +9,7 @@ import * as V from "./voxels";
 import type { Cell, VoxelData } from "./voxels";
 import * as T from "./texture";
 import type { SavedTexture, Texture } from "./texture";
-import { hasUVs, smartUnwrap } from "./uv";
+import { cramped, hasUVs, movePaint, padEdges, smartUnwrap } from "./uv";
 
 export type Material = { name: string; color: string; roughness: number; metalness: number };
 export type LoomObject = {
@@ -58,23 +58,36 @@ export function parseDoc(text: string): LoomDoc {
   }
   const d = j as Partial<LoomDoc>;
   if (!d || !Array.isArray(d.objects)) throw bad("it has no list of objects");
+  if (typeof d.version === "number" && d.version > 1) throw new Error("This model was made with a newer Loom. Update Spinneret to open it.");
   if (!Array.isArray(d.materials) || !d.materials.length) throw bad("it has no materials");
   for (const o of d.objects) {
     if (typeof o?.name !== "string" || !isVec(o.position) || !isVec(o.rotation) || !isVec(o.scale)) throw bad("an object is missing its name or transform");
     if (!Array.isArray(o.mesh?.verts) || !Array.isArray(o.mesh?.faces) || !o.mesh.verts.every(isVec)) throw bad(`"${o.name}" has no proper mesh`);
     for (const f of o.mesh.faces) if (!Array.isArray(f?.v) || !f.v.every((x) => Number.isInteger(x) && x >= 0 && x < o.mesh.verts.length)) throw bad(`"${o.name}" has a face that points nowhere`);
-    if (o.texture !== undefined && (!Number.isInteger(o.texture?.w) || !Number.isInteger(o.texture?.h) || typeof o.texture?.rgba !== "string")) throw bad(`"${o.name}" has a broken texture`);
-    if (o.voxels !== undefined && (typeof o.voxels?.size !== "number" || !Array.isArray(o.voxels.palette) || typeof o.voxels.cells !== "object")) throw bad(`"${o.name}" has broken voxels`);
+    if (o.texture !== undefined && (!Number.isInteger(o.texture?.w) || !Number.isInteger(o.texture?.h) || typeof o.texture?.rgba !== "string" || !T.isWhole(o.texture))) throw bad(`"${o.name}" has a broken texture`);
+    if (o.voxels !== undefined && (typeof o.voxels?.size !== "number" || !Array.isArray(o.voxels.palette) || !(o.voxels.size > 0) || !o.voxels.cells || typeof o.voxels.cells !== "object")) throw bad(`"${o.name}" has broken voxels`);
   }
+  const num = (v: unknown, or: number) => (typeof v === "number" && Number.isFinite(v) ? v : or);
+  const count = d.materials.length;
+  /** Leave out what can't be drawn: collapsed faces, UVs that don't fit, materials that don't exist. */
+  const repair = (m: Mesh): Mesh => {
+    const faces = m.faces.map((f) => ({
+      v: f.v,
+      mat: Number.isInteger(f.mat) && f.mat >= 0 && f.mat < count ? f.mat : 0,
+      ...(Array.isArray(f.uv) && f.uv.length === f.v.length && f.uv.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)) ? { uv: f.uv } : {}),
+    }));
+    const fixed = { verts: m.verts, faces };
+    return faces.some((f) => f.v.length < 3 || new Set(f.v).size !== f.v.length) ? M.compact(fixed) : M.clone(fixed);
+  };
   return {
     version: 1,
-    materials: d.materials.map((m) => ({ name: String(m.name ?? "Material"), color: String(m.color ?? "#c8c8c8"), roughness: Number(m.roughness ?? 0.6), metalness: Number(m.metalness ?? 0) })),
+    materials: d.materials.map((m) => ({ name: String(m.name ?? "Material"), color: String(m.color ?? "#c8c8c8"), roughness: num(m.roughness, 0.6), metalness: num(m.metalness, 0) })),
     objects: d.objects.map((o) => ({
       name: o.name,
       position: [...o.position] as Vec,
       rotation: [...o.rotation] as Vec,
       scale: [...o.scale] as Vec,
-      mesh: M.clone(o.mesh),
+      mesh: repair(o.mesh),
       mirror: !!o.mirror,
       smooth: !!o.smooth,
       ...(o.texture ? { texture: { w: o.texture.w, h: o.texture.h, rgba: o.texture.rgba } } : {}),
@@ -84,14 +97,33 @@ export function parseDoc(text: string): LoomDoc {
 }
 export const docToText = (d: LoomDoc) => JSON.stringify(d);
 
-type Modal = { kind: ModalKind; axis: Axis; before: string; base: LoomDoc; pivot: Vec; viewAxis: Vec; normal?: Vec; faces?: number[]; verts?: number[]; edges?: [number, number][]; value: unknown };
+/**
+ * One step of undo. Meshes, textures and voxels are never changed in place (tools make new ones), so a step only
+ * holds on to the old ones: keeping 200 steps of a big painted model costs next to nothing.
+ */
+type Snap = { doc: LoomDoc; active: number; selectMode: SelectMode; sel: Selection };
+type Selection = { verts: Set<number>; edges: Set<string>; faces: Set<number> };
+const copyDoc = (d: LoomDoc): LoomDoc => ({ version: d.version, materials: d.materials.map((m) => ({ ...m })), objects: d.objects.map((o) => ({ ...o })) });
+const noSel = (): Selection => ({ verts: new Set(), edges: new Set(), faces: new Set() });
+const HISTORY = 200;
+
+/** Are two models the same? (Quick: it compares which meshes and textures they use, not every number in them.) */
+export function sameDoc(a: LoomDoc, b: LoomDoc): boolean {
+  const same = (x: object, y: object) => {
+    const p = x as Record<string, unknown>, q = y as Record<string, unknown>;
+    return [...new Set([...Object.keys(p), ...Object.keys(q)])].every((k) => p[k] === q[k] || (isVec(p[k]) && isVec(q[k]) && (p[k] as Vec).every((v, i) => v === (q[k] as Vec)[i])));
+  };
+  return a.materials.length === b.materials.length && a.objects.length === b.objects.length && a.materials.every((m, i) => same(m, b.materials[i])) && a.objects.every((o, i) => same(o, b.objects[i]));
+}
+
+type Modal = { kind: ModalKind; axis: Axis; before: Snap; base: LoomDoc; pivot: Vec; viewAxis: Vec; normal?: Vec; faces?: number[]; verts?: number[]; edges?: [number, number][]; value: unknown };
 
 export class LoomSession {
   doc: LoomDoc;
   active = 0;
   mode: Mode = "object";
   selectMode: SelectMode = "vert";
-  sel = { verts: new Set<number>(), edges: new Set<string>(), faces: new Set<number>() };
+  sel: Selection = noSel();
   modal: Modal | null = null;
   /** Voxel objects in edit mode: what a click does, and the palette colour it uses. */
   voxelTool: VoxelTool = "add";
@@ -101,9 +133,10 @@ export class LoomSession {
   /** Paint mode's brush: size is its radius in texture pixels; hardness 1 = a sharp edge. */
   brush: Brush = { color: "#d04040", size: 8, hardness: 0.7, opacity: 1 };
   private texCache: { obj: LoomObject; saved: SavedTexture; tex: Texture } | null = null;
-  private strokeBefore: string | null = null;
-  private past: string[] = [];
-  private future: string[] = [];
+  private strokeBefore: Snap | null = null;
+  private past: Snap[] = [];
+  private future: Snap[] = [];
+  private last = { key: "", at: 0 };
   private listeners = new Set<() => void>();
 
   constructor(doc: LoomDoc) {
@@ -118,6 +151,20 @@ export class LoomSession {
     for (const l of this.listeners) l();
   }
 
+  /** The model as it is now, safe to hold on to (later changes don't reach it). */
+  copy(): LoomDoc {
+    return copyDoc(this.doc);
+  }
+  /** Put another version of the model in (as one undo step). */
+  replace(doc: LoomDoc) {
+    this.mode = "object";
+    this.change(() => {
+      this.doc = copyDoc(doc);
+      this.active = Math.min(this.active, doc.objects.length - 1);
+      this.sel = noSel();
+    });
+  }
+
   obj(): LoomObject | null {
     return this.doc.objects[this.active] ?? null;
   }
@@ -126,26 +173,64 @@ export class LoomSession {
   }
 
   // ---- history ----
-  private snap(): string {
-    return JSON.stringify({ doc: this.doc, active: this.active });
+  private snap(): Snap {
+    return { doc: copyDoc(this.doc), active: this.active, selectMode: this.selectMode, sel: { verts: new Set(this.sel.verts), edges: new Set(this.sel.edges), faces: new Set(this.sel.faces) } };
   }
-  private restore(s: string) {
-    const { doc, active } = JSON.parse(s);
-    this.doc = doc;
-    this.active = Math.min(active, this.doc.objects.length - 1);
+  private restore(s: Snap) {
+    this.doc = copyDoc(s.doc); // a copy, so the step stays as it was
+    this.active = Math.min(s.active, this.doc.objects.length - 1);
+    this.selectMode = s.selectMode;
+    this.sel = { verts: new Set(s.sel.verts), edges: new Set(s.sel.edges), faces: new Set(s.sel.faces) };
     if (this.mode !== "object" && !this.obj()) this.mode = "object";
     if (this.mode === "paint" && !this.obj()?.texture) this.mode = "object";
+    this.boxStart = null;
     this.texCache = null;
     this.clampSelection();
   }
-  /** Run a change as one undo step. */
-  private change(fn: () => void) {
-    const before = this.snap();
-    fn();
-    this.past.push(before);
-    if (this.past.length > 200) this.past.shift();
+  private remember(s: Snap) {
+    this.past.push(s);
+    if (this.past.length > HISTORY) this.past.shift();
     this.future = [];
+    this.last.key = "";
+  }
+  /** Finish whatever the mouse is in the middle of. */
+  settle() {
+    if (this.modal) this.confirm();
+    if (this.strokeBefore) this.endStroke();
+  }
+  /**
+   * Run a change as one undo step. If it fails half way, the model goes back to how it was. Quick changes with the
+   * same `key` (dragging a colour, typing a number) join into one step.
+   */
+  private change(fn: () => void, key = "") {
+    this.settle();
+    const before = this.snap();
+    try {
+      fn();
+      this.keepPaint();
+    } catch (e) {
+      this.restore(before);
+      this.emit();
+      throw e;
+    }
+    const now = Date.now();
+    if (!(key && key === this.last.key && now - this.last.at < 500)) this.remember(before);
+    this.last = { key, at: now };
     this.emit();
+  }
+  /** A painted model whose new faces have no place on the texture yet: lay it out again, with its paint. */
+  private keepPaint(o = this.obj()) {
+    if (o?.texture && !o.voxels && o.mesh.faces.length && !hasUVs(o.mesh)) this.layOut(o);
+  }
+  private layOut(o: LoomObject) {
+    const next = smartUnwrap(o.mesh);
+    if (o.texture) o.texture = T.encode(movePaint(T.decode(o.texture), o.mesh, next, (f) => this.doc.materials[o.mesh.faces[f]?.mat ?? 0]?.color ?? "#ffffff"));
+    o.mesh = next;
+    this.texCache = null;
+  }
+  /** How many steps undo can go back. */
+  get undoSteps() {
+    return this.past.length;
   }
   get canUndo() {
     return this.past.length > 0;
@@ -155,15 +240,19 @@ export class LoomSession {
   }
   undo() {
     if (this.modal) return this.cancel();
+    if (this.strokeBefore) this.endStroke();
     const s = this.past.pop();
     if (!s) return;
+    this.last.key = "";
     this.future.push(this.snap());
     this.restore(s);
     this.emit();
   }
   redo() {
+    if (this.modal || this.strokeBefore) return;
     const s = this.future.pop();
     if (!s) return;
+    this.last.key = "";
     this.past.push(this.snap());
     this.restore(s);
     this.emit();
@@ -171,16 +260,16 @@ export class LoomSession {
 
   // ---- modes and selection ----
   setMode(mode: Mode) {
-    if (this.modal) this.confirm();
-    if (this.strokeBefore) this.endStroke();
+    this.settle();
     if (mode !== "object" && !this.obj()) return;
     if (mode === "paint") {
       const o = this.obj()!;
       if (o.voxels) return; // voxels are painted with the voxel paint tool
       // painting needs UVs and a texture: make them the first time (or after the shape changed)
-      if (!hasUVs(o.mesh) || !o.texture)
+      if (!o.mesh.faces.length) return;
+      if (!o.texture || cramped(o.mesh))
         this.change(() => {
-          if (!hasUVs(o.mesh)) o.mesh = smartUnwrap(o.mesh);
+          if (cramped(o.mesh)) this.layOut(o);
           if (!o.texture) o.texture = T.encode(T.newTexture(256, 256, this.doc.materials[o.mesh.faces[0]?.mat ?? 0]?.color ?? "#ffffff"));
         });
     }
@@ -199,34 +288,37 @@ export class LoomSession {
   private saveTexture() {
     const o = this.obj(), t = this.texture();
     if (!o || !t) return;
+    padEdges(t, o.mesh);
     o.texture = T.encode(t);
     this.texCache = { obj: o, saved: o.texture, tex: t };
   }
-  /** Unwrap the active object again (after changing its shape). The painting stays, but may land in new places. */
+  /** Unwrap the active object again (after changing its shape). The painting moves with the faces. */
   unwrap() {
     const o = this.obj();
-    if (!o || o.voxels) return;
-    this.change(() => {
-      o.mesh = smartUnwrap(o.mesh);
-    });
+    if (!o || o.voxels || !o.mesh.faces.length) return;
+    this.change(() => this.layOut(o));
   }
   /** A brush stroke: begin, paint at UV spots as the mouse moves, end. The whole stroke is one undo step. */
   beginStroke() {
     if (this.mode !== "paint" || !this.texture()) return;
+    this.settle();
     this.strokeBefore = this.snap();
   }
-  paintAt(uv: [number, number]) {
+  /** `tell`: let the listeners know (leave it out while painting many spots at once, then call changed()). */
+  paintAt(uv: [number, number], tell = true) {
     const t = this.texture();
     if (this.mode !== "paint" || !t) return;
     T.dab(t, uv[0], uv[1], this.brush.size, this.brush.color, this.brush.hardness, this.brush.opacity);
+    if (tell) this.emit();
+  }
+  /** Tell the listeners something changed. */
+  changed() {
     this.emit();
   }
   endStroke() {
     if (!this.strokeBefore) return;
     this.saveTexture();
-    this.past.push(this.strokeBefore);
-    if (this.past.length > 200) this.past.shift();
-    this.future = [];
+    this.remember(this.strokeBefore);
     this.strokeBefore = null;
     this.emit();
   }
@@ -244,6 +336,8 @@ export class LoomSession {
   }
   setActive(i: number) {
     if (i < 0 || i >= this.doc.objects.length || this.mode !== "object") return;
+    this.settle();
+    if (i !== this.active) this.sel = noSel(); // a selection belongs to its object
     this.active = i;
     this.emit();
   }
@@ -276,7 +370,7 @@ export class LoomSession {
     const m = this.mesh();
     const verts = new Set(this.selVerts());
     this.selectMode = mode;
-    this.sel = { verts: new Set(), edges: new Set(), faces: new Set() };
+    this.sel = noSel();
     if (m) {
       if (mode === "vert") this.sel.verts = verts;
       if (mode === "edge") for (const [a, b] of M.edges(m)) if (verts.has(a) && verts.has(b)) this.sel.edges.add(M.edgeKey(a, b));
@@ -296,13 +390,13 @@ export class LoomSession {
     this.emit();
   }
   selectNone() {
-    this.sel = { verts: new Set(), edges: new Set(), faces: new Set() };
+    this.sel = noSel();
     this.emit();
   }
   selectAll() {
     const m = this.mesh();
     if (!m) return;
-    this.sel = { verts: new Set(), edges: new Set(), faces: new Set() };
+    this.sel = noSel();
     if (this.selectMode === "vert") m.verts.forEach((_, i) => this.sel.verts.add(i));
     if (this.selectMode === "edge") for (const [a, b] of M.edges(m)) this.sel.edges.add(M.edgeKey(a, b));
     if (this.selectMode === "face") m.faces.forEach((_, i) => this.sel.faces.add(i));
@@ -314,7 +408,7 @@ export class LoomSession {
     else this.selectAll();
   }
   private selectVerts(vs: number[]) {
-    this.sel = { verts: new Set(), edges: new Set(), faces: new Set() };
+    this.sel = noSel();
     this.selectMode = "vert";
     for (const v of vs) this.sel.verts.add(v);
   }
@@ -334,21 +428,20 @@ export class LoomSession {
   // ---- tools that follow the mouse ----
   /** Start G / R / S / E / I / Ctrl+B. `viewAxis`: the direction the camera looks (R turns round it unless an axis is locked). */
   begin(kind: ModalKind, opts: { viewAxis?: Vec } = {}) {
-    if (this.modal) this.confirm();
+    this.settle();
     const o = this.obj();
     if (!o) return;
     const before = this.snap();
     const edit = this.mode === "edit";
-    if (edit && !this.selVerts().length && kind !== "grab" && kind !== "rotate" && kind !== "scale") return;
-    if (edit && !this.selVerts().length) return;
-    const modal: Modal = { kind, axis: null, before, base: JSON.parse(JSON.stringify(this.doc)), pivot: edit ? M.centerOf(o.mesh, this.selVerts()) : [...o.position] as Vec, viewAxis: opts.viewAxis ?? [0, 0, -1], value: null };
+    if (edit && (o.voxels || !this.selVerts().length)) return;
+    const modal: Modal = { kind, axis: null, before, base: copyDoc(this.doc), pivot: edit ? M.centerOf(o.mesh, this.selVerts()) : [...o.position] as Vec, viewAxis: opts.viewAxis ?? [0, 0, -1], value: null };
     if (!edit && (kind === "extrude" || kind === "inset" || kind === "bevel")) return;
     if (kind === "extrude") {
       const faces = this.selFaces();
       if (!faces.length) return;
       const r = M.extrudeFaces(o.mesh, faces, 0);
       o.mesh = r.mesh;
-      modal.base = JSON.parse(JSON.stringify(this.doc));
+      modal.base = copyDoc(this.doc);
       modal.normal = r.normal;
       modal.verts = r.verts;
       modal.faces = r.faces;
@@ -370,8 +463,9 @@ export class LoomSession {
   update(value: Vec | number) {
     const md = this.modal;
     if (!md || value === null || value === undefined) return;
+    if (Array.isArray(value) ? !isVec(value) : !Number.isFinite(value)) return; // never let a bad number into the model
     md.value = value;
-    this.doc = JSON.parse(JSON.stringify(md.base));
+    this.doc = copyDoc(md.base);
     const o = this.obj()!;
     const edit = this.mode === "edit";
     const ax = md.axis ? ({ x: 0, y: 1, z: 2 } as const)[md.axis] : -1;
@@ -388,12 +482,7 @@ export class LoomSession {
         const axis: Vec = ax === 0 ? [1, 0, 0] : ax === 1 ? [0, 1, 0] : ax === 2 ? [0, 0, 1] : md.viewAxis;
         const a = value as number;
         if (edit) o.mesh = M.rotate(o.mesh, verts, axis, a, md.pivot);
-        else {
-          const k: number = ax >= 0 ? ax : 1;
-          const r = [...o.rotation] as Vec;
-          r[k] += (a * 180) / Math.PI;
-          o.rotation = r;
-        }
+        else o.rotation = M.turn(o.rotation, axis, a);
         break;
       }
       case "scale": {
@@ -414,32 +503,28 @@ export class LoomSession {
       }
       case "bevel":
         o.mesh = M.bevelEdges(o.mesh, md.edges!, Math.max(0.001, value as number));
-        this.selectNone();
-        this.clampSelection();
+        this.sel = noSel();
         break;
     }
     this.emit();
   }
-  /** Enter or left click: keep what the tool did (one undo step). */
+  /** Enter or left click: keep what the tool did (one undo step). A tool that hasn't done anything leaves nothing behind. */
   confirm() {
     const md = this.modal;
     if (!md) return;
+    if (md.value === null || (md.kind === "extrude" && md.value === 0)) return this.cancel();
     this.modal = null;
-    this.past.push(md.before);
-    this.future = [];
+    this.remember(md.before);
+    this.keepPaint();
     this.clampSelection();
     this.emit();
   }
-  /** Esc or right click: put everything back as it was. */
+  /** Esc or right click: put everything back as it was, selection too. */
   cancel() {
     const md = this.modal;
     if (!md) return;
     this.modal = null;
     this.restore(md.before);
-    if (md.kind === "extrude" || md.kind === "inset") {
-      // the faces that were selected before
-      this.selectFaces(md.kind === "inset" ? md.faces ?? [] : []);
-    }
     this.emit();
   }
 
@@ -457,7 +542,7 @@ export class LoomSession {
   /** M: merge the selected vertices at their middle. */
   merge() {
     const o = this.obj();
-    if (!o || this.selVerts().length < 2) return;
+    if (!o || this.mode !== "edit" || this.selVerts().length < 2) return;
     this.change(() => {
       o.mesh = M.mergeAtCenter(o.mesh, this.selVerts());
       this.selectNone();
@@ -467,7 +552,7 @@ export class LoomSession {
   deleteSelected() {
     if (this.mode === "object") return this.deleteObject();
     const o = this.obj();
-    if (!o) return;
+    if (!o || this.mode !== "edit" || !this.selVerts().length) return;
     this.change(() => {
       if (this.selectMode === "vert") o.mesh = M.deleteVerts(o.mesh, this.selVerts());
       else if (this.selectMode === "face") o.mesh = M.deleteFaces(o.mesh, [...this.sel.faces]);
@@ -481,7 +566,7 @@ export class LoomSession {
   /** Make the faces point outwards again. */
   recalcNormals() {
     const o = this.obj();
-    if (!o) return;
+    if (!o || o.voxels) return;
     this.change(() => (o.mesh = M.recalcNormals(o.mesh)));
   }
   /** Shift+A: a new object in object mode, or a new part of the mesh in edit mode. */
@@ -490,21 +575,24 @@ export class LoomSession {
       if (this.mode !== "object") this.setMode("object");
       this.change(() => {
         this.doc.objects.push({ name: this.uniqueName("Voxels"), position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1], mesh: { verts: [], faces: [] }, mirror: false, smooth: false, voxels: V.setCells(V.newVoxels(), [[0, 0, 0]], 1) });
+        this.sel = noSel();
         this.active = this.doc.objects.length - 1;
       });
       return;
     }
     const make = SHAPES[shape];
     if (!make) return;
+    if (this.mode === "paint") this.setMode("object");
     this.change(() => {
       const piece = make();
-      if (this.mode === "edit" && this.obj()) {
+      if (this.mode === "edit" && this.obj() && !this.obj()!.voxels) {
         const o = this.obj()!;
         const base = o.mesh.verts.length;
         o.mesh = { verts: [...o.mesh.verts, ...piece.verts], faces: [...o.mesh.faces, ...piece.faces.map((f) => ({ v: f.v.map((x) => x + base), mat: f.mat }))] };
         this.selectVerts(piece.verts.map((_, i) => base + i));
       } else {
         this.doc.objects.push({ name: this.uniqueName(cap(shape)), position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1], mesh: piece, mirror: false, smooth: shape === "sphere" || shape === "torus" || shape === "cylinder" });
+        this.sel = noSel();
         this.active = this.doc.objects.length - 1;
       }
     });
@@ -522,9 +610,10 @@ export class LoomSession {
     const o = this.obj();
     if (!o || this.mode !== "object") return;
     this.change(() => {
-      const copy: LoomObject = JSON.parse(JSON.stringify(o));
+      const copy: LoomObject = { ...o };
       copy.name = this.uniqueName(o.name.replace(/\.\d{3}$/, ""));
       this.doc.objects.push(copy);
+      this.sel = noSel();
       this.active = this.doc.objects.length - 1;
     });
   }
@@ -532,6 +621,7 @@ export class LoomSession {
     if (!this.obj()) return;
     this.change(() => {
       this.doc.objects.splice(this.active, 1);
+      this.sel = noSel();
       this.active = Math.min(this.active, this.doc.objects.length - 1);
     });
   }
@@ -586,7 +676,7 @@ export class LoomSession {
       const palette = [...o.voxels!.palette];
       palette[i] = color;
       o.voxels = { ...o.voxels!, palette };
-    });
+    }, `palette ${i}`);
   }
   /** A new palette colour (up to 255). Returns its index. */
   addPaletteColor(color: string): number {
@@ -606,6 +696,7 @@ export class LoomSession {
     if (this.mode !== "object") this.setMode("object");
     this.change(() => {
       this.doc.objects.push({ name: this.uniqueName(name), position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1], mesh: { verts: [], faces: [] }, mirror: false, smooth: false, voxels });
+        this.sel = noSel();
       this.active = this.doc.objects.length - 1;
     });
   }
@@ -614,7 +705,8 @@ export class LoomSession {
   setObject(p: Partial<Omit<LoomObject, "mesh">>) {
     const o = this.obj();
     if (!o) return;
-    this.change(() => Object.assign(o, p));
+    for (const v of [p.position, p.rotation, p.scale]) if (v && !isVec(v)) return;
+    this.change(() => Object.assign(o, p), `object ${this.active} ${Object.keys(p)}`);
   }
   addMaterial(name = "Material", color = "#c8c8c8"): number {
     this.change(() => this.doc.materials.push({ name, color, roughness: 0.6, metalness: 0 }));
@@ -622,7 +714,7 @@ export class LoomSession {
   }
   setMaterial(i: number, p: Partial<Material>) {
     if (!this.doc.materials[i]) return;
-    this.change(() => Object.assign(this.doc.materials[i], p));
+    this.change(() => Object.assign(this.doc.materials[i], p), `material ${i} ${Object.keys(p)}`);
   }
   /** Give the selected faces a material (in object mode: the whole object). */
   assignMaterial(i: number) {

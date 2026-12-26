@@ -89,3 +89,17 @@ export async function loadEnabledPlugins(load: (path: string) => Promise<unknown
   const r = await loadPlugins(on, load);
   return { ...r, list };
 }
+
+/** Is version `a` newer than `b`? ("0.10.0" is newer than "0.9.1".) */
+export function isNewer(a: string, b: string): boolean {
+  const p = a.split(".").map((x) => parseInt(x) || 0), q = b.split(".").map((x) => parseInt(x) || 0);
+  for (let i = 0; i < 3; i++) if ((p[i] ?? 0) !== (q[i] ?? 0)) return (p[i] ?? 0) > (q[i] ?? 0);
+  return false;
+}
+
+/** Swap an official plugin for this Spinneret's newer version. Returns where the old copy went. */
+export async function updatePlugin(id: string): Promise<string> {
+  const r = await fetch("/__project/plugins/update", { method: "POST", body: JSON.stringify({ id }) });
+  if (!r.ok) throw new Error(`Couldn't update the plugin: ${await r.text()}`);
+  return ((await r.json()) as { backup: string }).backup;
+}
