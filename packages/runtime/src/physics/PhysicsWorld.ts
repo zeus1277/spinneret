@@ -22,6 +22,12 @@ export function sceneHasPhysics(root: Node): boolean {
   return root.children.some(sceneHasPhysics);
 }
 
+/** The gap a character keeps from what it touches, in metres. */
+const SKIN = 0.02;
+/** The steepest slope a character can walk on, and how upright such a floor's normal is. */
+const MAX_SLOPE = (50 * Math.PI) / 180;
+const STEEPEST = Math.cos(MAX_SLOPE) - 0.001;
+
 const tmpPos = new THREE.Vector3();
 const tmpQuat = new THREE.Quaternion();
 const tmpScale = new THREE.Vector3();
@@ -203,12 +209,21 @@ export class PhysicsWorld {
           const collider = body.collider(0);
           if (!collider) {
             node.position.add(desired);
-            return { grounded: false, moved: desired.clone(), normals: [] };
+            return { grounded: false, moved: desired.clone(), normals: [], floor: new THREE.Vector3(0, 1, 0) };
           }
           controller.computeColliderMovement(collider, { x: desired.x, y: desired.y, z: desired.z });
           const m = controller.computedMovement();
           const t = body.translation();
           const next = { x: t.x + m.x, y: t.y + m.y, z: t.z + m.z };
+          let grounded = controller.computedGrounded();
+          // Not jumping, and on the floor now or a moment ago: rest exactly on it (running downhill, over bumps).
+          if (desired.y <= 0 && (grounded || node.isOnFloor())) {
+            const drop = this.dropToFloor(collider, next, body);
+            if (drop !== null) {
+              next.y += drop;
+              grounded = true;
+            }
+          }
           body.setTranslation(next, true);
           body.setNextKinematicTranslation(next);
           // Back to the node, in its parent's space.
@@ -229,7 +244,27 @@ export class PhysicsWorld {
             if (n.dot(desired) > 0) n.negate();
             normals.push(n);
           }
-          return { grounded: controller.computedGrounded(), moved: new THREE.Vector3(m.x, m.y, m.z), normals };
+          return { grounded, moved: new THREE.Vector3(m.x, m.y, m.z), normals, floor: this.floorUnder(collider, next, body, grounded ? normals : []) };
+        },
+        hasRoom: (height) => {
+          const collider = body.collider(0);
+          return !collider || this.hasRoom(collider, body, height);
+        },
+        reshape: () => {
+          const s = shapes[0];
+          const collider = body.collider(0);
+          if (!s || !collider) return;
+          node.object3d.updateWorldMatrix(true, false);
+          s.object3d.updateWorldMatrix(true, false);
+          const at = new THREE.Vector3(), turn = new THREE.Quaternion(), scale = new THREE.Vector3();
+          new THREE.Matrix4().copy(node.object3d.matrixWorld).invert().multiply(s.object3d.matrixWorld).decompose(at, turn, scale);
+          s.object3d.getWorldScale(scale);
+          const { kind, size } = s.shape;
+          const tall = Math.abs(size[1] * scale.y);
+          if (kind === "capsule") collider.setHalfHeight(Math.max(0, (tall - Math.abs(size[0] * scale.x)) / 2));
+          else if (kind === "box") collider.setHalfExtents({ x: Math.abs(size[0] * scale.x) / 2, y: tall / 2, z: Math.abs(size[2] * scale.z) / 2 });
+          collider.setTranslationWrtParent({ x: at.x, y: at.y, z: at.z });
+          this.world.propagateModifiedBodyPositionsToColliders(); // so a move in this same step uses it
         },
       };
       this.bodies.push({ node, body });
@@ -243,13 +278,99 @@ export class PhysicsWorld {
     }
   }
 
+  /** Half of a character's shape from top to bottom, and its half width. (collider.shape keeps the size it was made with.) */
+  private halfSize(collider: RAPIER_NS.Collider): { half: number; radius: number } {
+    const kind = collider.shapeType();
+    if (kind === this.R.ShapeType.Cuboid) {
+      const h = collider.halfExtents()!;
+      return { half: h.y, radius: Math.max(h.x, h.z) };
+    }
+    const radius = collider.radius();
+    return { half: radius + (kind === this.R.ShapeType.Capsule ? collider.halfHeight() : 0), radius };
+  }
+
+  /** Where the middle of a character's collider is when its body is at `bodyAt`. */
+  private colliderCenter(collider: RAPIER_NS.Collider, bodyAt: { x: number; y: number; z: number }, body: RAPIER_NS.RigidBody): THREE.Vector3 {
+    const offset = collider.translationWrtParent() ?? { x: 0, y: 0, z: 0 };
+    const r = body.rotation();
+    const center = new THREE.Vector3(offset.x, offset.y, offset.z).applyQuaternion(tmpQuat.set(r.x, r.y, r.z, r.w));
+    center.x += bodyAt.x;
+    center.y += bodyAt.y;
+    center.z += bodyAt.z;
+    return center;
+  }
+
+  /**
+   * How far up or down to move a character so it rests on the floor just below (or slightly above) its feet, or null
+   * when there's no floor it can stand on there. (Rapier's own snap-to-ground creeps down into the floor.)
+   */
+  private dropToFloor(collider: RAPIER_NS.Collider, bodyAt: { x: number; y: number; z: number }, body: RAPIER_NS.RigidBody): number | null {
+    const R = this.R;
+    // Drop a slightly smaller shape from slightly higher, so a wall it's sliding along doesn't stop it.
+    const inset = 0.03, lift = 0.1, reach = 0.3;
+    const shape = this.smallerShape(collider, inset);
+    if (!shape) return null;
+    const from = this.colliderCenter(collider, bodyAt, body);
+    from.y += lift;
+    const hit = this.world.castShape(from, collider.rotation(), { x: 0, y: -1, z: 0 }, shape, 0, lift + reach + inset, true, R.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, body);
+    if (!hit || hit.time_of_impact <= 0 || hit.normal1.y < STEEPEST) return null;
+    return lift - hit.time_of_impact + (inset + SKIN) / hit.normal1.y;
+  }
+
+  /** A character's capsule or box, smaller by `inset` on every side. */
+  private smallerShape(collider: RAPIER_NS.Collider, inset: number): RAPIER_NS.Shape | null {
+    const R = this.R;
+    const kind = collider.shapeType();
+    if (kind === R.ShapeType.Capsule) return new R.Capsule(collider.halfHeight(), Math.max(0.01, collider.radius() - inset));
+    if (kind === R.ShapeType.Ball) return new R.Ball(Math.max(0.01, collider.radius() - inset));
+    if (kind !== R.ShapeType.Cuboid) return null;
+    const h = collider.halfExtents()!;
+    return new R.Cuboid(Math.max(0.01, h.x - inset), Math.max(0.01, h.y - inset), Math.max(0.01, h.z - inset));
+  }
+
+  /** Which way the floor under a character faces: what's straight below its middle, or else what it's touching. */
+  private floorUnder(
+    collider: RAPIER_NS.Collider,
+    bodyAt: { x: number; y: number; z: number },
+    body: RAPIER_NS.RigidBody,
+    touching: THREE.Vector3[],
+  ): THREE.Vector3 {
+    const { half, radius } = this.halfSize(collider);
+    const from = this.colliderCenter(collider, bodyAt, body);
+    const R = this.R;
+    // Far enough below the feet to reach the steepest slope it can stand on (50 degrees).
+    const hit = this.world.castRayAndGetNormal(new R.Ray(from, { x: 0, y: -1, z: 0 }), half + radius * 0.6 + 0.1, true, R.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, body);
+    if (hit && hit.normal.y > 0.5) return new THREE.Vector3(hit.normal.x, hit.normal.y, hit.normal.z);
+    const up = touching.filter((n) => n.y > 0.5).sort((a, b) => b.y - a.y)[0];
+    return up ? up.clone() : new THREE.Vector3(0, 1, 0);
+  }
+
+  /** Could a character's shape be `height` tall with its feet where they are? */
+  private hasRoom(collider: RAPIER_NS.Collider, body: RAPIER_NS.RigidBody, height: number): boolean {
+    const R = this.R;
+    const { half } = this.halfSize(collider);
+    const at = collider.translation();
+    // A little thinner and off the ground, so the floor and a wall it's leaning on don't count; the top is exact.
+    const gap = 0.04;
+    const center = { x: at.x, y: at.y - half + (height + gap) / 2, z: at.z };
+    const tall = (height - gap) / 2;
+    let test: RAPIER_NS.Shape;
+    if (collider.shapeType() === R.ShapeType.Capsule) {
+      const radius = Math.max(0.01, collider.radius() - gap);
+      test = new R.Capsule(Math.max(0, tall - radius), radius);
+    } else if (collider.shapeType() === R.ShapeType.Cuboid) {
+      const h = collider.halfExtents()!;
+      test = new R.Cuboid(Math.max(0.01, h.x - gap), tall, Math.max(0.01, h.z - gap));
+    } else return true;
+    return this.world.intersectionWithShape(center, collider.rotation(), test, R.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, body) === null;
+  }
+
   private makeController(): RAPIER_NS.KinematicCharacterController {
-    const c = this.world.createCharacterController(0.02);
+    const c = this.world.createCharacterController(SKIN);
     c.setUp({ x: 0, y: 1, z: 0 });
-    c.setMaxSlopeClimbAngle((50 * Math.PI) / 180);
+    c.setMaxSlopeClimbAngle(MAX_SLOPE);
     c.setMinSlopeSlideAngle((60 * Math.PI) / 180);
     c.enableAutostep(0.55, 0.2, true); // walks up small steps (half a block)
-    c.enableSnapToGround(0.3);
     c.setApplyImpulsesToDynamicBodies(true);
     return c;
   }

@@ -152,6 +152,13 @@ export const Game = {
     if (running) visit(running.root);
     return out;
   },
+  /**
+   * How far this frame is between the last physics step and the next, 0 to 1. Physics runs 60 times a second; blend a
+   * camera between its last two physics positions by this much and it moves smoothly on a 144 Hz screen too.
+   */
+  get physicsFraction(): number {
+    return running?.tree.physicsFraction ?? 0;
+  },
   /** Pause the game: "pausable" nodes and physics stop; "always" / "whenPaused" nodes keep running. */
   get paused(): boolean {
     return running?.tree.paused ?? false;

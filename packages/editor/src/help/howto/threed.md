@@ -74,6 +74,62 @@ export default class Player extends CharacterBody3D {
 
 It walks up small steps and slopes, slides along walls, and stops falling when it lands. Escape gives the mouse back.
 
+## How do I crouch in 3D?
+<!-- keywords: crouch, duck, sneak, crawl, slide under, low ceiling, setHeight, stand up -->
+Start with the first-person player above and add a `crouch` action in the Input Map. `setHeight` makes the player shorter with the feet staying put, and returns `false` when there's no room to stand up:
+
+```ts
+import { CharacterBody3D, Camera3D, Input } from "@engine/runtime";
+
+export default class Player extends CharacterBody3D {
+  crouched = false;
+
+  _physicsProcess(delta: number) {
+    if (Input.isActionPressed("crouch")) this.crouched = this.setHeight(1.1);
+    else if (this.crouched && this.setHeight(1.8)) this.crouched = false; // stays down under a low roof
+    // Ease the view down and up.
+    const cam = this.getNode<Camera3D>("Camera3D")!;
+    const eye = this.crouched ? 0 : 0.7;
+    cam.position.y += (eye - cam.position.y) * Math.min(1, delta * 15);
+  }
+}
+```
+
+To speed up when sliding downhill, `getFloorNormal()` tells you how the floor leans: its x and z point downhill.
+
+## How do I make a first-person camera smooth on a fast monitor?
+<!-- keywords: 144hz, 120hz, stutter, jitter, judder, smooth camera, interpolation, high refresh rate, physicsFraction -->
+Physics runs 60 times a second, so on a 144 Hz screen a camera on the player moves in small jumps. Remember where the player was before and after the last physics step, and draw the camera in between. `Game.physicsFraction` says how far in between:
+
+```ts
+import { CharacterBody3D, Camera3D, Game } from "@engine/runtime";
+
+export default class Player extends CharacterBody3D {
+  eye = 0.7;
+  before = this.position.clone();
+
+  _ready() {
+    this.before.copy(this.position);
+  }
+
+  _physicsProcess(delta: number) {
+    this.before.copy(this.position);
+    // … set velocity here …
+    this.moveAndSlide(delta);
+  }
+
+  _process() {
+    const cam = this.getNode<Camera3D>("Camera3D")!;
+    // How far behind the player to draw, turned into the player's own directions.
+    const behind = this.before.clone().sub(this.position).multiplyScalar(1 - Game.physicsFraction);
+    behind.applyQuaternion(this.object3d.quaternion.clone().invert());
+    cam.position.set(behind.x, behind.y + this.eye, behind.z);
+  }
+}
+```
+
+After a respawn, copy the new position into `before` too, so the camera doesn't sweep across the map.
+
 ## How do I make a voxel world I can dig and build in (like Minecraft, but smooth)?
 <!-- keywords: voxel, voxels, minecraft, terrain, dig, build, blocks, caves, smooth terrain, terraform -->
 Turn on the **Voxel Terrain** plugin in 🧩 **Plugins**, then add a **VoxelTerrain** to a 3D scene next to your first-person **Player** (the recipe above). Leave **Follow** as `../Player`. You get hills, caves and layers down to bedrock, drawn around the player as it walks. Then, in the player's script:

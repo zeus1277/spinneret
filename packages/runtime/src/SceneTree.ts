@@ -22,6 +22,7 @@ export class SceneTree {
   readonly errors: { path: string; error: unknown }[] = [];
   private broken = new WeakSet<Node>();
   private accumulator = 0;
+  private fraction = 0;
   /** While true, "pausable" nodes and physics stop (see Node.processMode). */
   paused = false;
 
@@ -30,6 +31,11 @@ export class SceneTree {
     this.mode = opts.mode;
     this.physics = opts.physics;
     this.physics2d = opts.physics2d;
+  }
+
+  /** How far this frame is between the last physics step and the next one, 0 to 1. Holds still while paused. */
+  get physicsFraction(): number {
+    return this.fraction;
   }
 
   start(): void {
@@ -72,6 +78,7 @@ export class SceneTree {
       steps++;
     }
     if (steps === MAX_PHYSICS_STEPS) this.accumulator = 0;
+    if (!this.paused) this.fraction = Math.min(1, Math.max(0, this.accumulator / PHYSICS_STEP));
     for (const n of run) if (n._process) this.call(n, () => n._process!(delta));
     for (const n of run) if (n._engineProcess) this.call(n, () => n._engineProcess!(delta));
     try {
